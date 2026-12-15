@@ -35,11 +35,16 @@ enum class SecurityDomain(
     );
 
     companion object {
+        /** Mencari domain berdasarkan ID (1–5) dan jatuh kembali ke [KEBIJAKAN] jika tidak dikenali. */
         fun fromId(id: Int): SecurityDomain =
             entries.firstOrNull { it.id == id } ?: KEBIJAKAN
     }
 }
 
+/**
+ * Opsi jawaban standar 3 tingkat (Ya/Sebagian/Tidak) beserta bobot skor bawaan (0–100)
+ * yang dipakai sebagai fallback bila soal tidak memiliki opsi kustom.
+ */
 enum class AnswerOption(
     val label: String,
     val score: Int,
@@ -50,12 +55,16 @@ enum class AnswerOption(
     TIDAK("Tidak", 0, "Belum diterapkan sama sekali");
 
     companion object {
+        /** Memetakan teks jawaban lama atau label tampilan ke [AnswerOption] secara case-insensitive. */
         fun fromString(raw: String): AnswerOption =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) || it.label.equals(raw, ignoreCase = true) }
                 ?: TIDAK
     }
 }
 
+/**
+ * Klasifikasi 3 tingkat kematangan keamanan informasi berdasarkan skor akhir penilaian.
+ */
 enum class MaturityLevel(
     val label: String,
     val description: String
@@ -74,12 +83,14 @@ enum class MaturityLevel(
     );
 
     companion object {
+        /** Menentukan tingkat kematangan dari skor akhir (Tinggi >= 70, Sedang >= 40, sisanya Rendah). */
         fun fromScore(score: Double): MaturityLevel = when {
             score >= 70.0 -> TINGGI
             score >= 40.0 -> SEDANG
             else -> RENDAH
         }
 
+        /** Memetakan label teks tingkat kematangan dari Firestore ke enum [MaturityLevel]. */
         fun fromString(raw: String): MaturityLevel =
             entries.firstOrNull { it.label.equals(raw, ignoreCase = true) } ?: RENDAH
     }

@@ -95,6 +95,10 @@ import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
 
+// =============================================================================
+// PANEL ADMIN UTAMA (REKAP PENILAIAN, AKUN TERDAFTAR & MANAJEMEN SOAL)
+// =============================================================================
+
 /**
  * Panel Admin yang ringkas namun detail untuk memantau rekap penilaian seluruh pengguna,
  * melihat akun pengguna & admin aktif, memfilter dalam satu aksi (cari nama/email/ID + kategori),
@@ -629,6 +633,14 @@ fun AdminScreen(
     }
 }
 
+// =============================================================================
+// DAFTAR ITEM REKAP, PENCARIAN TERPADU & DAFTAR AKUN TERDAFTAR
+// =============================================================================
+
+/**
+ * Ekstensi [LazyListScope] untuk merender state loading, error, kosong, atau daftar kartu
+ * rekap penilaian secara seragam baik di tata letak 1 kolom ponsel maupun 2 kolom tablet/desktop.
+ */
 private fun androidx.compose.foundation.lazy.LazyListScope.adminRecapItems(
     adminAssessmentsState: UiState<List<SecurityAssessment>>,
     filteredAssessments: List<SecurityAssessment>,
@@ -682,6 +694,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.adminRecapItems(
     }
 }
 
+/**
+ * Baris judul kecil di atas daftar rekap yang menunjukkan jumlah laporan tampil dibanding total keseluruhan.
+ */
 @Composable
 private fun RecapCountHeader(shownCount: Int, totalCount: Int) {
     Row(
@@ -1307,6 +1322,14 @@ private fun AdminRecapDetailCard(
     }
 }
 
+// =============================================================================
+// RINGKASAN STATISTIK ORGANISASI & PIL DISTRIBUSI TINGKAT
+// =============================================================================
+
+/**
+ * Kartu KPI ringkas organisasi yang menampilkan total penilaian, rata-rata skor,
+ * jumlah akun terdaftar/aktif, dan distribusi tingkat kematangan Tinggi/Sedang/Rendah.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminRecapStatsCard(
@@ -1406,6 +1429,9 @@ private fun AdminRecapStatsCard(
     }
 }
 
+/**
+ * Pil ringkas jumlah laporan per kategori tingkat kematangan pada kartu statistik admin.
+ */
 @Composable
 private fun AdminTierPill(
     label: String,

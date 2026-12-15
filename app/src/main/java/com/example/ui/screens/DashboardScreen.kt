@@ -77,6 +77,10 @@ import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
 
+// =============================================================================
+// LAYAR UTAMA DASHBOARD PENGGUNA
+// =============================================================================
+
 /**
  * Halaman utama Dashboard yang ringkas, minimalis, dan adaptif (HP hingga Tablet/Desktop),
  * menampilkan header akun terbuka tanpa kartu berat, CTA penilaian, ringkasan kematangan,
@@ -381,6 +385,10 @@ fun DashboardScreen(
         }
     }
 }
+
+// =============================================================================
+// KARTU RINGKASAN CTA, KEMATANGAN TERAKHIR & 5 PILAR SAKA
+// =============================================================================
 
 /**
  * Kartu aksi utama memulai penilaian yang dirancang ringkas agar tidak memenuhi layar ponsel.
@@ -707,6 +715,14 @@ internal fun RoleChip(
     }
 }
 
+// =============================================================================
+// ITEM DAFTAR RIWAYAT PENILAIAN
+// =============================================================================
+
+/**
+ * Kartu satu baris riwayat penilaian yang menampilkan waktu/label, skor total, badge tingkat kematangan,
+ * serta tombol hapus opsional saat dipakai kembali di tampilan administratif.
+ */
 @Composable
 fun AssessmentHistoryRow(
     assessment: SecurityAssessment,

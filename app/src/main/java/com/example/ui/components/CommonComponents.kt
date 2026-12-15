@@ -65,6 +65,10 @@ import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
 import kotlinx.coroutines.delay
 
+// =============================================================================
+// KARTU DASAR & BADGE STATUS KEMATANGAN
+// =============================================================================
+
 /**
  * Kartu berpermukaan datar dengan garis batas tipis bergaya Enterprise Security Audit
  * dan respons sentuhan taktil yang halus saat dapat diklik.
@@ -189,6 +193,10 @@ fun MaturityBadge(
     }
 }
 
+// =============================================================================
+// STATUS ISOLASI ERROR & LOADING PER BAGIAN
+// =============================================================================
+
 /**
  * Kartu isolasi error untuk bagian tertentu tanpa memengaruhi fitur lain di halaman.
  */
@@ -245,6 +253,9 @@ fun SectionErrorCard(
     }
 }
 
+/**
+ * Kartu indikator loading ringkas agar pemuatan data suatu bagian tidak memblokir seluruh layar.
+ */
 @Composable
 fun SectionLoadingCard(
     label: String,
@@ -270,6 +281,10 @@ fun SectionLoadingCard(
         }
     }
 }
+
+// =============================================================================
+// VISUALISASI GRAFIK SKOR 5 PILAR DOMAIN
+// =============================================================================
 
 /**
  * Grafik perbandingan skor antar-domain menggunakan Compose Canvas dengan animasi bertahap,
@@ -396,6 +411,9 @@ fun DomainBarChart(
     }
 }
 
+/**
+ * Item legenda berbentuk titik warna dan keterangan rentang skor di bawah grafik domain.
+ */
 @Composable
 private fun LegendDot(color: Color, text: String) {
     Row(
@@ -415,6 +433,13 @@ private fun LegendDot(color: Color, text: String) {
     }
 }
 
+// =============================================================================
+// DIALOG KONFIRMASI & BANNER PERINGATAN INLINE
+// =============================================================================
+
+/**
+ * Dialog konfirmasi generik untuk aksi penting atau destruktif (seperti hapus soal, hapus rekap, atau keluar akun).
+ */
 @Composable
 fun ConfirmActionDialog(
     title: String,

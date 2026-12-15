@@ -65,6 +65,13 @@ import com.example.model.SecurityDomain
 import com.example.model.defaultQuestionOptions
 import com.example.ui.theme.LocalAuditColors
 
+// =============================================================================
+// MODEL DRAF LOKAL & DIALOG EDITOR ADAPTIF
+// =============================================================================
+
+/**
+ * State draf sementara untuk satu opsi jawaban saat disunting di formulir editor pertanyaan.
+ */
 private data class EditableOptionDraft(
     val key: String,
     val label: String,
@@ -119,6 +126,10 @@ fun QuestionEditorDialog(
 
     val titleText = if (initial == null) "Tambah Pertanyaan" else "Edit Pertanyaan"
 
+    /**
+     * Memvalidasi urutan, teks pertanyaan, rekomendasi, serta 2–5 opsi jawaban (termasuk
+     * keunikan kunci opsi) sebelum meneruskan data terbersihkan ke callback [onSave].
+     */
     fun validateAndSubmit() {
         val urutan = urutanText.toIntOrNull()
         val cleanTeks = teksPertanyaan.trim()
@@ -402,6 +413,14 @@ fun QuestionEditorDialog(
     }
 }
 
+// =============================================================================
+// ISI FORMULIR PERTANYAAN & PEMILIH DOMAIN KEAMANAN
+// =============================================================================
+
+/**
+ * Badan formulir pertanyaan yang dipakai bersama oleh mode layar penuh ponsel dan modal tablet/desktop,
+ * mengatur susunan 1/2 kolom untuk domain & urutan serta daftar dinamis 2–5 opsi jawaban.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuestionEditorFormBody(
@@ -668,6 +687,9 @@ private fun QuestionEditorFormBody(
     }
 }
 
+/**
+ * Dropdown read-only Material 3 untuk memilih satu dari 5 pilar [SecurityDomain].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DomainDropdownField(

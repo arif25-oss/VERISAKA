@@ -141,6 +141,10 @@ object AuditIntegrityCrypto {
         }
     }
 
+    /**
+     * Memformat angka desimal menjadi tepat 1 angka di belakang koma (locale US) agar
+     * payload kanonis SHA-256 identik antara Kotlin Android dan JavaScript Web.
+     */
     private fun formatFixedOne(value: Double): String {
         val roundedTenths = (value * 10.0).roundToInt() / 10.0
         return String.format(Locale.US, "%.1f", roundedTenths)

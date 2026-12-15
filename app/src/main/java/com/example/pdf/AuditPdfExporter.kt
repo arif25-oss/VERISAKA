@@ -43,6 +43,14 @@ object AuditPdfExporter {
     private const val MARGIN = 40f
     private const val CONTENT_WIDTH = PAGE_WIDTH - (MARGIN * 2)
 
+    // =========================================================================
+    // INTEGRASI PRINT MANAGER ANDROID (SIMPAN / CETAK PDF)
+    // =========================================================================
+
+    /**
+     * Membuka dialog cetak/simpan PDF sistem Android untuk laporan [assessment] dalam ukuran A4.
+     * Mengembalikan `false` bila [context] tidak terikat pada Activity atau layanan cetak tidak tersedia.
+     */
     fun printOrSavePdf(context: Context, assessment: SecurityAssessment): Boolean {
         val activity = context.findActivity() ?: return false
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
@@ -51,6 +59,7 @@ object AuditPdfExporter {
         val adapter = object : PrintDocumentAdapter() {
             private var pdfDocument: PrintedPdfDocument? = null
 
+            /** Menyiapkan dokumen PDF baru dan metadata nama berkas saat atribut cetak ditentukan sistem. */
             override fun onLayout(
                 oldAttributes: PrintAttributes?,
                 newAttributes: PrintAttributes,
@@ -70,6 +79,7 @@ object AuditPdfExporter {
                 callback.onLayoutFinished(info, true)
             }
 
+            /** Merender isi laporan audit ke berkas tujuan lalu selalu menutup [PdfDocument] pada blok finally. */
             override fun onWrite(
                 pages: Array<out PageRange>,
                 destination: ParcelFileDescriptor,
@@ -105,6 +115,14 @@ object AuditPdfExporter {
         return true
     }
 
+    // =========================================================================
+    // RENDER HALAMAN A4 (HEADER, RINGKASAN SKOR, 5 PILAR, REKOMENDASI & SEGEL)
+    // =========================================================================
+
+    /**
+     * Menggambar seluruh elemen laporan resmi VERISAKA ke halaman A4 secara berurutan
+     * dengan pemisahan halaman otomatis (pagination) agar teks tidak terpotong di tepi bawah.
+     */
     private fun renderAssessmentIntoPdf(
         context: Context,
         pdf: PdfDocument,
@@ -163,6 +181,7 @@ object AuditPdfExporter {
         var canvas = currentPage.canvas
         var y = MARGIN
 
+        /** Menggambar garis batas bawah, identitas laporan, dan nomor halaman pada kaki halaman aktif. */
         fun drawPageFooter(targetCanvas: Canvas, pageNum: Int) {
             val lineY = PAGE_HEIGHT - 34f
             targetCanvas.drawLine(MARGIN, lineY, PAGE_WIDTH - MARGIN, lineY, borderPaint)
@@ -173,6 +192,7 @@ object AuditPdfExporter {
             targetCanvas.drawText(footerRight, PAGE_WIDTH - MARGIN - rightW, PAGE_HEIGHT - 20f, footerPaint)
         }
 
+        /** Memeriksa sisa ruang vertikal halaman; otomatis menutup halaman lama dan membuka halaman baru bila penuh. */
         fun ensureSpace(neededHeight: Float) {
             if (y + neededHeight > PAGE_HEIGHT - MARGIN - 16f) {
                 drawPageFooter(canvas, pageNumber)
@@ -386,6 +406,9 @@ object AuditPdfExporter {
         pdf.finishPage(currentPage)
     }
 
+    /**
+     * Membentuk [StaticLayout] multibaris dengan lebar tetap agar teks panjang otomatis terbungkus rapi di kanvas PDF.
+     */
     private fun createStaticLayout(text: String, paint: TextPaint, width: Int): StaticLayout {
         return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)

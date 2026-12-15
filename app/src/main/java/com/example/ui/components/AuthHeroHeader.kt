@@ -142,6 +142,9 @@ fun AuthHeroHeader(
     }
 }
 
+/**
+ * Satu baris poin keunggulan singkat dengan ikon centang pada header layar lebar/tablet.
+ */
 @Composable
 private fun HeroHighlightRow(text: String) {
     Row(

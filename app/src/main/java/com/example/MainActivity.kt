@@ -95,15 +95,23 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+// =============================================================================
+// RUTE NAVIGASI TYPE-SAFE & ACTIVITY UTAMA
+// =============================================================================
+
+/** Rute layar beranda yang menampilkan ringkasan profil, tombol mulai audit, dan riwayat pribadi. */
 @Serializable
 object DashboardRoute
 
+/** Rute layar pengisian kuesioner audit keamanan 5 pilar. */
 @Serializable
 object QuestionnaireRoute
 
+/** Rute layar detail hasil penilaian, grafik domain, rekomendasi, dan ekspor PDF. */
 @Serializable
 object ResultRoute
 
+/** Rute layar Panel Admin (khusus peran admin) untuk rekap organisasi dan bank soal. */
 @Serializable
 object AdminRoute
 
@@ -111,6 +119,7 @@ object AdminRoute
  * Activity utama aplikasi Audit Keamanan Informasi dengan dukungan Edge-to-Edge dan auth gating.
  */
 class MainActivity : ComponentActivity() {
+    /** Mengaktifkan tampilan layar penuh edge-to-edge lalu memuat pohon UI Compose utama. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -122,12 +131,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// =============================================================================
+// GERBANG AUTENTIKASI & PERALIHAN SESI PENGGUNA
+// =============================================================================
+
+/**
+ * Status gerbang autentikasi tingkat akar untuk memisahkan pengguna belum login,
+ * belum verifikasi email, dan sudah terverifikasi sebelum membuka data Firestore.
+ */
 private sealed interface AuthGateState {
+    /** Belum ada sesi Firebase Auth aktif; tampilkan layar Masuk/Daftar. */
     data object Unauthenticated : AuthGateState
+    /** Akun email/sandi telah login namun tautan verifikasi email belum dikonfirmasi. */
     data class Unverified(val user: FirebaseUser) : AuthGateState
+    /** Sesi terverifikasi penuh; siap menginisialisasi [AuditViewModel] dan layar utama. */
     data class Verified(val user: FirebaseUser) : AuthGateState
 }
 
+/**
+ * Komponen akar yang memantau perubahan sesi Firebase Auth secara real-time,
+ * mengarahkan ke gerbang autentikasi yang tepat, serta mengisolasi ViewModel per UID pengguna.
+ */
 @Composable
 fun AppContent() {
     val context = LocalContext.current
@@ -246,6 +270,14 @@ fun AppContent() {
     }
 }
 
+// =============================================================================
+// KERANGKA NAVIGASI TERAUTENTIKASI (SCAFFOLD, NAV RAIL & NAV HOST)
+// =============================================================================
+
+/**
+ * Kerangka utama aplikasi setelah pengguna terverifikasi: mengelola Scaffold, Snackbar umpan balik,
+ * adaptasi navigasi (CompactBottomBar di ponsel vs NavigationRail di tablet/lebar), dan NavHost.
+ */
 @Composable
 private fun AuthenticatedAppShell(
     viewModel: AuditViewModel,
@@ -510,6 +542,10 @@ private fun AuthenticatedAppShell(
     }
 }
 
+// =============================================================================
+// NAVIGASI BAWAH RINGKAS (KHUSUS PONSEL)
+// =============================================================================
+
 /**
  * Navigasi bawah ringkas & minimalis untuk ponsel tanpa padding inset ganda,
  * mempertahankan target sentuh minimal 48dp sesuai standar aksesibilitas Android.
@@ -556,6 +592,10 @@ private fun CompactBottomBar(
     }
 }
 
+/**
+ * Satu tombol tab horizontal pada [CompactBottomBar] dengan target sentuh >= 48dp
+ * dan sorotan warna primer saat rute sedang aktif.
+ */
 @Composable
 private fun CompactNavItem(
     selected: Boolean,

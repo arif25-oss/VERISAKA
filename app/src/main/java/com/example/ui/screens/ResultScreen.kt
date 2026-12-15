@@ -71,6 +71,10 @@ import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
 import kotlin.math.roundToInt
 
+// =============================================================================
+// LAYAR HASIL PENILAIAN, SEGEL SHA-256, GRAFIK DOMAIN & REKOMENDASI
+// =============================================================================
+
 /**
  * Halaman Hasil Penilaian menampilkan ringkasan skor total, badge tingkat kematangan,
  * analisis pilar SAKA (terlemah/terkuat & distribusi kepatuhan), grafik perbandingan antar-domain,
@@ -716,6 +720,13 @@ fun ResultScreen(
     }
 }
 
+// =============================================================================
+// KOMPONEN & STRUKTUR BANTU LAYAR HASIL
+// =============================================================================
+
+/**
+ * Pil ringkas berwarna semantik untuk menampilkan jumlah kontrol Terpenuhi, Sebagian, atau Belum.
+ */
 @Composable
 private fun CompliancePill(
     label: String,
@@ -736,6 +747,9 @@ private fun CompliancePill(
     }
 }
 
+/**
+ * Tuple 5 nilai ringan untuk mengelompokkan warna, teks, dan ikon status segel integritas SHA-256.
+ */
 private data class Quintuple<A, B, C, D, E>(
     val first: A,
     val second: B,

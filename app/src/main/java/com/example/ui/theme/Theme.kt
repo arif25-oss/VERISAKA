@@ -13,6 +13,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+/**
+ * Token warna semantik khusus audit (garis batas halus serta pasangan warna teks/kontainer
+ * untuk tingkat kematangan Tinggi, Sedang, dan Rendah) yang tersedia lewat [LocalAuditColors].
+ */
 @Immutable
 data class AuditSemanticColors(
     val border: Color,
@@ -92,6 +96,10 @@ private val AuditShapes = Shapes(
     large = RoundedCornerShape(16.dp)
 )
 
+/**
+ * Tema Material 3 utama VERISAKA yang menyuntikkan palet terang/gelap, tipografi,
+ * bentuk sudut, dan token warna semantik [LocalAuditColors] ke seluruh pohon Compose.
+ */
 @Composable
 fun AuditKeamananTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

@@ -17,6 +17,13 @@ import kotlin.math.roundToInt
  */
 object ScoringEngine {
 
+    // =========================================================================
+    // MODEL HASIL PERHITUNGAN & ANALISIS PILAR
+    // =========================================================================
+
+    /**
+     * Hasil perhitungan murni skor kematangan sebelum disimpan permanen ke Firestore.
+     */
     data class ComputedAssessment(
         val skorTotal: Double,
         val tingkat: MaturityLevel,
@@ -92,21 +99,34 @@ object ScoringEngine {
         )
     }
 
+    /**
+     * Ringkasan satu pilar domain beserta skornya untuk sorotan terkuat atau terlemah.
+     */
     data class PillarHighlight(
         val domainName: String,
         val score: Double
     )
 
+    /**
+     * Pasangan pilar terlemah (prioritas penguatan) dan pilar terkuat dari hasil penilaian.
+     */
     data class PillarInsights(
         val weakest: PillarHighlight,
         val strongest: PillarHighlight
     )
 
+    /**
+     * Distribusi jumlah butir jawaban berdasarkan kategori kepatuhan (Terpenuhi, Sebagian, Belum).
+     */
     data class ComplianceSummary(
         val fulfilledCount: Int,
         val partialCount: Int,
         val unfulfilledCount: Int
     )
+
+    // =========================================================================
+    // ANALISIS DOMAIN, REKOMENDASI & FORMAT TAMPILAN
+    // =========================================================================
 
     /**
      * Mengurutkan peta skor domain mengikuti urutan kanonis 5 pilar SAKA (1→5),
@@ -175,12 +195,18 @@ object ScoringEngine {
             .groupBy { it.domainNama }
     }
 
+    /**
+     * Memformat stempel waktu Firestore ke tanggal/jam Indonesia ringkas (mis. `16 Des 2026, 01:57`).
+     */
     fun formatTimestamp(timestamp: Timestamp?): String {
         val date = timestamp?.toDate() ?: return "Baru saja"
         val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.forLanguageTag("id-ID"))
         return formatter.format(date)
     }
 
+    /**
+     * Memformat skor numerik tanpa desimal berlebih bila bulat (mis. `100` atau `87.5`).
+     */
     fun formatScore(score: Double): String {
         val rounded = (score * 10.0).roundToInt() / 10.0
         return if (rounded % 1.0 == 0.0) {
@@ -190,6 +216,7 @@ object ScoringEngine {
         }
     }
 
+    /** Membulatkan nilai pecahan ke 1 angka di belakang koma secara konsisten di seluruh perhitungan. */
     private fun roundOneDecimal(value: Double): Double =
         (value * 10.0).roundToInt() / 10.0
 }

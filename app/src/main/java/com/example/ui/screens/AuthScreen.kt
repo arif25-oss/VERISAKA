@@ -95,6 +95,13 @@ import com.example.ui.components.InlineErrorBanner
 import com.example.ui.theme.LocalAuditColors
 import kotlinx.coroutines.delay
 
+// =============================================================================
+// STATE AKSI & LAYAR UTAMA AUTENTIKASI (MASUK / DAFTAR / RESET SANDI)
+// =============================================================================
+
+/**
+ * Penanda operasi autentikasi yang sedang berlangsung agar tombol lain terkunci dan mencegah klik ganda.
+ */
 private enum class AuthBusyAction {
     NONE, EMAIL_SUBMIT, GOOGLE
 }
@@ -166,6 +173,7 @@ fun AuthScreen(
 
     val isBusy = busyAction != AuthBusyAction.NONE
 
+    /** Menghapus seluruh pesan error inline dan server saat pengguna berpindah tab atau mengirim ulang. */
     fun clearAllErrors() {
         serverError = null
         namaError = null
@@ -174,6 +182,10 @@ fun AuthScreen(
         confirmPasswordError = null
     }
 
+    /**
+     * Memvalidasi kolom nama, email, kata sandi (dan konfirmasi pada mode Daftar) secara lokal,
+     * lalu memanggil autentikasi email/pendaftaran ke Firebase Auth jika seluruh input valid.
+     */
     fun submitEmailForm() {
         val cleanEmail = email.trim()
         val cleanNama = nama.trim()
@@ -558,6 +570,14 @@ fun AuthScreen(
     }
 }
 
+// =============================================================================
+// KARTU FORMULIR MASUK / DAFTAR & CHECKLIST KETENTUAN KATA SANDI
+// =============================================================================
+
+/**
+ * Kartu formulir utama autentikasi yang memuat tab Masuk/Daftar, input dengan contoh pengisian,
+ * checklist syarat kata sandi real-time, tombol submit, dan tombol Masuk dengan Google.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthFormCard(
@@ -949,6 +969,9 @@ private fun PasswordChecklistSection(policy: PasswordPolicyCheck) {
     }
 }
 
+/**
+ * Satu baris indikator syarat kata sandi yang berubah warna & ikon secara langsung saat terpenuhi.
+ */
 @Composable
 private fun PasswordRuleItem(
     label: String,

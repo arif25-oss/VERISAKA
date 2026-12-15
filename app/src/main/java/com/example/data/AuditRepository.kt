@@ -37,6 +37,13 @@ class AuditRepository(
         )
     )
 
+    // =========================================================================
+    // GUARD SESI & SINKRONISASI PROFIL PENGGUNA
+    // =========================================================================
+
+    /**
+     * Memastikan ada sesi Firebase Auth aktif sebelum mengakses koleksi Firestore apa pun.
+     */
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Pengguna wajib login terlebih dahulu sebelum mengakses data.")
@@ -143,6 +150,10 @@ class AuditRepository(
             Result.failure(e)
         }
     }
+
+    // =========================================================================
+    // ALIRAN REAL-TIME (SNAPSHOT OBSERVERS)
+    // =========================================================================
 
     /**
      * Mengamati profil pengguna secara real-time.
@@ -285,6 +296,10 @@ class AuditRepository(
                 }
         )
     }
+
+    // =========================================================================
+    // OPERASI TULIS PENILAIAN & MANAJEMEN BANK SOAL (ADMIN)
+    // =========================================================================
 
     /**
      * Menghitung skor dan menyimpan snapshot permanen hasil penilaian ke koleksi `assessments`
@@ -486,6 +501,9 @@ class AuditRepository(
         }
     }
 
+    /**
+     * Menyusun payload Firestore untuk satu butir soal starter saat seeding otomatis dari daftar bawaan.
+     */
     private fun buildStarterPayload(q: AuditQuestion): Map<String, Any> = mapOf(
         "domainId" to q.domainId,
         "domainNama" to q.domainNama,
@@ -588,6 +606,13 @@ class AuditRepository(
         }
     }
 
+    // =========================================================================
+    // UTILITAS ERROR & RESOLUSI IDENTITAS BOOTSTRAP
+    // =========================================================================
+
+    /**
+     * Mengambil [FirebaseFirestoreException] terdalam dari rantai pengecualian agar logging akurat.
+     */
     private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
         generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -596,6 +621,9 @@ class AuditRepository(
     companion object {
         const val BOOTSTRAPPED_ADMIN_EMAIL = "wmuhammadarif25@gmail.com"
 
+        /**
+         * Memeriksa apakah email terverifikasi cocok dengan akun admin utama (bootstrap).
+         */
         fun isBootstrappedAdmin(email: String?, isEmailVerified: Boolean): Boolean {
             val cleanEmail = email?.trim().orEmpty()
             return cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified

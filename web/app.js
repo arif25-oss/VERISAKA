@@ -188,6 +188,10 @@ let resetPasswordTimer = null;
 let isSendingReset = false;
 let integrityCheckSeq = 0;
 
+// =========================================================================
+// VERIFIKASI EMAIL, RESET SANDI & UTILITAS UI FORM AUTENTIKASI
+// =========================================================================
+
 /** Menentukan apakah akun Firebase telah terverifikasi emailnya (Google OAuth otomatis terverifikasi). */
 function isUserEmailVerified(firebaseUser) {
   if (!firebaseUser) return false;
@@ -314,6 +318,7 @@ function openConfirmModal({ title, message, confirmLabel = "Hapus", onConfirm })
   dom.confirmModal.classList.remove("hidden");
 }
 
+/** Menutup modal konfirmasi dan mengosongkan callback aksi tertunda agar tidak terpanggil ganda. */
 function closeConfirmModal() {
   pendingConfirmAction = null;
   dom.confirmModal.classList.add("hidden");
@@ -371,6 +376,7 @@ function setFieldError(fieldKey, errorMessage) {
   }
 }
 
+/** Menghapus penanda error pada seluruh kolom form autentikasi (nama, email, sandi, konfirmasi). */
 function clearAllFieldErrors() {
   setFieldError("name", "");
   setFieldError("email", "");
@@ -425,6 +431,10 @@ function setAuthMode(mode) {
   clearAllFieldErrors();
   updatePasswordChecklistUi();
 }
+
+// =========================================================================
+// SINKRONISASI DATA FIRESTORE (PROFIL, SOAL, RIWAYAT, REKAP & AKUN ADMIN)
+// =========================================================================
 
 /**
  * Memastikan dokumen profil di koleksi `users/{uid}` tersedia sesuai aturan firestore.rules.
@@ -814,9 +824,14 @@ function openQuestionModal(existingQuestion = null) {
   dom.questionModal.classList.remove("hidden");
 }
 
+/** Menutup modal editor tambah/ubah pertanyaan audit. */
 function closeQuestionModal() {
   dom.questionModal.classList.add("hidden");
 }
+
+// =========================================================================
+// NAVIGASI HALAMAN, ANIMASI HASIL & VERIFIKASI INTEGRITAS AKTIF
+// =========================================================================
 
 /** Memicu animasi angka skor, cincin SVG, dan grafik batang setelah halaman Hasil dirender. */
 function animateResultVisuals() {
@@ -941,6 +956,10 @@ function syncHeaderUi() {
   dom.navAdminDesktop.classList.toggle("hidden", !isAdmin);
   dom.navAdminMobile.classList.toggle("hidden", !isAdmin);
 }
+
+// =========================================================================
+// DELEGASI EVENT INTERAKSI & PENGIKAT EVENT STATIS
+// =========================================================================
 
 /** Delegasi event klik untuk elemen dinamis di seluruh halaman aplikasi. */
 async function handleAppClick(event) {

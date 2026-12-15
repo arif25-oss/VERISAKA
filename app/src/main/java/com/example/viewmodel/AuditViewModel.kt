@@ -39,6 +39,10 @@ class AuditViewModel(
     private val isEmailVerified: Boolean
 ) : ViewModel() {
 
+    // =========================================================================
+    // PEMICU RETRY & SINKRONISASI PROFIL AWAL
+    // =========================================================================
+
     private val profileRetryTrigger = MutableStateFlow(0)
     private val questionsRetryTrigger = MutableStateFlow(0)
     private val historyRetryTrigger = MutableStateFlow(0)
@@ -52,6 +56,9 @@ class AuditViewModel(
         syncUserProfile()
     }
 
+    /**
+     * Memastikan dokumen profil `users/{uid}` tersedia dan sinkron dengan akun Firebase Auth aktif.
+     */
     fun syncUserProfile() {
         viewModelScope.launch {
             _profileSyncError.value = null
@@ -65,6 +72,10 @@ class AuditViewModel(
             }
         }
     }
+
+    // =========================================================================
+    // ALIRAN STATE TERISOLASI (PROFIL, SOAL, RIWAYAT & DATA ADMIN)
+    // =========================================================================
 
     /**
      * State profil pengguna saat ini dengan isolasi error mandiri.
@@ -248,6 +259,10 @@ class AuditViewModel(
             initialValue = UiState.Loading
         )
 
+    // =========================================================================
+    // STATE FORMULIR KUESIONER, UMPAN BALIK & AKSI MUAT ULANG
+    // =========================================================================
+
     // State jawaban kuesioner yang sedang diisi (mendukung opsi dinamis per pertanyaan)
     private val _selectedAnswers = MutableStateFlow<Map<String, QuestionOption>>(emptyMap())
     val selectedAnswers: StateFlow<Map<String, QuestionOption>> = _selectedAnswers.asStateFlow()
@@ -267,45 +282,62 @@ class AuditViewModel(
     private val _feedbackIsError = MutableStateFlow(false)
     val feedbackIsError: StateFlow<Boolean> = _feedbackIsError.asStateFlow()
 
+    /** Memicu sinkronisasi ulang profil dan memulai ulang aliran snapshot `users/{uid}`. */
     fun refreshProfile() {
         syncUserProfile()
         profileRetryTrigger.update { it + 1 }
     }
 
+    /** Memuat ulang aliran bank pertanyaan dari Firestore setelah terjadi error jaringan/izin. */
     fun refreshQuestions() {
         questionsRetryTrigger.update { it + 1 }
     }
 
+    /** Memuat ulang aliran riwayat penilaian milik pengguna aktif. */
     fun refreshHistory() {
         historyRetryTrigger.update { it + 1 }
     }
 
+    /** Memuat ulang aliran seluruh rekap penilaian organisasi pada Panel Admin. */
     fun refreshAdminAssessments() {
         adminAssessmentsRetryTrigger.update { it + 1 }
     }
 
+    /** Memuat ulang daftar akun pengguna dan admin terdaftar pada Panel Admin. */
     fun refreshAdminUsers() {
         adminUsersRetryTrigger.update { it + 1 }
     }
 
+    /** Mencatat pilihan jawaban sementara untuk satu ID pertanyaan pada sesi kuesioner aktif. */
     fun selectAnswer(questionId: String, option: QuestionOption) {
         _selectedAnswers.update { current ->
             current + (questionId to option)
         }
     }
 
+    /** Mengosongkan seluruh jawaban sementara saat pengguna memulai sesi penilaian baru. */
     fun resetQuestionnaire() {
         _selectedAnswers.value = emptyMap()
     }
 
+    /** Menetapkan objek penilaian yang sedang dibuka agar tampil di layar Detail Hasil. */
     fun openAssessmentResult(assessment: SecurityAssessment) {
         _selectedAssessment.value = assessment
     }
 
+    /** Menghapus pesan notifikasi snackbar setelah selesai ditampilkan ke pengguna. */
     fun clearFeedback() {
         _feedbackMessage.value = null
     }
 
+    // =========================================================================
+    // AKSI SIMPAN PENILAIAN & MUTASI DATA ADMIN
+    // =========================================================================
+
+    /**
+     * Mengirim hasil kuesioner ke Firestore dengan guard anti-dobel klik,
+     * lalu mereset draf jawaban dan membuka layar hasil jika berhasil.
+     */
     fun submitAssessment(
         questions: List<AuditQuestion>,
         onSuccess: (SecurityAssessment) -> Unit
@@ -336,6 +368,10 @@ class AuditViewModel(
         }
     }
 
+    /**
+     * Menambah pertanyaan baru atau memperbarui soal beserta opsi jawabannya (khusus Admin),
+     * lalu memanggil [onComplete] untuk menutup dialog editor bila sukses.
+     */
     fun saveQuestion(
         questionId: String?,
         domainId: Int,
@@ -372,6 +408,7 @@ class AuditViewModel(
         }
     }
 
+    /** Menghapus satu butir pertanyaan dari koleksi `questions` beserta umpan balik statusnya. */
     fun deleteQuestion(questionId: String) {
         viewModelScope.launch {
             _isAdminMutating.value = true
@@ -388,6 +425,7 @@ class AuditViewModel(
         }
     }
 
+    /** Memuat pertanyaan standar bawaan yang belum tersimpan di Firestore tanpa menimpa soal eksisting. */
     fun seedDefaultQuestions() {
         viewModelScope.launch {
             _isAdminMutating.value = true
@@ -408,6 +446,7 @@ class AuditViewModel(
         }
     }
 
+    /** Menghapus dokumen hasil penilaian tertentu dan membersihkan pilihan aktif jika ID-nya sama. */
     fun deleteAssessment(assessmentId: String) {
         viewModelScope.launch {
             _isAdminMutating.value = true
@@ -427,6 +466,7 @@ class AuditViewModel(
         }
     }
 
+    /** Mengekstrak [FirebaseFirestoreException] terdalam agar error izin tetap tertangkap walau dibungkus pembatalan Flow. */
     private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
         generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()

@@ -445,18 +445,24 @@ export function formatTimestamp(ts) {
   }
 }
 
+// =========================================================================
+// INTEGRITAS KRIPTOGRAFI SHA-256 (VERISAKA-SHA256-V1)
+// =========================================================================
+
 /**
  * Header protokol kanonis integritas laporan VERISAKA (identik byte-per-byte dengan Android).
  */
 const INTEGRITY_PROTOCOL_HEADER = "VERISAKA-SHA256-V1";
 const HEX_64_REGEX = /^[a-f0-9]{64}$/;
 
+/** Membandingkan dua string berdasarkan urutan code-point biner agar pengurutan identik dengan Kotlin. */
 function compareCodePoint(a, b) {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
 }
 
+/** Memformat angka menjadi 1 desimal deterministik (locale US) untuk payload kanonis SHA-256. */
 function formatFixedOne(value) {
   const numeric = Number(value) || 0;
   const roundedTenths = Math.round(numeric * 10) / 10;
@@ -534,6 +540,9 @@ export async function computeAssessmentIntegrityHash(data) {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * Membandingkan dua string heksadesimal dalam waktu konstan (constant-time) untuk mencegah timing attack.
+ */
 function constantTimeHexEqual(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -568,6 +577,10 @@ export async function verifyAssessmentIntegrity(assessment) {
     shortCode: formatVerificationCode(isMatch ? storedHash : computedHash)
   };
 }
+
+// =========================================================================
+// VALIDASI PENDAFTARAN & PENERJEMAH PESAN ERROR FIREBASE
+// =========================================================================
 
 /**
  * Mengevaluasi ketentuan kata sandi pendaftaran VERISAKA:

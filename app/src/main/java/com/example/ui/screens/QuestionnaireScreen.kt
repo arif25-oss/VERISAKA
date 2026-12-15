@@ -76,6 +76,10 @@ import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
 import kotlinx.coroutines.launch
 
+// =============================================================================
+// LAYAR KUESIONER AUDIT 5 PILAR & FILTER DOMAIN
+// =============================================================================
+
 /**
  * Halaman Kuesioner 5 Domain dengan kartu pilihan jawaban dinamis per pertanyaan,
  * filter per domain, indikator progres, dan validasi kelengkapan sebelum submit.
@@ -376,6 +380,14 @@ fun QuestionnaireScreen(
     }
 }
 
+// =============================================================================
+// KARTU PERTANYAAN & OPSI JAWABAN DINAMIS
+// =============================================================================
+
+/**
+ * Kartu satu butir pertanyaan kuesioner yang merender 2–5 pilihan jawaban radio dengan bobot skor
+ * dan menyorot garis tepi peringatan apabila soal terlewat saat validasi kirim.
+ */
 @Composable
 private fun QuestionRadioCard(
     question: AuditQuestion,

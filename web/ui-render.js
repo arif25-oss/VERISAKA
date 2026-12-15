@@ -15,6 +15,10 @@ import {
   resolveQuestionOptions
 } from "./data-scoring.js";
 
+// =========================================================================
+// UTILITAS PEMBUAT DOM AMAN (TANPA innerHTML) & IKON SVG
+// =========================================================================
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
@@ -70,6 +74,7 @@ function svgIcon(shapes) {
   return svg;
 }
 
+/** Membuat ikon centang kotak untuk tombol mulai penilaian atau aksi audit. */
 function checklistIcon() {
   return svgIcon([
     { tag: "path", attrs: { d: "M9 11l3 3L22 4" } },
@@ -77,6 +82,7 @@ function checklistIcon() {
   ]);
 }
 
+/** Membuat ikon printer untuk tombol Cetak / Simpan PDF pada halaman hasil penilaian. */
 function printerIcon() {
   return svgIcon([
     { tag: "polyline", attrs: { points: "6 9 6 2 18 2 18 9" } },
@@ -85,6 +91,7 @@ function printerIcon() {
   ]);
 }
 
+/** Membuat ikon jam riwayat untuk keadaan kosong dan penanda histori penilaian. */
 function historyIcon() {
   return svgIcon([
     { tag: "circle", attrs: { cx: "12", cy: "12", r: "9" } },
@@ -92,6 +99,7 @@ function historyIcon() {
   ]);
 }
 
+/** Membuat ikon panah kanan sebagai penanda aksi buka detail laporan. */
 function arrowRightIcon() {
   return svgIcon([
     { tag: "line", attrs: { x1: "5", y1: "12", x2: "19", y2: "12" } },
@@ -203,6 +211,10 @@ function summarizeCompliance(assessment) {
   }
   return { fulfilled, partial, unfulfilled };
 }
+
+// =========================================================================
+// RENDER HALAMAN BERANDA (DASHBOARD)
+// =========================================================================
 
 /**
  * Merender halaman Beranda (Ringkasan Kematangan + Tren + 5 Pilar SAKA + Riwayat).
@@ -438,6 +450,10 @@ export function renderDashboardView(state) {
   );
 }
 
+// =========================================================================
+// RENDER HALAMAN KUESIONER 5 PILAR
+// =========================================================================
+
 /**
  * Merender halaman Kuesioner 5 Domain dengan stepper domain, progres, dan tombol Simpan.
  */
@@ -635,6 +651,10 @@ export function renderQuestionnaireView(state, { animateCards = true } = {}) {
     )
   );
 }
+
+// =========================================================================
+// RENDER HALAMAN HASIL PENILAIAN, SEGEL SHA-256 & REKOMENDASI
+// =========================================================================
 
 /**
  * Merender halaman Hasil Penilaian: Skor Total, Status Kematangan, Grafik Batang,
@@ -1052,6 +1072,10 @@ function renderIntegritySealCard(integrityResult) {
     )
   );
 }
+
+// =========================================================================
+// RENDER PANEL ADMIN (REKAP TERPADU, DAFTAR AKUN & MANAJEMEN SOAL)
+// =========================================================================
 
 /**
  * Merender Panel Admin khusus role 'admin':

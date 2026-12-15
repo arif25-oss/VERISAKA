@@ -121,7 +121,10 @@ fun defaultQuestionOptions(): List<QuestionOption> =
  * Representasi state UI terisolasi untuk tiap bagian independen.
  */
 sealed interface UiState<out T> {
+    /** Status sedang memuat data dari penyimpanan lokal atau Firestore. */
     data object Loading : UiState<Nothing>
+    /** Status pemuatan berhasil dengan membawa payload data terbaru. */
     data class Success<T>(val data: T) : UiState<T>
+    /** Status gagal memuat data dengan pesan ramah pengguna untuk ditampilkan di UI. */
     data class Error(val message: String) : UiState<Nothing>
 }

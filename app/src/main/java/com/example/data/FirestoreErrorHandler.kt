@@ -6,6 +6,9 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
+/**
+ * Jenis operasi CRUD Firestore yang dilampirkan pada log error terstruktur untuk diagnosa izin.
+ */
 enum class OperationType(val value: String) {
     CREATE("create"),
     UPDATE("update"),
@@ -47,6 +50,9 @@ fun handleFirestoreError(
     return jsonString
 }
 
+/**
+ * Menerjemahkan kode kesalahan teknis Firestore menjadi pesan Bahasa Indonesia yang aman ditampilkan di UI.
+ */
 fun toIndonesianFirestoreMessage(error: Throwable): String {
     val firestoreException = generateSequence(error) { it.cause }
         .filterIsInstance<FirebaseFirestoreException>()
