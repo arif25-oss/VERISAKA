@@ -1,0 +1,372 @@
+package com.example.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AuditRepository
+import com.example.data.DefaultQuestions
+import com.example.data.toIndonesianFirestoreMessage
+import com.example.model.AnswerOption
+import com.example.model.AuditQuestion
+import com.example.model.SecurityAssessment
+import com.example.model.UiState
+import com.example.model.UserProfile
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * ViewModel utama yang mengelola state terisolasi untuk profil pengguna, bank pertanyaan,
+ * pengisian kuesioner, riwayat penilaian, dan panel admin.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AuditViewModel(
+    private val repository: AuditRepository,
+    val currentUserId: String,
+    private val userDisplayName: String?,
+    private val userEmail: String?,
+    private val isEmailVerified: Boolean
+) : ViewModel() {
+
+    private val profileRetryTrigger = MutableStateFlow(0)
+    private val questionsRetryTrigger = MutableStateFlow(0)
+    private val historyRetryTrigger = MutableStateFlow(0)
+    private val adminAssessmentsRetryTrigger = MutableStateFlow(0)
+
+    private val _profileSyncError = MutableStateFlow<String?>(null)
+    val profileSyncError: StateFlow<String?> = _profileSyncError.asStateFlow()
+
+    init {
+        syncUserProfile()
+    }
+
+    fun syncUserProfile() {
+        viewModelScope.launch {
+            _profileSyncError.value = null
+            repository.ensureUserProfile(
+                uid = currentUserId,
+                displayName = userDisplayName,
+                email = userEmail,
+                isEmailVerified = isEmailVerified
+            ).onFailure { error ->
+                _profileSyncError.value = toIndonesianFirestoreMessage(error)
+            }
+        }
+    }
+
+    /**
+     * State profil pengguna saat ini dengan isolasi error mandiri.
+     */
+    val profileState: StateFlow<UiState<UserProfile>> = profileRetryTrigger
+        .flatMapLatest {
+            repository.observeUserProfile(currentUserId)
+                .map<UserProfile?, UiState<UserProfile>> { profile ->
+                    if (profile != null) {
+                        UiState.Success(profile)
+                    } else {
+                        UiState.Success(
+                            UserProfile(
+                                id = currentUserId,
+                                userId = currentUserId,
+                                nama = AuditRepository.resolveDisplayName(userDisplayName, userEmail),
+                                email = userEmail ?: "",
+                                role = AuditRepository.resolveInitialRole(userEmail, isEmailVerified)
+                            )
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Gagal memuat profil pengguna", rootError)
+                    emit(UiState.Error(toIndonesianFirestoreMessage(rootError)))
+                }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    /**
+     * State daftar pertanyaan dari Firestore. Jika koleksi masih kosong,
+     * otomatis menampilkan 20 pertanyaan starter bawaan agar aplikasi siap pakai.
+     */
+    val questionsState: StateFlow<UiState<List<AuditQuestion>>> = questionsRetryTrigger
+        .flatMapLatest {
+            repository.observeQuestions()
+                .map<List<AuditQuestion>, UiState<List<AuditQuestion>>> { remote ->
+                    val resolved = if (remote.isEmpty()) DefaultQuestions.starterList else remote
+                    UiState.Success(resolved)
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Gagal memuat bank pertanyaan", rootError)
+                    emit(UiState.Error(toIndonesianFirestoreMessage(rootError)))
+                }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    /**
+     * State mentah pertanyaan langsung dari Firestore (untuk kebutuhan Admin manajemen soal).
+     */
+    val remoteQuestionsCount: StateFlow<Int> = questionsRetryTrigger
+        .flatMapLatest {
+            repository.observeQuestions()
+                .map { it.size }
+                .catch { error ->
+                    if (unwrapFirestoreError(error) == null && error is CancellationException) throw error
+                    emit(0)
+                }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = 0
+        )
+
+    /**
+     * Riwayat penilaian milik pengguna saat ini (terisolasi dari error bagian lain).
+     */
+    val historyState: StateFlow<UiState<List<SecurityAssessment>>> = historyRetryTrigger
+        .flatMapLatest {
+            repository.observeUserAssessments(currentUserId)
+                .map<List<SecurityAssessment>, UiState<List<SecurityAssessment>>> { UiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Gagal memuat riwayat penilaian", rootError)
+                    emit(UiState.Error(toIndonesianFirestoreMessage(rootError)))
+                }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    /**
+     * Rekap penilaian seluruh pengguna — hanya aktif berlangganan ketika peran pengguna adalah `admin`.
+     */
+    val adminAssessmentsState: StateFlow<UiState<List<SecurityAssessment>>> = profileState
+        .flatMapLatest { profState ->
+            val isAdmin = (profState as? UiState.Success)?.data?.isAdminRole == true
+            if (!isAdmin) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                adminAssessmentsRetryTrigger.flatMapLatest {
+                    repository.observeAllAssessments()
+                        .map<List<SecurityAssessment>, UiState<List<SecurityAssessment>>> {
+                            UiState.Success(it)
+                        }
+                        .catch { error ->
+                            val firestoreError = unwrapFirestoreError(error)
+                            if (firestoreError == null && error is CancellationException) throw error
+                            val rootError = firestoreError ?: error
+                            Log.w(TAG, "Gagal memuat rekap penilaian admin", rootError)
+                            emit(UiState.Error(toIndonesianFirestoreMessage(rootError)))
+                        }
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    // State jawaban kuesioner yang sedang diisi
+    private val _selectedAnswers = MutableStateFlow<Map<String, AnswerOption>>(emptyMap())
+    val selectedAnswers: StateFlow<Map<String, AnswerOption>> = _selectedAnswers.asStateFlow()
+
+    private val _selectedAssessment = MutableStateFlow<SecurityAssessment?>(null)
+    val selectedAssessment: StateFlow<SecurityAssessment?> = _selectedAssessment.asStateFlow()
+
+    private val _isSubmittingAssessment = MutableStateFlow(false)
+    val isSubmittingAssessment: StateFlow<Boolean> = _isSubmittingAssessment.asStateFlow()
+
+    private val _isAdminMutating = MutableStateFlow(false)
+    val isAdminMutating: StateFlow<Boolean> = _isAdminMutating.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    private val _feedbackIsError = MutableStateFlow(false)
+    val feedbackIsError: StateFlow<Boolean> = _feedbackIsError.asStateFlow()
+
+    fun refreshProfile() {
+        syncUserProfile()
+        profileRetryTrigger.update { it + 1 }
+    }
+
+    fun refreshQuestions() {
+        questionsRetryTrigger.update { it + 1 }
+    }
+
+    fun refreshHistory() {
+        historyRetryTrigger.update { it + 1 }
+    }
+
+    fun refreshAdminAssessments() {
+        adminAssessmentsRetryTrigger.update { it + 1 }
+    }
+
+    fun selectAnswer(questionId: String, option: AnswerOption) {
+        _selectedAnswers.update { current ->
+            current + (questionId to option)
+        }
+    }
+
+    fun resetQuestionnaire() {
+        _selectedAnswers.value = emptyMap()
+    }
+
+    fun openAssessmentResult(assessment: SecurityAssessment) {
+        _selectedAssessment.value = assessment
+    }
+
+    fun clearFeedback() {
+        _feedbackMessage.value = null
+    }
+
+    fun submitAssessment(
+        questions: List<AuditQuestion>,
+        onSuccess: (SecurityAssessment) -> Unit
+    ) {
+        if (_isSubmittingAssessment.value) return
+        viewModelScope.launch {
+            _isSubmittingAssessment.value = true
+            val profileName = (profileState.value as? UiState.Success)?.data?.nama
+                ?: userDisplayName
+                ?: "Pengguna Audit"
+
+            repository.submitAssessment(
+                userId = currentUserId,
+                userNama = profileName,
+                questions = questions,
+                selectedAnswers = _selectedAnswers.value
+            ).onSuccess { saved ->
+                _selectedAssessment.value = saved
+                _selectedAnswers.value = emptyMap()
+                _feedbackIsError.value = false
+                _feedbackMessage.value = "Penilaian berhasil disimpan ke riwayat."
+                onSuccess(saved)
+            }.onFailure { error ->
+                _feedbackIsError.value = true
+                _feedbackMessage.value = toIndonesianFirestoreMessage(error)
+            }
+            _isSubmittingAssessment.value = false
+        }
+    }
+
+    fun saveQuestion(
+        questionId: String?,
+        domainId: Int,
+        domainNama: String,
+        urutan: Int,
+        teksPertanyaan: String,
+        rekomendasi: String,
+        onComplete: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _isAdminMutating.value = true
+            repository.saveQuestion(
+                questionId = questionId,
+                domainId = domainId,
+                domainNama = domainNama,
+                urutan = urutan,
+                teksPertanyaan = teksPertanyaan,
+                rekomendasi = rekomendasi
+            ).onSuccess {
+                _feedbackIsError.value = false
+                _feedbackMessage.value = if (questionId.isNullOrBlank()) {
+                    "Pertanyaan baru berhasil ditambahkan."
+                } else {
+                    "Pertanyaan berhasil diperbarui."
+                }
+                onComplete()
+            }.onFailure { error ->
+                _feedbackIsError.value = true
+                _feedbackMessage.value = toIndonesianFirestoreMessage(error)
+            }
+            _isAdminMutating.value = false
+        }
+    }
+
+    fun deleteQuestion(questionId: String) {
+        viewModelScope.launch {
+            _isAdminMutating.value = true
+            repository.deleteQuestion(questionId)
+                .onSuccess {
+                    _feedbackIsError.value = false
+                    _feedbackMessage.value = "Pertanyaan berhasil dihapus."
+                }
+                .onFailure { error ->
+                    _feedbackIsError.value = true
+                    _feedbackMessage.value = toIndonesianFirestoreMessage(error)
+                }
+            _isAdminMutating.value = false
+        }
+    }
+
+    fun seedDefaultQuestions() {
+        viewModelScope.launch {
+            _isAdminMutating.value = true
+            repository.seedDefaultQuestions()
+                .onSuccess { count ->
+                    _feedbackIsError.value = false
+                    _feedbackMessage.value = "$count pertanyaan default berhasil dimuat ke Firestore."
+                }
+                .onFailure { error ->
+                    _feedbackIsError.value = true
+                    _feedbackMessage.value = toIndonesianFirestoreMessage(error)
+                }
+            _isAdminMutating.value = false
+        }
+    }
+
+    fun deleteAssessment(assessmentId: String) {
+        viewModelScope.launch {
+            _isAdminMutating.value = true
+            repository.deleteAssessment(assessmentId)
+                .onSuccess {
+                    _feedbackIsError.value = false
+                    _feedbackMessage.value = "Data penilaian berhasil dihapus."
+                }
+                .onFailure { error ->
+                    _feedbackIsError.value = true
+                    _feedbackMessage.value = toIndonesianFirestoreMessage(error)
+                }
+            _isAdminMutating.value = false
+        }
+    }
+
+    private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
+        generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+
+    private companion object {
+        const val TAG = "AuditViewModel"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}

@@ -1,0 +1,470 @@
+package com.example.data
+
+import android.content.Context
+import com.example.R
+import com.example.model.AnswerOption
+import com.example.model.AuditQuestion
+import com.example.model.SecurityAssessment
+import com.example.model.UserProfile
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Repositori utama Cloud Firestore untuk profil pengguna, bank soal, dan riwayat penilaian.
+ * Seluruh instance Firestore terhubung ke database bernama R.string.firestore_database_id.
+ */
+class AuditRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Pengguna wajib login terlebih dahulu sebelum mengakses data.")
+    }
+
+    /**
+     * Memastikan dokumen profil `users/{uid}` tersedia di Firestore dan sinkron dengan akun aktif.
+     *
+     * @param uid UID pengguna dari Firebase Authentication.
+     * @param displayName Nama tampilan dari Firebase Auth jika tersedia.
+     * @param email Alamat email pengguna.
+     * @param isEmailVerified Status verifikasi email dari Firebase Auth.
+     * @return Result berisi [UserProfile] yang tersimpan atau error jika gagal.
+     */
+    suspend fun ensureUserProfile(
+        uid: String,
+        displayName: String?,
+        email: String?,
+        isEmailVerified: Boolean
+    ): Result<UserProfile> {
+        val path = "users/$uid"
+        return try {
+            val currentUid = requireUserId()
+            check(currentUid == uid) { "UID pengguna tidak sesuai sesi aktif." }
+            val docRef = db.collection("users").document(uid)
+            val snapshot = docRef.get().await()
+
+            val safeEmail = email?.trim()?.take(160)?.takeIf { it.length >= 3 }
+                ?: "$uid@users.audit"
+            val resolvedPendingName = PendingDisplayNameStore.consume(safeEmail)
+            val safeName = resolveDisplayName(
+                displayName = resolvedPendingName ?: displayName ?: auth.currentUser?.displayName,
+                email = safeEmail
+            )
+
+            if (!snapshot.exists()) {
+                val initialRole = resolveInitialRole(safeEmail, isEmailVerified)
+                val payload = mapOf(
+                    "userId" to uid,
+                    "nama" to safeName,
+                    "email" to safeEmail,
+                    "role" to initialRole,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+                Result.success(
+                    UserProfile(
+                        id = uid,
+                        userId = uid,
+                        nama = safeName,
+                        email = safeEmail,
+                        role = initialRole
+                    )
+                )
+            } else {
+                val existingProfile = snapshot.toObject(
+                    UserProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ) ?: UserProfile(id = uid, userId = uid, nama = safeName, email = safeEmail)
+
+                if (existingProfile.nama != safeName || existingProfile.email != safeEmail) {
+                    docRef.update(
+                        mapOf(
+                            "nama" to safeName,
+                            "email" to safeEmail,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+                Result.success(existingProfile.copy(id = uid))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Mengamati profil pengguna secara real-time.
+     */
+    fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
+        val activeUid = requireUserId()
+        check(activeUid == uid) { "UID pengguna tidak valid." }
+        val path = "users/$uid"
+        emitAll(
+            db.collection("users").document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObject(
+                        UserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * Mengamati seluruh pertanyaan dari koleksi `questions` yang terurut berdasarkan domain dan urutan.
+     */
+    fun observeQuestions(): Flow<List<AuditQuestion>> = flow {
+        val uid = requireUserId()
+        val path = "questions"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        AuditQuestion::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(compareBy({ it.domainId }, { it.urutan }))
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * Mengamati riwayat penilaian milik pengguna yang sedang login (terfilter `userId == uid`).
+     */
+    fun observeUserAssessments(uid: String): Flow<List<SecurityAssessment>> = flow {
+        val activeUid = requireUserId()
+        check(activeUid == uid) { "Akses riwayat hanya diperbolehkan untuk pemilik akun." }
+        val path = "assessments"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("userId", uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        SecurityAssessment::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * Mengamati rekap penilaian seluruh pengguna (khusus peran Admin).
+     */
+    fun observeAllAssessments(): Flow<List<SecurityAssessment>> = flow {
+        val uid = requireUserId()
+        val path = "assessments"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        SecurityAssessment::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * Menghitung skor dan menyimpan snapshot permanen hasil penilaian ke koleksi `assessments`.
+     */
+    suspend fun submitAssessment(
+        userId: String,
+        userNama: String,
+        questions: List<AuditQuestion>,
+        selectedAnswers: Map<String, AnswerOption>
+    ): Result<SecurityAssessment> {
+        var path = "assessments"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Sesi akun berubah; penolakan penyimpanan lintas pengguna." }
+            require(questions.isNotEmpty()) { "Daftar pertanyaan tidak boleh kosong." }
+
+            val computed = ScoringEngine.compute(questions, selectedAnswers)
+            val safeUserName = userNama.trim().take(100).ifBlank { "Pengguna Audit" }
+            val docRef = db.collection("assessments").document()
+            path = docRef.path
+
+            val answersPayload = computed.answers.map { ans ->
+                mapOf(
+                    "questionId" to ans.questionId,
+                    "domainId" to ans.domainId,
+                    "domainNama" to ans.domainNama,
+                    "urutan" to ans.urutan,
+                    "teksPertanyaan" to ans.teksPertanyaan,
+                    "jawaban" to ans.jawaban,
+                    "skor" to ans.skor,
+                    "rekomendasi" to ans.rekomendasi
+                )
+            }
+
+            val payload = mapOf(
+                "userId" to uid,
+                "userNama" to safeUserName,
+                "skorTotal" to computed.skorTotal,
+                "tingkat" to computed.tingkat.label,
+                "skorDomain" to computed.skorDomain,
+                "answers" to answersPayload,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            docRef.set(payload).await()
+
+            Result.success(
+                SecurityAssessment(
+                    id = docRef.id,
+                    userId = uid,
+                    userNama = safeUserName,
+                    skorTotal = computed.skorTotal,
+                    tingkat = computed.tingkat.label,
+                    skorDomain = computed.skorDomain,
+                    answers = computed.answers,
+                    createdAt = Timestamp.now()
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Menambah atau memperbarui pertanyaan pada koleksi `questions` (khusus Admin).
+     */
+    suspend fun saveQuestion(
+        questionId: String?,
+        domainId: Int,
+        domainNama: String,
+        urutan: Int,
+        teksPertanyaan: String,
+        rekomendasi: String
+    ): Result<Unit> {
+        var path = "questions"
+        return try {
+            requireUserId()
+            val cleanDomainNama = domainNama.trim()
+            val cleanTeks = teksPertanyaan.trim()
+            val cleanRekomendasi = rekomendasi.trim()
+
+            require(domainId in 1..5) { "ID domain harus antara 1 sampai 5." }
+            require(cleanDomainNama.length in 2..100) { "Nama domain harus 2–100 karakter." }
+            require(urutan in 1..50) { "Urutan soal harus antara 1 sampai 50." }
+            require(cleanTeks.length in 5..500) { "Teks pertanyaan harus 5–500 karakter." }
+            require(cleanRekomendasi.length in 5..800) { "Rekomendasi harus 5–800 karakter." }
+
+            if (questionId.isNullOrBlank()) {
+                val docRef = db.collection("questions").document()
+                path = docRef.path
+                val payload = mapOf(
+                    "domainId" to domainId.toLong(),
+                    "domainNama" to cleanDomainNama,
+                    "urutan" to urutan.toLong(),
+                    "teksPertanyaan" to cleanTeks,
+                    "rekomendasi" to cleanRekomendasi,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            } else {
+                val docRef = db.collection("questions").document(questionId)
+                path = docRef.path
+                docRef.update(
+                    mapOf(
+                        "domainId" to domainId.toLong(),
+                        "domainNama" to cleanDomainNama,
+                        "urutan" to urutan.toLong(),
+                        "teksPertanyaan" to cleanTeks,
+                        "rekomendasi" to cleanRekomendasi,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (questionId.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE,
+                path
+            )
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Menghapus pertanyaan dari koleksi `questions` (khusus Admin).
+     */
+    suspend fun deleteQuestion(questionId: String): Result<Unit> {
+        val path = "questions/$questionId"
+        return try {
+            requireUserId()
+            require(questionId.isNotBlank()) { "ID pertanyaan tidak boleh kosong." }
+            db.collection("questions").document(questionId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Mengisi 20 pertanyaan default ke koleksi `questions` secara batch (khusus Admin).
+     */
+    suspend fun seedDefaultQuestions(): Result<Int> {
+        val path = "questions"
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            DefaultQuestions.starterList.forEach { q ->
+                val docRef = db.collection(path).document(q.id)
+                val payload = mapOf(
+                    "domainId" to q.domainId,
+                    "domainNama" to q.domainNama,
+                    "urutan" to q.urutan,
+                    "teksPertanyaan" to q.teksPertanyaan,
+                    "rekomendasi" to q.rekomendasi,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                batch.set(docRef, payload)
+            }
+            batch.commit().await()
+            Result.success(DefaultQuestions.starterList.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Menghapus dokumen hasil penilaian tertentu (khusus Admin).
+     */
+    suspend fun deleteAssessment(assessmentId: String): Result<Unit> {
+        val path = "assessments/$assessmentId"
+        return try {
+            requireUserId()
+            require(assessmentId.isNotBlank()) { "ID penilaian tidak boleh kosong." }
+            db.collection("assessments").document(assessmentId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
+        generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+
+    companion object {
+        const val BOOTSTRAPPED_ADMIN_EMAIL = "wmuhammadarif25@gmail.com"
+        const val DEMO_ADMIN_EMAIL = "admin@audit.uas"
+        const val DEMO_USER_EMAIL = "user@audit.uas"
+
+        /**
+         * Menentukan role awal pengguna berdasarkan email terdaftar.
+         *
+         * @param email Alamat email pengguna.
+         * @param isEmailVerified Status verifikasi email akun.
+         * @return String `"admin"` atau `"pengguna"`.
+         */
+        fun resolveInitialRole(email: String?, isEmailVerified: Boolean): String {
+            val cleanEmail = email?.trim().orEmpty()
+            val isDemoAdmin = cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true)
+            val isOwnerAdmin = cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified
+            return if (isDemoAdmin || isOwnerAdmin) "admin" else "pengguna"
+        }
+
+        /**
+         * Menentukan nama tampilan yang aman untuk disimpan di Firestore.
+         *
+         * @param displayName Nama tampilan eksplisit jika tersedia.
+         * @param email Alamat email pengguna sebagai fallback.
+         * @return Nama tampilan antara 1 hingga 100 karakter.
+         */
+        fun resolveDisplayName(displayName: String?, email: String?): String {
+            val cleanName = displayName?.trim()?.take(100)?.takeIf { it.isNotBlank() }
+            if (cleanName != null) return cleanName
+            val cleanEmail = email?.trim().orEmpty()
+            return when {
+                cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true) -> "Admin Audit"
+                cleanEmail.equals(DEMO_USER_EMAIL, ignoreCase = true) -> "Pengguna Audit"
+                else -> cleanEmail.substringBefore('@').take(100).takeIf { it.isNotBlank() }
+                    ?: "Pengguna Audit"
+            }
+        }
+    }
+}

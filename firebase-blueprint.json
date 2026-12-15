@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna aplikasi penilaian keamanan informasi beserta perannya.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Authentication milik pengguna."
+        },
+        "nama": {
+          "type": "string",
+          "description": "Nama lengkap atau tampilan pengguna."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email terverifikasi milik pengguna."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["pengguna", "admin"],
+          "description": "Peran pengguna dalam aplikasi."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan akun (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan profil terakhir (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "nama", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AuditQuestion": {
+      "title": "AuditQuestion",
+      "description": "Butir pertanyaan audit keamanan informasi pada salah satu dari 5 domain.",
+      "type": "object",
+      "properties": {
+        "domainId": {
+          "type": "integer",
+          "description": "Nomor domain keamanan (1 sampai 5)."
+        },
+        "domainNama": {
+          "type": "string",
+          "description": "Nama domain keamanan informasi."
+        },
+        "urutan": {
+          "type": "integer",
+          "description": "Urutan pertanyaan dalam kuesioner (1 sampai 20)."
+        },
+        "teksPertanyaan": {
+          "type": "string",
+          "description": "Teks pertanyaan kuesioner."
+        },
+        "rekomendasi": {
+          "type": "string",
+          "description": "Rekomendasi perbaikan jika jawaban Tidak atau Sebagian."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan soal (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan soal terakhir (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["domainId", "domainNama", "urutan", "teksPertanyaan", "rekomendasi", "createdAt", "updatedAt"]
+    },
+    "SecurityAssessment": {
+      "title": "SecurityAssessment",
+      "description": "Snapshot permanen hasil penilaian keamanan informasi beserta skor dan jawaban.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID pengguna pemilik hasil penilaian."
+        },
+        "userNama": {
+          "type": "string",
+          "description": "Nama pengguna pada saat penilaian dilakukan."
+        },
+        "skorTotal": {
+          "type": "number",
+          "description": "Skor kematangan total (0 sampai 100)."
+        },
+        "tingkat": {
+          "type": "string",
+          "enum": ["Rendah", "Sedang", "Tinggi"],
+          "description": "Kategori tingkat kematangan keamanan."
+        },
+        "skorDomain": {
+          "type": "object",
+          "description": "Peta nama domain ke nilai skor domain (0 sampai 100)."
+        },
+        "answers": {
+          "type": "array",
+          "description": "Daftar snapshot jawaban per pertanyaan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penilaian diselesaikan (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "userNama", "skorTotal", "tingkat", "skorDomain", "answers", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Dokumen profil dan peran masing-masing pengguna terautentikasi."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/AuditQuestion" },
+      "description": "Bank pertanyaan audit keamanan 5 domain yang dikelola oleh admin."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/SecurityAssessment" },
+      "description": "Riwayat hasil penilaian keamanan informasi milik pengguna."
+    }
+  }
+}

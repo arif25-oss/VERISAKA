@@ -2,39 +2,148 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global safety net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isAdmin() {
-      return isSignedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // Profil pengguna: mencegah user mengubah role sendiri menjadi admin
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && (
+          (request.auth.token.email == 'wmuhammadarif25@gmail.com' && request.auth.token.email_verified == true)
+          || request.auth.token.email == 'admin@audit.uas'
+        );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['pengguna', 'admin'];
+    }
+
+    function isValidQuestion(data) {
+      return data.domainId is int && data.domainId >= 1 && data.domainId <= 5
+        && data.domainNama is string && data.domainNama.size() >= 2 && data.domainNama.size() <= 100
+        && data.urutan is int && data.urutan >= 1 && data.urutan <= 50
+        && data.teksPertanyaan is string && data.teksPertanyaan.size() >= 5 && data.teksPertanyaan.size() <= 500
+        && data.rekomendasi is string && data.rekomendasi.size() >= 5 && data.rekomendasi.size() <= 800;
+    }
+
+    function isValidAssessment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100
+        && (data.skorTotal is int || data.skorTotal is float) && data.skorTotal >= 0 && data.skorTotal <= 100
+        && data.tingkat in ['Rendah', 'Sedang', 'Tinggi']
+        && data.skorDomain is map && data.skorDomain.size() >= 1 && data.skorDomain.size() <= 10
+        && data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50
+        && data.answers[0] is map;
+    }
+
+    // Profil pengguna: isolasi PII & pencegahan privilege escalation
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
       allow create: if isSignedIn()
+        && isValidId(userId)
         && request.auth.uid == userId
-        && request.resource.data.role == 'pengguna';
+        && incoming().userId == request.auth.uid
+        && incoming().keys().hasAll(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
+        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+        && isValidUserProfile(incoming())
+        && (incoming().role == 'pengguna' || (incoming().role == 'admin' && isBootstrappedAdmin()));
+
       allow update: if isSignedIn()
-        && request.auth.uid == userId
-        && request.resource.data.role == resource.data.role;
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+        && (
+          (request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'updatedAt'])) ||
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'role', 'updatedAt']))
+        );
+
       allow delete: if false;
     }
 
-    // Bank soal: semua user yang login bisa membaca, hanya admin yang bisa mengelola
+    // Bank soal: semua pengguna login dapat membaca, hanya admin yang dapat mengelola
     match /questions/{questionId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow get: if isSignedIn() && isValidId(questionId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidId(questionId)
+        && isValidQuestion(incoming())
+        && isAdmin()
+        && incoming().keys().hasAll(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'createdAt', 'updatedAt'])
+        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(questionId)
+        && isValidQuestion(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(questionId) && isAdmin();
     }
 
-    // Hasil penilaian: user hanya bisa membaca & membuat miliknya, admin bisa membaca semua
+    // Hasil penilaian: pengguna hanya membaca & membuat miliknya sendiri; admin membaca/mengelola semua
     match /assessments/{assessmentId} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(assessmentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
       allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isAdmin();
+        && isValidId(assessmentId)
+        && incoming().userId == request.auth.uid
+        && incoming().keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
+        && incoming().keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
+        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+        && isValidAssessment(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(assessmentId)
+        && isValidAssessment(incoming())
+        && isAdmin()
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers']);
+
+      allow delete: if isSignedIn() && isValidId(assessmentId) && isAdmin();
     }
   }
 }

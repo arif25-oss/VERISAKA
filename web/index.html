@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audit Keamanan — Penilaian Keamanan Informasi</title>
+  <meta
+    name="description"
+    content="Aplikasi penilaian mandiri tingkat kematangan keamanan informasi berbasis 5 domain kontrol ISO/IEC 27001."
+  />
+  <!-- Tipografi Enterprise Security Audit: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Layar Memuat Sesi Awal -->
+  <div id="boot-screen" class="boot-screen" aria-live="polite">
+    <div class="boot-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="boot-text">Memeriksa sesi autentikasi Firebase...</p>
+    </div>
+  </div>
+
+  <!-- Layar Autentikasi (Masuk / Daftar Email & Password + Masuk Cepat + Google Opsional) -->
+  <main id="auth-view" class="auth-layout hidden" aria-label="Halaman Autentikasi">
+    <section class="auth-container">
+      <!-- Header Vektor Perisai Dinamis Mengikuti Tema -->
+      <header class="auth-hero">
+        <div class="shield-emblem" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" class="shield-svg">
+            <path
+              d="M32 6L10 15.5V30.8C10 44.8 19.4 56.9 32 60C44.6 56.9 54 44.8 54 30.8V15.5L32 6Z"
+              class="shield-fill"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M23.5 32.5L29.2 38.2L41 26.4"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <span class="eyebrow-badge">ISO/IEC 27001 SELF-ASSESSMENT</span>
+        <h1>Audit Keamanan Informasi</h1>
+        <p class="auth-subtitle">
+          Evaluasi tingkat kematangan kontrol keamanan siber organisasi Anda pada 5 domain utama secara terstruktur.
+        </p>
+      </header>
+
+      <!-- Kartu Form Masuk & Daftar -->
+      <div class="card auth-card">
+        <div class="segmented-tabs" role="tablist" aria-label="Mode Autentikasi">
+          <button
+            id="tab-login"
+            type="button"
+            class="seg-tab active"
+            role="tab"
+            aria-selected="true"
+          >
+            Masuk
+          </button>
+          <button
+            id="tab-register"
+            type="button"
+            class="seg-tab"
+            role="tab"
+            aria-selected="false"
+          >
+            Daftar Akun
+          </button>
+        </div>
+
+        <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+        <form id="auth-form" class="stack-md" novalidate>
+          <div id="field-name-wrap" class="form-field hidden">
+            <label for="input-name">Nama Lengkap</label>
+            <input
+              id="input-name"
+              type="text"
+              autocomplete="name"
+              placeholder="Contoh: Budi Santoso"
+              maxlength="100"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="input-email">Alamat Email</label>
+            <input
+              id="input-email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="nama@organisasi.id"
+              maxlength="160"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="input-password">Kata Sandi</label>
+            <div class="password-wrap">
+              <input
+                id="input-password"
+                type="password"
+                required
+                minlength="6"
+                autocomplete="current-password"
+                placeholder="Minimal 6 karakter"
+              />
+              <button
+                id="btn-toggle-password"
+                type="button"
+                class="icon-btn"
+                aria-label="Tampilkan atau sembunyikan kata sandi"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-block">
+            Masuk ke Sistem
+          </button>
+        </form>
+
+        <div class="divider-label"><span>atau masuk cepat demo</span></div>
+
+        <!-- 2 Tombol Masuk Cepat Admin & Pengguna -->
+        <div class="quick-login-grid">
+          <button
+            id="btn-quick-admin"
+            type="button"
+            class="btn btn-outline-primary quick-btn"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            <span>Masuk Cepat: Admin</span>
+          </button>
+
+          <button
+            id="btn-quick-user"
+            type="button"
+            class="btn btn-outline quick-btn"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span>Masuk Cepat: Pengguna</span>
+          </button>
+        </div>
+
+        <button
+          id="btn-google-signin"
+          type="button"
+          class="btn btn-ghost btn-block mt-sm"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 12h8.5" />
+            <path d="M12 8v8" />
+          </svg>
+          <span>Masuk dengan Google (Opsional)</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shell Aplikasi Terautentikasi -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Topbar Desktop & Mobile -->
+    <header class="topbar no-print">
+      <div class="topbar-inner">
+        <div class="brand-wrap">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">Audit Keamanan</div>
+            <div class="brand-sub">Enterprise Security Assessment</div>
+          </div>
+        </div>
+
+        <!-- Navigasi Desktop -->
+        <nav class="desktop-nav" aria-label="Navigasi Utama">
+          <button type="button" class="nav-link" data-route="dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="9" rx="1" />
+              <rect x="14" y="3" width="7" height="5" rx="1" />
+              <rect x="14" y="12" width="7" height="9" rx="1" />
+              <rect x="3" y="16" width="7" height="5" rx="1" />
+            </svg>
+            <span>Beranda</span>
+          </button>
+          <button type="button" class="nav-link" data-route="questionnaire">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Kuesioner</span>
+          </button>
+          <button type="button" class="nav-link" data-route="result">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 3v18h18" />
+              <path d="M7 16v-4" />
+              <path d="M12 16V8" />
+              <path d="M17 16v-6" />
+            </svg>
+            <span>Hasil</span>
+          </button>
+          <button id="nav-admin-desktop" type="button" class="nav-link hidden" data-route="admin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+            <span>Panel Admin</span>
+          </button>
+        </nav>
+
+        <div class="user-menu">
+          <div class="user-info">
+            <span id="header-user-name" class="user-name">Pengguna</span>
+            <span id="header-user-role" class="role-badge">Pengguna</span>
+          </div>
+          <button id="btn-logout" type="button" class="btn btn-outline btn-sm" aria-label="Keluar dari akun">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span class="hide-xs">Keluar</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Konten Utama per Halaman -->
+    <main class="main-content">
+      <section id="view-dashboard" class="page-section hidden" aria-label="Beranda Penilaian"></section>
+      <section id="view-questionnaire" class="page-section hidden" aria-label="Kuesioner Audit"></section>
+      <section id="view-result" class="page-section hidden" aria-label="Hasil dan Laporan Audit"></section>
+      <section id="view-admin" class="page-section hidden" aria-label="Panel Admin"></section>
+    </main>
+
+    <!-- Navigasi Bawah Khusus Mobile -->
+    <nav class="mobile-nav no-print" aria-label="Navigasi Seluler">
+      <button type="button" class="mob-link" data-route="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="9" rx="1" />
+          <rect x="14" y="3" width="7" height="5" rx="1" />
+          <rect x="14" y="12" width="7" height="9" rx="1" />
+          <rect x="3" y="16" width="7" height="5" rx="1" />
+        </svg>
+        <span>Beranda</span>
+      </button>
+      <button type="button" class="mob-link" data-route="questionnaire">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M9 11l3 3L22 4" />
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        </svg>
+        <span>Kuesioner</span>
+      </button>
+      <button type="button" class="mob-link" data-route="result">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 3v18h18" />
+          <path d="M7 16v-4" />
+          <path d="M12 16V8" />
+          <path d="M17 16v-6" />
+        </svg>
+        <span>Hasil</span>
+      </button>
+      <button id="nav-admin-mobile" type="button" class="mob-link hidden" data-route="admin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="M12 8v4" />
+          <path d="M12 16h.01" />
+        </svg>
+        <span>Admin</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Tambah / Edit Soal (Khusus Admin) -->
+  <div id="question-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="modal-question-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-question-title">Tambah Pertanyaan Audit</h2>
+        <button id="btn-close-question-modal" type="button" class="icon-btn" aria-label="Tutup modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="question-form" class="stack-md">
+        <input id="q-id" type="hidden" />
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="q-domain">Domain Keamanan</label>
+            <select id="q-domain" required>
+              <option value="1">1. Kebijakan Keamanan</option>
+              <option value="2">2. Akses dan Password</option>
+              <option value="3">3. Keamanan Data dan Backup</option>
+              <option value="4">4. Keamanan Fisik</option>
+              <option value="5">5. Penanganan Insiden</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="q-urutan">Nomor Urutan (1–50)</label>
+            <input id="q-urutan" type="number" min="1" max="50" required value="1" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="q-teks">Teks Pertanyaan (5–500 karakter)</label>
+          <textarea id="q-teks" rows="3" minlength="5" maxlength="500" required placeholder="Tuliskan pertanyaan audit keamanan informasi..."></textarea>
+        </div>
+        <div class="form-field">
+          <label for="q-rekomendasi">Rekomendasi Perbaikan (5–800 karakter)</label>
+          <textarea id="q-rekomendasi" rows="3" minlength="5" maxlength="800" required placeholder="Tuliskan langkah mitigasi jika kontrol belum terpenuhi..."></textarea>
+        </div>
+        <div id="question-form-error" class="alert alert-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button id="btn-cancel-question" type="button" class="btn btn-outline">Batal</button>
+          <button id="btn-save-question" type="submit" class="btn btn-primary">Simpan Pertanyaan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Notifikasi Toast -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

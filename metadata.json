@@ -1,0 +1,8 @@
+{
+  "name": "Audit Keamanan",
+  "description": "Aplikasi penilaian tingkat kematangan keamanan informasi 5 domain dengan perhitungan skor, rekomendasi perbaikan, riwayat penilaian, ekspor PDF, dan panel admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

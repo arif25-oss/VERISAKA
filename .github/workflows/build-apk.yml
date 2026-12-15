@@ -1,0 +1,103 @@
+# Workflow CI/CD untuk membangun APK Release Android native (tanpa debug)
+# dan mempublikasikannya langsung ke GitHub Releases.
+name: Build APK Release Android
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-apk:
+    name: Bangun & Tanda Tangani APK Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ambil kode repositori
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Siapkan debug.keystore sementara bila belum ada di repositori
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Beri izin eksekusi Gradle Wrapper & bangun assembleRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Optimalkan (zipalign) & tanda tangani APK Release otomatis
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          # Cari APK release hasil kompilasi Gradle
+          SOURCE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name "*.apk" | head -n 1)
+          if [ -z "$SOURCE_APK" ]; then
+            echo "Berkas APK release tidak ditemukan di app/build/outputs/apk/release/"
+            exit 1
+          fi
+          echo "APK sumber ditemukan: $SOURCE_APK"
+
+          # Ambil direktori Android build-tools versi terbaru dari ANDROID_HOME
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -n 1)
+          echo "Menggunakan build-tools: $BUILD_TOOLS_DIR"
+
+          # Buat keystore rilis otomatis menggunakan keytool
+          KEYSTORE_PASS="AuditKeamananRelease2026"
+          keytool -genkeypair -v \
+            -keystore release.keystore \
+            -alias auditkeamanan \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KEYSTORE_PASS" \
+            -keypass "$KEYSTORE_PASS" \
+            -dname "CN=Audit Keamanan,OU=Security Audit,O=UAS,L=Jakarta,C=ID"
+
+          # Lakukan zipalign terlebih dahulu sebelum penandatanganan v2/v3/v4
+          ALIGNED_APK="app-release-aligned.apk"
+          FINAL_APK="AuditKeamanan-v1.0.${RUN_NUM}.apk"
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$SOURCE_APK" "$ALIGNED_APK"
+
+          # Tanda tangani APK dengan apksigner menjadi berkas final bersih
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.keystore \
+            --ks-key-alias auditkeamanan \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --key-pass "pass:$KEYSTORE_PASS" \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+
+          # Verifikasi tanda tangan APK
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$FINAL_APK"
+          ls -lh "$FINAL_APK"
+
+      - name: Publikasikan APK ke GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "Audit Keamanan v1.0.${{ github.run_number }}"
+          body: "Rilis APK Android Native (Mode Release + R8 ProGuard) untuk aplikasi Penilaian Keamanan Informasi."
+          files: AuditKeamanan-v1.0.${{ github.run_number }}.apk
