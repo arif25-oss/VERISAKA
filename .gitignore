@@ -8,3 +8,11 @@ app/build/
 *-debug.log
 firestore-debug.log
 firebase-debug.log
+.kotlin/
+.build-outputs/
+.aistudio/
+.firebase/
+node_modules/
+debug.keystore
+release.keystore
+*.apk

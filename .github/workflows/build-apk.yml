@@ -60,8 +60,9 @@ jobs:
           fi
           echo "APK sumber ditemukan: $SOURCE_APK"
 
-          # Ambil direktori Android build-tools versi terbaru dari ANDROID_HOME
-          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -n 1)
+          # Ambil direktori Android build-tools versi terbaru dari ANDROID_HOME / ANDROID_SDK_ROOT
+          ANDROID_SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_SDK_DIR/build-tools"/* | sort -V | tail -n 1)
           echo "Menggunakan build-tools: $BUILD_TOOLS_DIR"
 
           # Buat keystore rilis otomatis menggunakan keytool
