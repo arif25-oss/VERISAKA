@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Ambil kode repositori
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
       - name: Konfigurasi GitHub Pages
         uses: actions/configure-pages@v5
