@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'web/**'
+      - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
 permissions: {}
@@ -21,15 +22,10 @@ env:
   GIT_DEFAULT_HASH: sha256
 
 jobs:
-  deploy-pages:
-    name: Publikasikan Aplikasi Web ke GitHub Pages
+  build:
+    name: Siapkan & Unggah Artefak Web
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
 
     steps:
@@ -45,8 +41,21 @@ jobs:
       - name: Unggah artefak statis folder web
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages
           path: 'web'
 
+  deploy:
+    name: Publikasikan Aplikasi Web ke GitHub Pages
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Deploy ke GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
