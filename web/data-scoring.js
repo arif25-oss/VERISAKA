@@ -570,21 +570,76 @@ export async function verifyAssessmentIntegrity(assessment) {
 }
 
 /**
+ * Mengevaluasi ketentuan kata sandi pendaftaran VERISAKA:
+ * minimal 8 karakter, huruf besar (A–Z), huruf kecil (a–z), dan angka (0–9) tanpa wajib simbol.
+ */
+export function evaluatePasswordPolicy(password) {
+  const value = String(password ?? "");
+  const hasMinLength = value.length >= 8;
+  const hasUpperCase = /[A-Z]/.test(value);
+  const hasLowerCase = /[a-z]/.test(value);
+  const hasDigit = /[0-9]/.test(value);
+  return {
+    hasMinLength,
+    hasUpperCase,
+    hasLowerCase,
+    hasDigit,
+    isValid: hasMinLength && hasUpperCase && hasLowerCase && hasDigit
+  };
+}
+
+/**
+ * Memvalidasi nama lengkap pengguna: minimal 2 huruf dan tidak memakai angka/simbol acak.
+ */
+export function isValidFullName(rawName) {
+  const trimmed = String(rawName ?? "").trim();
+  if (trimmed.length < 2 || trimmed.length > 100) return false;
+  const letters = trimmed.match(/\p{L}/gu) ?? [];
+  if (letters.length < 2) return false;
+  return /^[\p{L}\s.'-]+$/u.test(trimmed);
+}
+
+/**
  * Menerjemahkan kode error Firebase Auth & Firestore ke pesan Bahasa Indonesia yang jelas.
  */
 export function translateFirebaseError(err) {
   const code = err?.code || "";
-  const msg = err?.message || "";
-  if (code === "auth/invalid-email") return "Format alamat email tidak valid.";
+  const msg = String(err?.message || "");
+  if (
+    code === "auth/password-does-not-meet-requirements" ||
+    msg.includes("PASSWORD_DOES_NOT_MEET_REQUIREMENTS") ||
+    msg.includes("Missing password requirements")
+  ) {
+    const missing = [];
+    if (/upper/i.test(msg)) missing.push("huruf besar (A–Z)");
+    if (/lower/i.test(msg)) missing.push("huruf kecil (a–z)");
+    if (/numeric|digit/i.test(msg)) missing.push("angka (0–9)");
+    if (/length|character/i.test(msg)) missing.push("minimal 8 karakter");
+    if (missing.length > 0) {
+      return `Kata sandi belum memenuhi ketentuan: wajib mengandung ${missing.join(", ")}. Contoh: Verisaka2026.`;
+    }
+    return "Kata sandi wajib minimal 8 karakter dengan huruf besar, huruf kecil, dan angka (contoh: Verisaka2026).";
+  }
+  if (code === "auth/invalid-email") {
+    return "Format alamat email tidak valid. Contoh yang benar: budi.santoso@gmail.com.";
+  }
   if (code === "auth/user-disabled") return "Akun ini telah dinonaktifkan oleh administrator.";
   if (code === "auth/user-not-found") return "Akun tidak ditemukan. Silakan daftar terlebih dahulu.";
-  if (code === "auth/wrong-password" || code === "auth/invalid-credential" || code === "auth/invalid-login-credentials") {
-    return "Email atau kata sandi tidak sesuai.";
+  if (
+    code === "auth/wrong-password" ||
+    code === "auth/invalid-credential" ||
+    code === "auth/invalid-login-credentials"
+  ) {
+    return "Email atau kata sandi tidak sesuai. Periksa kembali penulisan email dan kata sandi Anda.";
   }
-  if (code === "auth/email-already-in-use") return "Alamat email tersebut sudah terdaftar. Silakan masuk.";
-  if (code === "auth/weak-password") return "Kata sandi minimal 6 karakter.";
+  if (code === "auth/email-already-in-use") {
+    return "Email ini sudah terdaftar. Silakan pindah ke tab Masuk atau gunakan fitur Lupa Kata Sandi.";
+  }
+  if (code === "auth/weak-password") {
+    return "Kata sandi terlalu lemah. Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, dan angka (contoh: Verisaka2026).";
+  }
   if (code === "auth/too-many-requests") {
-    return "Terlalu banyak permintaan. Silakan tunggu beberapa saat sebelum mencoba lagi.";
+    return "Terlalu banyak percobaan. Silakan tunggu beberapa saat sebelum mencoba lagi.";
   }
   if (code === "auth/operation-not-allowed") {
     return "Penyedia login Email/Password belum diaktifkan pada proyek ini.";

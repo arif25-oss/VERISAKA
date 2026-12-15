@@ -35,7 +35,7 @@
   <!-- Layar Autentikasi (Masuk / Daftar Email & Password + Masuk Cepat + Google Opsional) -->
   <main id="auth-view" class="auth-layout hidden" aria-label="Halaman Autentikasi">
     <section class="auth-container">
-      <!-- Header Logo Resmi VERISAKA -->
+      <!-- Header Logo Resmi VERISAKA (terbuka tanpa kartu bertumpuk) -->
       <header class="auth-hero">
         <div class="shield-emblem">
           <img
@@ -49,6 +49,11 @@
         <p class="auth-subtitle">
           Verifikasi objektif 5 pilar keamanan informasi—terukur, tervalidasi, dan siap terbit laporan audit PDF resmi.
         </p>
+        <ul class="auth-hero-highlights" aria-label="Keunggulan VERISAKA">
+          <li>Audit terstruktur 5 domain ISO/IEC 27001</li>
+          <li>Skor kematangan otomatis &amp; rekomendasi prioritas</li>
+          <li>Segel integritas kriptografi SHA-256 lintas platform</li>
+        </ul>
         <button id="btn-auth-about" type="button" class="btn btn-ghost btn-sm about-trigger-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
@@ -59,7 +64,7 @@
         </button>
       </header>
 
-      <!-- Kartu Form Masuk & Daftar -->
+      <!-- Satu Kartu Form Utama Masuk & Daftar -->
       <div class="card auth-card">
         <div class="segmented-tabs" role="tablist" aria-label="Mode Autentikasi">
           <button
@@ -82,6 +87,10 @@
           </button>
         </div>
 
+        <p id="auth-mode-helper" class="auth-mode-helper">
+          Masuk dengan akun email terverifikasi atau akun Google Anda.
+        </p>
+
         <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
 
         <form id="auth-form" class="stack-md" novalidate>
@@ -94,21 +103,27 @@
               placeholder="Contoh: Budi Santoso"
               maxlength="100"
             />
+            <div id="hint-name" class="field-hint">
+              Gunakan nama asli (minimal 2 huruf, tanpa angka/simbol acak).
+            </div>
           </div>
 
-          <div class="form-field">
+          <div id="field-email-wrap" class="form-field">
             <label for="input-email">Alamat Email</label>
             <input
               id="input-email"
               type="email"
               required
               autocomplete="email"
-              placeholder="nama@organisasi.id"
+              placeholder="Contoh: budi.santoso@gmail.com"
               maxlength="160"
             />
+            <div id="hint-email" class="field-hint">
+              Gunakan email aktif, misalnya budi.santoso@gmail.com.
+            </div>
           </div>
 
-          <div class="form-field">
+          <div id="field-password-wrap" class="form-field">
             <label for="input-password">Kata Sandi</label>
             <div class="password-wrap">
               <input
@@ -117,7 +132,7 @@
                 required
                 minlength="6"
                 autocomplete="current-password"
-                placeholder="Minimal 6 karakter"
+                placeholder="Masukkan kata sandi akun Anda"
               />
               <button
                 id="btn-toggle-password"
@@ -130,6 +145,29 @@
                   <circle cx="12" cy="12" r="3" />
                 </svg>
               </button>
+            </div>
+            <div id="hint-password" class="field-hint hidden"></div>
+            <div id="password-checklist" class="password-checklist hidden" aria-live="polite">
+              <div class="pw-checklist-title">Ketentuan kata sandi (tanpa simbol wajib):</div>
+              <div class="pw-checklist-grid">
+                <span class="pw-rule" data-rule="minLength">Min. 8 karakter</span>
+                <span class="pw-rule" data-rule="upper">Huruf besar (A–Z)</span>
+                <span class="pw-rule" data-rule="lower">Huruf kecil (a–z)</span>
+                <span class="pw-rule" data-rule="digit">Angka (0–9)</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="field-confirm-wrap" class="form-field hidden">
+            <label for="input-confirm-password">Konfirmasi Kata Sandi</label>
+            <input
+              id="input-confirm-password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Ketik ulang kata sandi di atas"
+            />
+            <div id="hint-confirm" class="field-hint">
+              Harus sama persis dengan kata sandi di atas.
             </div>
           </div>
 
@@ -347,11 +385,14 @@
     </nav>
   </div>
 
-  <!-- Modal Tambah / Edit Soal (Khusus Admin) -->
+  <!-- Modal Tambah / Edit Soal (Khusus Admin — Lega di Ponsel & 2 Kolom di Layar Besar) -->
   <div id="question-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="modal-question-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="modal-question-title">Tambah Pertanyaan Audit</h2>
+    <div class="modal-card modal-editor">
+      <div class="modal-header modal-editor-header">
+        <div>
+          <h2 id="modal-question-title">Tambah Pertanyaan Audit</h2>
+          <p class="history-meta" style="margin: 2px 0 0;">Lengkapi butir pertanyaan beserta 2–5 pilihan jawaban dan bobot skor.</p>
+        </div>
         <button id="btn-close-question-modal" type="button" class="icon-btn" aria-label="Tutup modal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -359,44 +400,46 @@
           </svg>
         </button>
       </div>
-      <form id="question-form" class="stack-md">
+      <form id="question-form" class="modal-editor-form">
         <input id="q-id" type="hidden" />
-        <div class="form-grid-2">
-          <div class="form-field">
-            <label for="q-domain">Domain Keamanan</label>
-            <select id="q-domain" required>
-              <option value="1">1. Kebijakan Keamanan</option>
-              <option value="2">2. Akses dan Password</option>
-              <option value="3">3. Keamanan Data dan Backup</option>
-              <option value="4">4. Keamanan Fisik</option>
-              <option value="5">5. Penanganan Insiden</option>
-            </select>
-          </div>
-          <div class="form-field">
-            <label for="q-urutan">Nomor Urutan (1–50)</label>
-            <input id="q-urutan" type="number" min="1" max="50" required value="1" />
-          </div>
-        </div>
-        <div class="form-field">
-          <label for="q-teks">Teks Pertanyaan (5–500 karakter)</label>
-          <textarea id="q-teks" rows="3" minlength="5" maxlength="500" required placeholder="Tuliskan pertanyaan audit keamanan informasi..."></textarea>
-        </div>
-        <div class="form-field">
-          <label for="q-rekomendasi">Rekomendasi Perbaikan (5–800 karakter)</label>
-          <textarea id="q-rekomendasi" rows="3" minlength="5" maxlength="800" required placeholder="Tuliskan langkah mitigasi jika kontrol belum terpenuhi..."></textarea>
-        </div>
-        <div class="form-field">
-          <div class="section-header">
-            <div>
-              <label>Opsi Jawaban (2–5 Pilihan)</label>
-              <div class="history-meta">Atur label, skor (0–100), dan keterangan tiap pilihan.</div>
+        <div class="modal-editor-body stack-md">
+          <div class="form-grid-2 editor-domain-grid">
+            <div class="form-field">
+              <label for="q-domain">Domain Keamanan</label>
+              <select id="q-domain" required>
+                <option value="1">1. Kebijakan Keamanan</option>
+                <option value="2">2. Akses dan Password</option>
+                <option value="3">3. Keamanan Data dan Backup</option>
+                <option value="4">4. Keamanan Fisik</option>
+                <option value="5">5. Penanganan Insiden</option>
+              </select>
             </div>
-            <button id="btn-add-option" type="button" class="btn btn-outline-primary btn-sm">+ Tambah Opsi</button>
+            <div class="form-field">
+              <label for="q-urutan">Nomor Urutan (1–50)</label>
+              <input id="q-urutan" type="number" min="1" max="50" required value="1" placeholder="Contoh: 21" />
+            </div>
           </div>
-          <div id="q-options-list" class="options-editor-list"></div>
+          <div class="form-field">
+            <label for="q-teks">Teks Pertanyaan (5–500 karakter)</label>
+            <textarea id="q-teks" rows="3" minlength="5" maxlength="500" required placeholder="Contoh: Apakah organisasi menerapkan autentikasi multi-faktor (MFA) pada sistem utama?"></textarea>
+          </div>
+          <div class="form-field">
+            <label for="q-rekomendasi">Rekomendasi Perbaikan (5–800 karakter)</label>
+            <textarea id="q-rekomendasi" rows="3" minlength="5" maxlength="800" required placeholder="Contoh: Aktifkan MFA berbasis aplikasi autentikator untuk seluruh akun admin dan pengguna."></textarea>
+          </div>
+          <div class="form-field editor-options-section">
+            <div class="section-header">
+              <div>
+                <label>Opsi Jawaban (2–5 Pilihan)</label>
+                <div class="history-meta">Atur label jawaban, skor (0–100), dan keterangan singkat tiap pilihan.</div>
+              </div>
+              <button id="btn-add-option" type="button" class="btn btn-outline-primary btn-sm">+ Tambah Opsi</button>
+            </div>
+            <div id="q-options-list" class="options-editor-list"></div>
+          </div>
+          <div id="question-form-error" class="alert alert-error hidden" role="alert"></div>
         </div>
-        <div id="question-form-error" class="alert alert-error hidden" role="alert"></div>
-        <div class="modal-actions">
+        <div class="modal-actions modal-editor-footer">
           <button id="btn-cancel-question" type="button" class="btn btn-outline">Batal</button>
           <button id="btn-save-question" type="submit" class="btn btn-primary">Simpan Pertanyaan</button>
         </div>
@@ -488,7 +531,7 @@
             type="email"
             required
             autocomplete="email"
-            placeholder="nama@organisasi.id"
+            placeholder="Contoh: budi.santoso@gmail.com"
             maxlength="160"
           />
         </div>

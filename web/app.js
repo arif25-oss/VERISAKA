@@ -35,9 +35,11 @@ import {
   DEFAULT_QUESTION_OPTIONS,
   computeAssessment,
   computeAssessmentIntegrityHash,
+  evaluatePasswordPolicy,
   getDomainById,
   groupRecommendations,
   isValidDocId,
+  isValidFullName,
   resolveQuestionOptions,
   sanitizeText,
   translateFirebaseError,
@@ -79,6 +81,15 @@ const appState = {
   adminAssessments: [],
   adminRecapLoading: false,
   adminRecapError: null,
+  adminUsers: [],
+  adminUsersLoading: false,
+  adminUsersError: null,
+  adminSearchQuery: "",
+  adminMaturityFilter: "Semua",
+  adminRoleFilter: "Semua",
+  adminSelectedUserId: null,
+  adminFilterMenuOpen: false,
+  adminUsersExpanded: true,
   seedingQuestions: false
 };
 
@@ -95,13 +106,23 @@ const dom = {
   appShell: document.getElementById("app-shell"),
   tabLogin: document.getElementById("tab-login"),
   tabRegister: document.getElementById("tab-register"),
+  authModeHelper: document.getElementById("auth-mode-helper"),
   authForm: document.getElementById("auth-form"),
   fieldNameWrap: document.getElementById("field-name-wrap"),
+  fieldEmailWrap: document.getElementById("field-email-wrap"),
+  fieldPasswordWrap: document.getElementById("field-password-wrap"),
+  fieldConfirmWrap: document.getElementById("field-confirm-wrap"),
+  hintName: document.getElementById("hint-name"),
+  hintEmail: document.getElementById("hint-email"),
+  hintPassword: document.getElementById("hint-password"),
+  hintConfirm: document.getElementById("hint-confirm"),
+  passwordChecklist: document.getElementById("password-checklist"),
   forgotPasswordWrap: document.getElementById("forgot-password-wrap"),
   btnForgotPassword: document.getElementById("btn-forgot-password"),
   inputName: document.getElementById("input-name"),
   inputEmail: document.getElementById("input-email"),
   inputPassword: document.getElementById("input-password"),
+  inputConfirmPassword: document.getElementById("input-confirm-password"),
   btnTogglePassword: document.getElementById("btn-toggle-password"),
   btnAuthSubmit: document.getElementById("btn-auth-submit"),
   btnGoogleSignIn: document.getElementById("btn-google-signin"),
@@ -315,6 +336,64 @@ function setAuthBusy(busy) {
   dom.btnGoogleSignIn.disabled = busy;
 }
 
+const DEFAULT_FIELD_HINTS = {
+  name: "Gunakan nama asli (minimal 2 huruf, tanpa angka/simbol acak).",
+  email: "Gunakan email aktif, misalnya budi.santoso@gmail.com.",
+  password: "",
+  confirm: "Harus sama persis dengan kata sandi di atas."
+};
+
+/** Menandai error inline hanya pada kolom yang tidak valid. */
+function setFieldError(fieldKey, errorMessage) {
+  const map = {
+    name: { wrap: dom.fieldNameWrap, hint: dom.hintName },
+    email: { wrap: dom.fieldEmailWrap, hint: dom.hintEmail },
+    password: { wrap: dom.fieldPasswordWrap, hint: dom.hintPassword },
+    confirm: { wrap: dom.fieldConfirmWrap, hint: dom.hintConfirm }
+  };
+  const entry = map[fieldKey];
+  if (!entry) return;
+  if (errorMessage) {
+    entry.wrap?.classList.add("has-error");
+    if (entry.hint) {
+      entry.hint.textContent = errorMessage;
+      entry.hint.classList.add("error");
+      entry.hint.classList.remove("hidden");
+    }
+  } else {
+    entry.wrap?.classList.remove("has-error");
+    if (entry.hint) {
+      const def = DEFAULT_FIELD_HINTS[fieldKey] || "";
+      entry.hint.textContent = def;
+      entry.hint.classList.remove("error");
+      entry.hint.classList.toggle("hidden", !def);
+    }
+  }
+}
+
+function clearAllFieldErrors() {
+  setFieldError("name", "");
+  setFieldError("email", "");
+  setFieldError("password", "");
+  setFieldError("confirm", "");
+}
+
+/** Memperbarui checklist ketentuan kata sandi secara real-time pada tab Daftar Akun. */
+function updatePasswordChecklistUi() {
+  if (!dom.passwordChecklist) return;
+  const check = evaluatePasswordPolicy(dom.inputPassword?.value || "");
+  const stateMap = {
+    minLength: check.hasMinLength,
+    upper: check.hasUpperCase,
+    lower: check.hasLowerCase,
+    digit: check.hasDigit
+  };
+  dom.passwordChecklist.querySelectorAll("[data-rule]").forEach((node) => {
+    const key = node.dataset.rule;
+    node.classList.toggle("met", Boolean(stateMap[key]));
+  });
+}
+
 /** Mengubah mode tab Masuk vs Daftar Akun. */
 function setAuthMode(mode) {
   appState.authMode = mode;
@@ -324,11 +403,27 @@ function setAuthMode(mode) {
   dom.tabLogin.setAttribute("aria-selected", String(!isRegister));
   dom.tabRegister.setAttribute("aria-selected", String(isRegister));
   dom.fieldNameWrap.classList.toggle("hidden", !isRegister);
+  dom.fieldConfirmWrap?.classList.toggle("hidden", !isRegister);
+  dom.passwordChecklist?.classList.toggle("hidden", !isRegister);
   dom.forgotPasswordWrap?.classList.toggle("hidden", isRegister);
   dom.inputName.required = isRegister;
+  if (dom.inputConfirmPassword) {
+    dom.inputConfirmPassword.required = isRegister;
+    if (!isRegister) dom.inputConfirmPassword.value = "";
+  }
   dom.inputPassword.autocomplete = isRegister ? "new-password" : "current-password";
+  dom.inputPassword.placeholder = isRegister
+    ? "Contoh: Verisaka2026"
+    : "Masukkan kata sandi akun Anda";
+  if (dom.authModeHelper) {
+    dom.authModeHelper.textContent = isRegister
+      ? "Isi data diri dengan benar. Tautan verifikasi akan dikirim ke email Anda."
+      : "Masuk dengan akun email terverifikasi atau akun Google Anda.";
+  }
   dom.btnAuthSubmit.textContent = isRegister ? "Daftar Akun Baru" : "Masuk ke Sistem";
   setAuthError("");
+  clearAllFieldErrors();
+  updatePasswordChecklistUi();
 }
 
 /**
@@ -464,6 +559,32 @@ async function loadAdminRecap() {
   }
 }
 
+/** Mengambil daftar seluruh akun pengguna & admin terdaftar/aktif (khusus role admin). */
+async function loadAdminUsers() {
+  if (appState.profile?.role !== "admin") return;
+  appState.adminUsersLoading = true;
+  appState.adminUsersError = null;
+  renderActivePage();
+
+  try {
+    const qRef = query(collection(db, "users"), limit(200));
+    const snapshot = await getDocs(qRef);
+    const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    list.sort((a, b) => {
+      const aAdmin = String(a.role || "").toLowerCase() === "admin" ? 1 : 0;
+      const bAdmin = String(b.role || "").toLowerCase() === "admin" ? 1 : 0;
+      if (bAdmin !== aAdmin) return bAdmin - aAdmin;
+      return String(a.nama || "").toLowerCase().localeCompare(String(b.nama || "").toLowerCase());
+    });
+    appState.adminUsers = list;
+  } catch (err) {
+    appState.adminUsersError = translateFirebaseError(err);
+  } finally {
+    appState.adminUsersLoading = false;
+    renderActivePage();
+  }
+}
+
 /** Menyimpan hasil pengisian kuesioner ke Firestore dan membuka halaman Hasil. */
 async function handleSubmitAssessment() {
   if (!appState.user || appState.questions.length === 0) return;
@@ -575,12 +696,12 @@ async function handleSeedDefaultQuestions() {
   }
 }
 
-/** Merender daftar editor opsi jawaban (2–5 pilihan) pada modal Admin tanpa innerHTML. */
+/** Merender daftar editor opsi jawaban (2–5 pilihan) bersih tanpa kartu bersarang. */
 function renderQuestionOptionsEditor() {
   const container = dom.qOptionsList;
   const rows = modalOptionsDraft.map((opt, idx) => {
     const row = document.createElement("div");
-    row.className = "option-editor-row";
+    row.className = "option-editor-item";
 
     const top = document.createElement("div");
     top.className = "option-editor-top";
@@ -612,7 +733,7 @@ function renderQuestionOptionsEditor() {
     labelInput.type = "text";
     labelInput.maxLength = 60;
     labelInput.required = true;
-    labelInput.placeholder = "Label opsi (cth: Ya)";
+    labelInput.placeholder = "Contoh: Ya / Sebagian / Tidak";
     labelInput.value = opt.label;
     labelInput.addEventListener("input", (e) => {
       modalOptionsDraft[idx].label = e.target.value;
@@ -623,7 +744,7 @@ function renderQuestionOptionsEditor() {
     scoreInput.min = "0";
     scoreInput.max = "100";
     scoreInput.required = true;
-    scoreInput.placeholder = "Skor";
+    scoreInput.placeholder = "Skor (0–100)";
     scoreInput.value = String(opt.score);
     scoreInput.addEventListener("input", (e) => {
       modalOptionsDraft[idx].score = e.target.value;
@@ -635,7 +756,7 @@ function renderQuestionOptionsEditor() {
     const descInput = document.createElement("input");
     descInput.type = "text";
     descInput.maxLength = 140;
-    descInput.placeholder = "Keterangan singkat (opsional)";
+    descInput.placeholder = "Keterangan singkat (opsional), mis. Diterapkan penuh & terdokumentasi";
     descInput.value = opt.description;
     descInput.addEventListener("input", (e) => {
       modalOptionsDraft[idx].description = e.target.value;
@@ -839,6 +960,39 @@ async function handleAppClick(event) {
     await loadQuestions();
   } else if (action === "retry-admin-recap") {
     await loadAdminRecap();
+  } else if (action === "retry-admin-users") {
+    await loadAdminUsers();
+  } else if (action === "toggle-admin-filter") {
+    appState.adminFilterMenuOpen = !appState.adminFilterMenuOpen;
+    renderActivePage();
+  } else if (action === "set-admin-maturity") {
+    appState.adminMaturityFilter = target.dataset.value || "Semua";
+    appState.adminFilterMenuOpen = false;
+    renderActivePage();
+  } else if (action === "set-admin-role") {
+    appState.adminRoleFilter = target.dataset.value || "Semua";
+    appState.adminFilterMenuOpen = false;
+    renderActivePage();
+  } else if (action === "select-admin-user") {
+    const uid = target.dataset.uid || null;
+    appState.adminSelectedUserId = appState.adminSelectedUserId === uid ? null : uid;
+    renderActivePage();
+  } else if (action === "clear-admin-selected-user") {
+    appState.adminSelectedUserId = null;
+    renderActivePage();
+  } else if (action === "clear-admin-search") {
+    appState.adminSearchQuery = "";
+    renderActivePage();
+  } else if (action === "reset-admin-filters") {
+    appState.adminSearchQuery = "";
+    appState.adminMaturityFilter = "Semua";
+    appState.adminRoleFilter = "Semua";
+    appState.adminSelectedUserId = null;
+    appState.adminFilterMenuOpen = false;
+    renderActivePage();
+  } else if (action === "toggle-admin-users") {
+    appState.adminUsersExpanded = !appState.adminUsersExpanded;
+    renderActivePage();
   } else if (action === "open-assessment") {
     const found = appState.history.find((h) => h.id === target.dataset.id);
     if (found) {
@@ -946,29 +1100,88 @@ function bindStaticEvents() {
     dom.inputPassword.type = isHidden ? "text" : "password";
   });
 
-  [dom.inputEmail, dom.inputPassword, dom.inputName].forEach((inputEl) => {
-    inputEl?.addEventListener("input", () => setAuthError(""));
+  dom.inputName?.addEventListener("input", () => {
+    setAuthError("");
+    setFieldError("name", "");
+  });
+  dom.inputEmail?.addEventListener("input", () => {
+    setAuthError("");
+    setFieldError("email", "");
+  });
+  dom.inputPassword?.addEventListener("input", () => {
+    setAuthError("");
+    setFieldError("password", "");
+    updatePasswordChecklistUi();
+  });
+  dom.inputConfirmPassword?.addEventListener("input", () => {
+    setAuthError("");
+    setFieldError("confirm", "");
+  });
+
+  // Pencarian terpadu Admin dengan mempertahankan fokus & posisi kursor input
+  dom.viewAdmin?.addEventListener("input", (e) => {
+    const searchEl = e.target.closest("[data-admin-search='true']");
+    if (!searchEl) return;
+    const caretPos = searchEl.selectionStart ?? searchEl.value.length;
+    appState.adminSearchQuery = searchEl.value;
+    renderActivePage();
+    const restored = document.getElementById("admin-search-input");
+    if (restored) {
+      restored.focus();
+      try {
+        restored.setSelectionRange(caretPos, caretPos);
+      } catch {
+        /* Abaikan pada browser yang menolak selectionRange di type=search */
+      }
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (appState.adminFilterMenuOpen && !e.target.closest(".admin-filter-wrap")) {
+      appState.adminFilterMenuOpen = false;
+      if (appState.route === "admin") renderActivePage();
+    }
   });
 
   dom.authForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     setAuthError("");
+    clearAllFieldErrors();
+
     const email = dom.inputEmail.value.trim();
     const password = dom.inputPassword.value;
+    const confirmPassword = dom.inputConfirmPassword?.value || "";
     const nama = dom.inputName.value.trim();
+    const isRegister = appState.authMode === "register";
 
+    let hasInvalidField = false;
+    if (isRegister && !isValidFullName(nama)) {
+      setFieldError("name", "Nama lengkap minimal 2 huruf tanpa angka/simbol acak (contoh: Budi Santoso).");
+      hasInvalidField = true;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthError("Masukkan alamat email yang valid.");
-      return;
+      setFieldError("email", "Format email belum benar. Contoh: budi.santoso@gmail.com.");
+      hasInvalidField = true;
     }
-    if (password.length < 6) {
-      setAuthError("Kata sandi minimal 6 karakter.");
-      return;
+    if (isRegister) {
+      const policy = evaluatePasswordPolicy(password);
+      if (!policy.isValid) {
+        setFieldError(
+          "password",
+          "Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, dan angka (contoh: Verisaka2026)."
+        );
+        hasInvalidField = true;
+      }
+      if (confirmPassword !== password || !confirmPassword) {
+        setFieldError("confirm", "Konfirmasi kata sandi harus sama persis dengan kata sandi di atas.");
+        hasInvalidField = true;
+      }
+    } else if (password.length < 6) {
+      setFieldError("password", "Masukkan kata sandi akun Anda (minimal 6 karakter).");
+      hasInvalidField = true;
     }
-    if (appState.authMode === "register" && nama.length < 2) {
-      setAuthError("Nama lengkap minimal 2 karakter.");
-      return;
-    }
+
+    if (hasInvalidField) return;
 
     setAuthBusy(true);
     try {
@@ -1409,6 +1622,7 @@ async function enterVerifiedApp(firebaseUser) {
   loadUserHistory();
   if (appState.profile?.role === "admin") {
     loadAdminRecap();
+    loadAdminUsers();
   }
 }
 
@@ -1423,6 +1637,12 @@ function initAuthListener() {
       appState.profile = null;
       appState.history = [];
       appState.adminAssessments = [];
+      appState.adminUsers = [];
+      appState.adminSearchQuery = "";
+      appState.adminMaturityFilter = "Semua";
+      appState.adminRoleFilter = "Semua";
+      appState.adminSelectedUserId = null;
+      appState.adminFilterMenuOpen = false;
       appState.activeAssessment = null;
       appState.activeAssessmentIntegrity = null;
       appState.selectedAnswers = {};

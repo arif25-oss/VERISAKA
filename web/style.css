@@ -1859,6 +1859,690 @@ body {
 }
 
 /* ==========================================================================
+   Peningkatan Auth: Petunjuk Per-Kolom, Checklist Kata Sandi & Split Desktop
+   ========================================================================== */
+.auth-mode-helper {
+  margin: -6px 0 14px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.field-hint.error {
+  color: var(--rose-text);
+  font-weight: 600;
+}
+
+.form-field.has-error input,
+.form-field.has-error select,
+.form-field.has-error textarea {
+  border-color: var(--rose);
+}
+
+.password-checklist {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pw-checklist-title {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pw-checklist-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 10px;
+}
+
+.pw-rule {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pw-rule::before {
+  content: "○";
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.pw-rule.met {
+  color: var(--emerald-text);
+  font-weight: 600;
+}
+
+.pw-rule.met::before {
+  content: "✓";
+  color: var(--emerald);
+  font-weight: 700;
+}
+
+.auth-hero-highlights {
+  display: none;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  gap: 8px;
+}
+
+.auth-hero-highlights li {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-hero-highlights li::before {
+  content: "✓";
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Dashboard Ringkas & Adaptif (HP hingga Komputer)
+   ========================================================================== */
+.dashboard-top-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.hero-banner-compact {
+  padding: 18px 20px;
+  gap: 14px;
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.hero-banner-compact h2 {
+  font-size: 1.22rem;
+  margin: 2px 0 4px;
+}
+
+.hero-banner-compact p {
+  font-size: 0.88rem;
+}
+
+.hero-cta-btn {
+  width: 100%;
+}
+
+/* ==========================================================================
+   Panel Admin: Ringkasan KPI, Filter Satu Aksi, Akun Aktif & Rekap Detail
+   ========================================================================== */
+.admin-recap-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.admin-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.admin-kpi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-kpi-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.admin-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-search-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.admin-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.admin-search-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.admin-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 36px 9px 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.admin-search-input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.admin-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.admin-search-clear:hover {
+  background: var(--surface-variant);
+  color: var(--text-primary);
+}
+
+.admin-filter-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.admin-filter-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.admin-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .admin-filter-badge {
+    color: #042f2e;
+  }
+}
+
+.admin-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-filter-heading {
+  padding: 6px 10px 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.admin-filter-option {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.admin-filter-option:hover {
+  background: var(--surface-variant);
+}
+
+.admin-filter-option.active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+.admin-filter-option.danger {
+  color: var(--rose);
+  font-weight: 600;
+}
+
+.admin-filter-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.admin-active-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-active-pill {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-users-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.admin-user-row {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-variant) 55%, var(--surface));
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.admin-user-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.admin-user-row.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-container) 45%, var(--surface));
+}
+
+.admin-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-variant);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.admin-user-avatar.is-admin {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.admin-user-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-user-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-user-name {
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-user-meta {
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-user-count {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.admin-recap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-recap-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.16s ease;
+}
+
+.admin-recap-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+}
+
+.admin-recap-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-recap-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-recap-name {
+  font-size: 0.96rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-sha-pill {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--emerald-bg);
+  color: var(--emerald-text);
+}
+
+.admin-recap-meta {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-recap-bottom {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-recap-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   Modal Editor Pertanyaan: Lega Penuh di HP, 2 Kolom Nyaman di Tablet/Desktop
+   ========================================================================== */
+.modal-editor {
+  max-width: 760px;
+  max-height: 92vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-editor-header {
+  padding: 16px 22px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.modal-editor-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.modal-editor-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.modal-editor-footer {
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.editor-domain-grid {
+  grid-template-columns: 2fr 1fr;
+}
+
+.editor-options-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.option-editor-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.option-editor-item:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+/* ==========================================================================
+   Komposisi Multi-Perangkat: HP (<640), Tablet (640-1023), Laptop (1024-1359), Komputer (>=1360)
+   ========================================================================== */
+@media (max-width: 639px) {
+  .topbar-inner {
+    padding: 10px 14px;
+  }
+
+  .main-content {
+    padding: 14px 14px 76px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .mobile-nav {
+    padding: 4px 6px;
+  }
+
+  .mob-link {
+    min-height: 46px;
+  }
+
+  .pw-checklist-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #question-modal.modal-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .modal-editor {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+  }
+
+  .modal-editor-header,
+  .modal-editor-body,
+  .modal-editor-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .editor-domain-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 768px) {
+  .dashboard-top-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    align-items: stretch;
+  }
+
+  .hero-cta-btn {
+    width: auto;
+  }
+}
+
+@media (min-width: 960px) {
+  .auth-container {
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 44px;
+    align-items: center;
+  }
+
+  .auth-hero {
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .shield-emblem {
+    margin: 0 0 8px;
+  }
+
+  .auth-hero-highlights {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #verify-email-view .auth-container {
+    max-width: 520px;
+    display: flex;
+  }
+
+  #verify-email-view .auth-hero {
+    text-align: center;
+    align-items: center;
+  }
+
+  #verify-email-view .shield-emblem {
+    margin: 0 auto 10px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .topbar-inner,
+  .main-content {
+    max-width: 1200px;
+  }
+
+  .admin-recap-grid {
+    grid-template-columns: 360px 1fr;
+    gap: 18px;
+  }
+}
+
+@media (min-width: 1360px) {
+  .topbar-inner,
+  .main-content {
+    max-width: 1320px;
+  }
+
+  .admin-recap-grid {
+    grid-template-columns: 400px 1fr;
+    gap: 22px;
+  }
+}
+
+/* ==========================================================================
    Tata Letak Cetak Laporan PDF A4 (@media print)
    ========================================================================== */
 @media print {

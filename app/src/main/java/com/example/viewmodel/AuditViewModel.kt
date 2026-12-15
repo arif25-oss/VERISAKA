@@ -43,6 +43,7 @@ class AuditViewModel(
     private val questionsRetryTrigger = MutableStateFlow(0)
     private val historyRetryTrigger = MutableStateFlow(0)
     private val adminAssessmentsRetryTrigger = MutableStateFlow(0)
+    private val adminUsersRetryTrigger = MutableStateFlow(0)
 
     private val _profileSyncError = MutableStateFlow<String?>(null)
     val profileSyncError: StateFlow<String?> = _profileSyncError.asStateFlow()
@@ -219,6 +220,34 @@ class AuditViewModel(
             initialValue = UiState.Loading
         )
 
+    /**
+     * Daftar akun pengguna & admin terdaftar/aktif — hanya aktif berlangganan ketika peran adalah `admin`.
+     */
+    val adminUsersState: StateFlow<UiState<List<UserProfile>>> = profileState
+        .flatMapLatest { profState ->
+            val isAdmin = (profState as? UiState.Success)?.data?.isAdminRole == true
+            if (!isAdmin) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                adminUsersRetryTrigger.flatMapLatest {
+                    repository.observeAllUsers()
+                        .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
+                        .catch { error ->
+                            val firestoreError = unwrapFirestoreError(error)
+                            if (firestoreError == null && error is CancellationException) throw error
+                            val rootError = firestoreError ?: error
+                            Log.w(TAG, "Gagal memuat daftar akun terdaftar", rootError)
+                            emit(UiState.Error(toIndonesianFirestoreMessage(rootError)))
+                        }
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
     // State jawaban kuesioner yang sedang diisi (mendukung opsi dinamis per pertanyaan)
     private val _selectedAnswers = MutableStateFlow<Map<String, QuestionOption>>(emptyMap())
     val selectedAnswers: StateFlow<Map<String, QuestionOption>> = _selectedAnswers.asStateFlow()
@@ -253,6 +282,10 @@ class AuditViewModel(
 
     fun refreshAdminAssessments() {
         adminAssessmentsRetryTrigger.update { it + 1 }
+    }
+
+    fun refreshAdminUsers() {
+        adminUsersRetryTrigger.update { it + 1 }
     }
 
     fun selectAnswer(questionId: String, option: QuestionOption) {

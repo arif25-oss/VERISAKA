@@ -260,6 +260,56 @@ fun sendPasswordReset(
 }
 
 /**
+ * Hasil evaluasi syarat kekuatan kata sandi pendaftaran VERISAKA
+ * (minimal 8 karakter, huruf besar, huruf kecil, dan angka tanpa kewajiban simbol).
+ */
+data class PasswordPolicyCheck(
+    val hasMinLength: Boolean,
+    val hasUppercase: Boolean,
+    val hasLowercase: Boolean,
+    val hasDigit: Boolean
+) {
+    val isAllSatisfied: Boolean
+        get() = hasMinLength && hasUppercase && hasLowercase && hasDigit
+
+    /**
+     * Menyusun pesan panduan singkat dalam Bahasa Indonesia untuk syarat yang belum terpenuhi.
+     */
+    fun missingSummary(): String? {
+        if (isAllSatisfied) return null
+        val missing = buildList {
+            if (!hasMinLength) add("minimal 8 karakter")
+            if (!hasUppercase) add("huruf besar (A–Z)")
+            if (!hasLowercase) add("huruf kecil (a–z)")
+            if (!hasDigit) add("angka (0–9)")
+        }
+        return "Kata sandi belum memenuhi syarat: tambahkan ${missing.joinToString(", ")}."
+    }
+}
+
+/**
+ * Mengevaluasi kata sandi terhadap ketentuan pendaftaran VERISAKA secara real-time.
+ */
+fun evaluatePasswordPolicy(password: String): PasswordPolicyCheck = PasswordPolicyCheck(
+    hasMinLength = password.length >= 8,
+    hasUppercase = password.any { it.isUpperCase() },
+    hasLowercase = password.any { it.isLowerCase() },
+    hasDigit = password.any { it.isDigit() }
+)
+
+private val ALLOWED_NAME_REGEX = Regex("^[\\p{L}\\s.,'\\-]+$")
+
+/**
+ * Memeriksa apakah nama lengkap wajar digunakan (minimal 2 huruf, tanpa simbol acak).
+ */
+fun isValidFullName(nama: String): Boolean {
+    val clean = nama.trim()
+    if (clean.length < 2 || clean.length > 100) return false
+    val letterCount = clean.count { it.isLetter() }
+    return letterCount >= 2 && ALLOWED_NAME_REGEX.matches(clean)
+}
+
+/**
  * Menerjemahkan kode kesalahan Firebase Authentication menjadi pesan Bahasa Indonesia yang jelas.
  *
  * @param error Exception yang diterima dari operasi Firebase Auth.
@@ -270,26 +320,45 @@ fun toIndonesianAuthMessage(error: Throwable): String {
     val code = authEx?.errorCode.orEmpty()
     val rawMsg = error.localizedMessage.orEmpty()
 
+    if (rawMsg.contains("PASSWORD_DOES_NOT_MEET_REQUIREMENTS", ignoreCase = true) ||
+        rawMsg.contains("Missing password requirements", ignoreCase = true)
+    ) {
+        val missing = buildList {
+            if (rawMsg.contains("at least", ignoreCase = true) || rawMsg.contains("length", ignoreCase = true)) {
+                add("minimal 8 karakter")
+            }
+            if (rawMsg.contains("upper case", ignoreCase = true)) add("huruf besar (A–Z)")
+            if (rawMsg.contains("lower case", ignoreCase = true)) add("huruf kecil (a–z)")
+            if (rawMsg.contains("numeric", ignoreCase = true)) add("angka (0–9)")
+            if (rawMsg.contains("non-alphanumeric", ignoreCase = true)) add("karakter khusus")
+        }
+        return if (missing.isNotEmpty()) {
+            "Kata sandi belum memenuhi ketentuan: tambahkan ${missing.joinToString(", ")}."
+        } else {
+            "Kata sandi belum memenuhi ketentuan keamanan. Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, dan angka."
+        }
+    }
+
     return when {
         code == "ERROR_OPERATION_NOT_ALLOWED" || rawMsg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ->
-            "Metode login Email & Password belum diaktifkan di proyek ini."
+            "Metode login Email & Kata Sandi belum diaktifkan pada proyek ini."
         error is FirebaseAuthWeakPasswordException || code == "ERROR_WEAK_PASSWORD" ->
-            "Kata sandi terlalu lemah. Gunakan minimal 6 karakter."
+            "Kata sandi terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf besar, huruf kecil, dan angka."
         error is FirebaseAuthUserCollisionException || code == "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "Alamat email ini sudah terdaftar. Silakan masuk menggunakan tab Masuk atau Masuk dengan Google."
+            "Alamat email ini sudah terdaftar. Silakan masuk lewat tab Masuk atau gunakan Masuk dengan Google."
         error is FirebaseAuthInvalidUserException || code == "ERROR_USER_NOT_FOUND" ->
-            "Akun dengan email tersebut belum terdaftar. Silakan beralih ke tab Daftar."
+            "Akun dengan email tersebut belum terdaftar. Silakan buat akun terlebih dahulu di tab Daftar."
         error is FirebaseAuthInvalidCredentialsException ||
             code == "ERROR_INVALID_CREDENTIAL" ||
             code == "ERROR_WRONG_PASSWORD" ||
             rawMsg.contains("incorrect, malformed", ignoreCase = true) ->
-            "Email atau kata sandi salah, akun belum terdaftar, atau akun ini terdaftar lewat Google Sign-In."
+            "Email atau kata sandi belum cocok. Periksa kembali penulisan atau gunakan Lupa Kata Sandi?"
         code == "ERROR_INVALID_EMAIL" ->
-            "Format alamat email tidak valid."
+            "Format alamat email tidak valid. Contoh yang benar: budi.santoso@gmail.com."
         code == "ERROR_TOO_MANY_REQUESTS" ->
             "Terlalu banyak permintaan. Silakan tunggu beberapa saat sebelum mencoba lagi."
         code == "ERROR_NETWORK_REQUEST_FAILED" ->
-            "Koneksi internet bermasalah. Periksa jaringan perangkat Anda."
-        else -> rawMsg.ifBlank { "Terjadi kendala saat proses autentikasi. Silakan coba lagi." }
+            "Koneksi internet bermasalah. Periksa jaringan perangkat Anda lalu coba lagi."
+        else -> "Terjadi kendala saat proses autentikasi. Silakan periksa data Anda dan coba lagi."
     }
 }

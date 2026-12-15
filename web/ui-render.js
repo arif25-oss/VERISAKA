@@ -10,6 +10,7 @@ import {
   displayAnswerLabel,
   formatScore,
   formatTimestamp,
+  formatVerificationCode,
   getMaturityMeta,
   resolveQuestionOptions
 } from "./data-scoring.js";
@@ -383,37 +384,41 @@ export function renderDashboardView(state) {
 
   return el(
     "div",
-    { className: "stack-lg" },
+    { className: "stack-md" },
     el(
       "div",
-      { className: "hero-banner" },
+      { className: "dashboard-top-grid" },
       el(
         "div",
-        null,
-        el("span", { className: "eyebrow-badge" }, "VERISAKA · 5 PILAR KEAMANAN INFORMASI"),
-        el("h2", null, `Selamat datang, ${state.profile?.nama || "Pengguna Audit"}`),
+        { className: "hero-banner hero-banner-compact" },
         el(
-          "p",
-          null,
-          `Lakukan verifikasi objektif pada 5 pilar kontrol keamanan informasi (${activeQuestionCount} pertanyaan aktif) dan cetak laporan audit PDF A4 resmi.`
+          "div",
+          { className: "hero-copy" },
+          el("span", { className: "eyebrow-badge" }, "VERISAKA · 5 PILAR SAKA"),
+          el("h2", null, `Halo, ${state.profile?.nama || "Pengguna Audit"}`),
+          el(
+            "p",
+            null,
+            `Verifikasi ${activeQuestionCount} butir kontrol lintas 5 domain keamanan informasi dan terbitkan laporan PDF A4 bersegel SHA-256.`
+          )
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-primary hero-cta-btn",
+            dataset: { action: "start-assessment" }
+          },
+          checklistIcon(),
+          el("span", null, "Mulai Penilaian Baru")
         )
       ),
-      el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn-primary",
-          dataset: { action: "start-assessment" }
-        },
-        checklistIcon(),
-        el("span", null, "Mulai Penilaian Baru")
-      )
+      summaryCard
     ),
-    summaryCard,
     fivePillarsCard,
     el(
       "div",
-      { className: "stack-md" },
+      { className: "stack-sm" },
       el(
         "div",
         { className: "section-header" },
@@ -425,7 +430,7 @@ export function renderDashboardView(state) {
             className: "btn btn-outline btn-sm",
             dataset: { action: "retry-history" }
           },
-          "Segarkan Riwayat"
+          "Segarkan"
         )
       ),
       historyNode
@@ -1049,142 +1054,523 @@ function renderIntegritySealCard(integrityResult) {
 }
 
 /**
- * Merender Panel Admin khusus role 'admin': Rekap Penilaian + Manajemen CRUD Soal.
+ * Merender Panel Admin khusus role 'admin':
+ * Rekap Penilaian terpadu (pencarian + filter 1 aksi & daftar akun terdaftar/aktif) + Manajemen CRUD Soal.
  */
 export function renderAdminView(state) {
   const activeTab = state.adminTab || "recap";
   const recapRows = state.adminAssessments ?? [];
+  const allUsers = state.adminUsers ?? [];
   const questions = state.questions ?? [];
 
   let tabBody;
   if (activeTab === "recap") {
+    const queryText = String(state.adminSearchQuery || "").trim().toLowerCase();
+    const maturityFilter = state.adminMaturityFilter || "Semua";
+    const roleFilter = state.adminRoleFilter || "Semua";
+    const selectedUserId = state.adminSelectedUserId || null;
+    const filterMenuOpen = Boolean(state.adminFilterMenuOpen);
+    const usersExpanded = state.adminUsersExpanded !== false;
+
+    const usersById = new Map();
+    for (const u of allUsers) {
+      const uid = String(u.userId || u.id || "");
+      if (uid) usersById.set(uid, u);
+    }
+
+    const assessmentCountByUserId = new Map();
+    for (const row of recapRows) {
+      const uid = String(row.userId || "");
+      assessmentCountByUserId.set(uid, (assessmentCountByUserId.get(uid) || 0) + 1);
+    }
+
+    const filteredUsers = allUsers.filter((u) => {
+      const uid = String(u.userId || u.id || "");
+      const isAdmin = String(u.role || "").toLowerCase() === "admin";
+      const matchesRole =
+        roleFilter === "Semua" ||
+        (roleFilter === "Admin" && isAdmin) ||
+        (roleFilter === "Pengguna" && !isAdmin);
+      const matchesSearch =
+        !queryText ||
+        String(u.nama || "").toLowerCase().includes(queryText) ||
+        String(u.email || "").toLowerCase().includes(queryText) ||
+        uid.toLowerCase().includes(queryText);
+      return matchesRole && matchesSearch;
+    });
+
+    const filteredRecap = recapRows.filter((row) => {
+      const uid = String(row.userId || "");
+      const profile = usersById.get(uid);
+      const isAdmin = String(profile?.role || "").toLowerCase() === "admin";
+      const metaLabel = getMaturityMeta(row.skorTotal).label;
+      const shortCode = row.integrityHash ? formatVerificationCode(row.integrityHash).toLowerCase() : "";
+
+      const matchesSelected = !selectedUserId || uid === selectedUserId;
+      const matchesTier =
+        maturityFilter === "Semua" ||
+        metaLabel.toLowerCase() === maturityFilter.toLowerCase() ||
+        String(row.tingkat || "").toLowerCase() === maturityFilter.toLowerCase();
+      const matchesRole =
+        roleFilter === "Semua" ||
+        (roleFilter === "Admin" && isAdmin) ||
+        (roleFilter === "Pengguna" && !isAdmin);
+      const matchesSearch =
+        !queryText ||
+        String(row.userNama || "").toLowerCase().includes(queryText) ||
+        uid.toLowerCase().includes(queryText) ||
+        String(row.id || "").toLowerCase().includes(queryText) ||
+        shortCode.includes(queryText) ||
+        String(profile?.email || "").toLowerCase().includes(queryText);
+
+      return matchesSelected && matchesTier && matchesRole && matchesSearch;
+    });
+
+    const avgAll =
+      recapRows.length > 0
+        ? recapRows.reduce((s, r) => s + Number(r.skorTotal || 0), 0) / recapRows.length
+        : 0;
+    const avgMeta = getMaturityMeta(avgAll);
+    let tinggiCount = 0;
+    let sedangCount = 0;
+    let rendahCount = 0;
+    for (const row of recapRows) {
+      const label = getMaturityMeta(row.skorTotal).label;
+      if (label === "Tinggi") tinggiCount++;
+      else if (label === "Sedang") sedangCount++;
+      else rendahCount++;
+    }
+
+    const adminUsersCount = allUsers.filter((u) => String(u.role || "").toLowerCase() === "admin").length;
+    const memberUsersCount = Math.max(0, allUsers.length - adminUsersCount);
+    const activeFilterCount =
+      (maturityFilter !== "Semua" ? 1 : 0) + (roleFilter !== "Semua" ? 1 : 0);
+    const hasAnyActiveFilter = activeFilterCount > 0 || Boolean(selectedUserId);
+    const selectedUserObj = selectedUserId ? usersById.get(selectedUserId) : null;
+
+    const statsCard = el(
+      "div",
+      { className: "card card-compact maturity-summary-card stack-sm" },
+      el("span", { className: "eyebrow-badge" }, "RINGKASAN ORGANISASI"),
+      el(
+        "div",
+        { className: "admin-kpi-row" },
+        el(
+          "div",
+          { className: "admin-kpi-item" },
+          el("span", { className: "stat-label" }, "Penilaian"),
+          el("strong", { className: "admin-kpi-value mono" }, String(recapRows.length))
+        ),
+        el(
+          "div",
+          { className: "admin-kpi-item" },
+          el("span", { className: "stat-label" }, "Rata-rata"),
+          el(
+            "strong",
+            {
+              className: `admin-kpi-value mono ${recapRows.length > 0 ? `tone-${avgMeta.tone}` : ""}`.trim()
+            },
+            recapRows.length > 0 ? `${formatScore(avgAll)}%` : "–"
+          )
+        ),
+        el(
+          "div",
+          { className: "admin-kpi-item" },
+          el("span", { className: "stat-label" }, "Akun Aktif"),
+          el("strong", { className: "admin-kpi-value mono", style: { color: "var(--primary)" } }, String(allUsers.length))
+        )
+      ),
+      el(
+        "div",
+        { className: "summary-footer-row compliance-footer" },
+        el(
+          "div",
+          { className: "compliance-pills" },
+          el("span", { className: "badge badge-emerald" }, `${tinggiCount} Tinggi`),
+          el("span", { className: "badge badge-amber" }, `${sedangCount} Sedang`),
+          el("span", { className: "badge badge-rose" }, `${rendahCount} Rendah`)
+        )
+      )
+    );
+
+    // Kartu Daftar Akun Pengguna & Admin Terdaftar/Aktif
+    let usersListContent;
+    if (state.adminUsersLoading) {
+      usersListContent = el("p", { className: "history-meta", style: { margin: "0" } }, "Memuat daftar akun terdaftar...");
+    } else if (state.adminUsersError) {
+      usersListContent = renderSectionError(state.adminUsersError, "retry-admin-users");
+    } else if (filteredUsers.length === 0) {
+      usersListContent = el(
+        "p",
+        { className: "history-meta", style: { margin: "0" } },
+        "Tidak ada akun yang cocok dengan filter atau pencarian saat ini."
+      );
+    } else {
+      usersListContent = el(
+        "div",
+        { className: "admin-users-list" },
+        filteredUsers.map((u) => {
+          const uid = String(u.userId || u.id || "");
+          const isAdmin = String(u.role || "").toLowerCase() === "admin";
+          const isSelected = selectedUserId === uid;
+          const count = assessmentCountByUserId.get(uid) || 0;
+          const shortUid = `#${uid.slice(0, 6).toUpperCase()}`;
+          const initials =
+            String(u.nama || "U")
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase() || "")
+              .join("") || "U";
+
+          return el(
+            "button",
+            {
+              type: "button",
+              className: `admin-user-row ${isSelected ? "selected" : ""}`.trim(),
+              dataset: { action: "select-admin-user", uid },
+              "aria-pressed": isSelected ? "true" : "false"
+            },
+            el(
+              "span",
+              { className: `admin-user-avatar ${isAdmin ? "is-admin" : ""}`.trim(), "aria-hidden": "true" },
+              initials
+            ),
+            el(
+              "span",
+              { className: "admin-user-info" },
+              el(
+                "span",
+                { className: "admin-user-name-line" },
+                el("strong", { className: "admin-user-name" }, u.nama || "Pengguna"),
+                el("span", { className: `role-badge ${isAdmin ? "admin" : ""}`.trim() }, isAdmin ? "Admin" : "Pengguna")
+              ),
+              el("span", { className: "admin-user-meta" }, `${u.email || "-"} · ${shortUid}`)
+            ),
+            el("span", { className: "admin-user-count mono" }, `${count} audit`)
+          );
+        })
+      );
+    }
+
+    const usersCard = el(
+      "div",
+      { className: "card card-compact stack-sm" },
+      el(
+        "div",
+        { className: "section-header" },
+        el(
+          "div",
+          null,
+          el("strong", { style: { display: "block", fontSize: "0.95rem" } }, "Akun Terdaftar & Aktif"),
+          el(
+            "div",
+            { className: "history-meta" },
+            `${allUsers.length} akun · ${adminUsersCount} Admin · ${memberUsersCount} Pengguna`
+          )
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            dataset: { action: "toggle-admin-users" }
+          },
+          usersExpanded ? "Tutup" : "Lihat"
+        )
+      ),
+      usersExpanded
+        ? el(
+            "div",
+            { className: "stack-sm" },
+            el(
+              "div",
+              { className: "history-meta", style: { fontSize: "0.78rem" } },
+              "Klik salah satu akun untuk menyaring rekap penilaiannya secara langsung."
+            ),
+            usersListContent
+          )
+        : null
+    );
+
+    // Bar Pencarian & Filter Kategori Terpadu (Satu Aksi)
+    const searchIcon = svgIcon([
+      { tag: "circle", attrs: { cx: "11", cy: "11", r: "8" } },
+      { tag: "line", attrs: { x1: "21", y1: "21", x2: "16.65", y2: "16.65" } }
+    ]);
+    const filterIcon = svgIcon([
+      { tag: "line", attrs: { x1: "4", y1: "6", x2: "20", y2: "6" } },
+      { tag: "line", attrs: { x1: "7", y1: "12", x2: "17", y2: "12" } },
+      { tag: "line", attrs: { x1: "10", y1: "18", x2: "14", y2: "18" } }
+    ]);
+
+    const searchFilterBar = el(
+      "div",
+      { className: "stack-sm" },
+      el(
+        "div",
+        { className: "admin-search-row" },
+        el(
+          "div",
+          { className: "admin-search-input-wrap" },
+          el("span", { className: "admin-search-icon", "aria-hidden": "true" }, searchIcon),
+          el("input", {
+            id: "admin-search-input",
+            type: "search",
+            className: "admin-search-input",
+            value: state.adminSearchQuery || "",
+            placeholder: "Cari nama, email, atau ID...",
+            "aria-label": "Cari nama, email, atau ID pengguna",
+            dataset: { adminSearch: "true" }
+          }),
+          state.adminSearchQuery
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  className: "admin-search-clear",
+                  "aria-label": "Bersihkan pencarian",
+                  dataset: { action: "clear-admin-search" }
+                },
+                "×"
+              )
+            : null
+        ),
+        el(
+          "div",
+          { className: "admin-filter-wrap" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: `btn ${activeFilterCount > 0 ? "btn-outline-primary" : "btn-outline"} admin-filter-btn`,
+              dataset: { action: "toggle-admin-filter" },
+              "aria-expanded": filterMenuOpen ? "true" : "false"
+            },
+            filterIcon,
+            el("span", null, "Filter"),
+            activeFilterCount > 0
+              ? el("span", { className: "admin-filter-badge mono" }, String(activeFilterCount))
+              : null
+          ),
+          filterMenuOpen
+            ? el(
+                "div",
+                { className: "admin-filter-menu", role: "menu" },
+                el("div", { className: "admin-filter-heading" }, "Tingkat Kematangan"),
+                ["Semua", "Tinggi", "Sedang", "Rendah"].map((tier) =>
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      className: `admin-filter-option ${maturityFilter === tier ? "active" : ""}`.trim(),
+                      dataset: { action: "set-admin-maturity", value: tier }
+                    },
+                    el("span", null, tier),
+                    maturityFilter === tier ? el("span", { className: "mono" }, "✓") : null
+                  )
+                ),
+                el("div", { className: "admin-filter-divider" }),
+                el("div", { className: "admin-filter-heading" }, "Peran Akun"),
+                ["Semua", "Admin", "Pengguna"].map((roleOpt) =>
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      className: `admin-filter-option ${roleFilter === roleOpt ? "active" : ""}`.trim(),
+                      dataset: { action: "set-admin-role", value: roleOpt }
+                    },
+                    el("span", null, roleOpt),
+                    roleFilter === roleOpt ? el("span", { className: "mono" }, "✓") : null
+                  )
+                ),
+                hasAnyActiveFilter
+                  ? el("div", { className: "admin-filter-divider" })
+                  : null,
+                hasAnyActiveFilter
+                  ? el(
+                      "button",
+                      {
+                        type: "button",
+                        className: "admin-filter-option danger",
+                        dataset: { action: "reset-admin-filters" }
+                      },
+                      "Reset Semua Filter"
+                    )
+                  : null
+              )
+            : null
+        )
+      ),
+      hasAnyActiveFilter
+        ? el(
+            "div",
+            { className: "admin-active-pills" },
+            maturityFilter !== "Semua"
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "admin-active-pill",
+                    dataset: { action: "set-admin-maturity", value: "Semua" }
+                  },
+                  `Tingkat: ${maturityFilter} ×`
+                )
+              : null,
+            roleFilter !== "Semua"
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "admin-active-pill",
+                    dataset: { action: "set-admin-role", value: "Semua" }
+                  },
+                  `Peran: ${roleFilter} ×`
+                )
+              : null,
+            selectedUserObj
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "admin-active-pill",
+                    dataset: { action: "clear-admin-selected-user" }
+                  },
+                  `Akun: ${selectedUserObj.nama} ×`
+                )
+              : null,
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn-link",
+                style: { minHeight: "30px", fontSize: "0.8rem" },
+                dataset: { action: "reset-admin-filters" }
+              },
+              "Reset"
+            )
+          )
+        : null
+    );
+
+    // Daftar Hasil Penilaian Ringkas namun Detail
+    let recapListNode;
     if (state.adminRecapLoading) {
-      tabBody = el(
+      recapListNode = el(
         "div",
         { className: "card card-compact" },
         el("span", { className: "history-meta" }, "Memuat rekap seluruh penilaian pengguna...")
       );
     } else if (state.adminRecapError) {
-      tabBody = renderSectionError(state.adminRecapError, "retry-admin-recap");
-    } else if (recapRows.length === 0) {
-      tabBody = el(
+      recapListNode = renderSectionError(state.adminRecapError, "retry-admin-recap");
+    } else if (filteredRecap.length === 0) {
+      recapListNode = el(
         "div",
         { className: "card card-compact" },
-        el("span", { className: "history-meta" }, "Belum ada data penilaian dari pengguna mana pun.")
-      );
-    } else {
-      const avgAll =
-        recapRows.reduce((s, r) => s + Number(r.skorTotal || 0), 0) / recapRows.length;
-      const avgMeta = getMaturityMeta(avgAll);
-      let tinggiCount = 0;
-      let sedangCount = 0;
-      let rendahCount = 0;
-      for (const row of recapRows) {
-        const label = getMaturityMeta(row.skorTotal).label;
-        if (label === "Tinggi") tinggiCount++;
-        else if (label === "Sedang") sedangCount++;
-        else rendahCount++;
-      }
-      tabBody = el(
-        "div",
-        { className: "stack-md" },
         el(
-          "div",
-          { className: "card maturity-summary-card stack-md" },
-          el("span", { className: "eyebrow-badge" }, "RINGKASAN STATISTIK ORGANISASI"),
-          el(
-            "div",
-            { className: "summary-metrics-row" },
-            el(
-              "div",
-              { className: "summary-metric" },
-              el("div", { className: "stat-label" }, "Total Penilaian Masuk"),
-              el("div", { className: "stat-value" }, String(recapRows.length))
-            ),
-            el(
-              "div",
-              { className: "summary-metric" },
-              el("div", { className: "stat-label" }, "Rata-rata Skor Seluruh Audit"),
-              el("div", { className: `stat-value tone-${avgMeta.tone}` }, `${formatScore(avgAll)}%`)
-            )
-          ),
-          el(
-            "div",
-            { className: "summary-footer-row compliance-footer" },
-            el("div", { className: "stat-label" }, "Distribusi Tingkat Kematangan"),
-            el(
-              "div",
-              { className: "compliance-pills" },
-              el("span", { className: "badge badge-emerald" }, `${tinggiCount} Tinggi`),
-              el("span", { className: "badge badge-amber" }, `${sedangCount} Sedang`),
-              el("span", { className: "badge badge-rose" }, `${rendahCount} Rendah`)
-            )
-          )
+          "strong",
+          { style: { display: "block", marginBottom: "2px" } },
+          recapRows.length === 0 ? "Belum Ada Data Penilaian" : "Tidak Ada Hasil Cocok"
         ),
         el(
-          "div",
-          { className: "table-wrap" },
-          el(
-            "table",
-            { className: "data-table" },
-            el(
-              "thead",
-              null,
-              el(
-                "tr",
-                null,
-                el("th", null, "Penilai"),
-                el("th", null, "Tanggal"),
-                el("th", null, "Skor"),
-                el("th", null, "Tingkat"),
-                el("th", null, "Aksi")
-              )
-            ),
-            el(
-              "tbody",
-              null,
-              recapRows.map((row) => {
-                const meta = getMaturityMeta(row.skorTotal);
-                return el(
-                  "tr",
-                  null,
-                  el("td", null, el("strong", null, row.userNama || "Pengguna")),
-                  el("td", null, formatTimestamp(row.createdAt)),
-                  el("td", { className: "mono" }, el("strong", null, formatScore(row.skorTotal))),
-                  el("td", null, el("span", { className: `badge badge-${meta.tone}` }, meta.label)),
-                  el(
-                    "td",
-                    null,
-                    el(
-                      "div",
-                      { className: "actions-row" },
-                      el(
-                        "button",
-                        {
-                          type: "button",
-                          className: "btn btn-outline btn-sm",
-                          dataset: { action: "open-admin-assessment", id: row.id }
-                        },
-                        "Detail"
-                      ),
-                      el(
-                        "button",
-                        {
-                          type: "button",
-                          className: "btn btn-danger-outline btn-sm",
-                          dataset: { action: "delete-assessment", id: row.id }
-                        },
-                        "Hapus"
-                      )
-                    )
-                  )
-                );
-              })
-            )
-          )
+          "span",
+          { className: "history-meta" },
+          recapRows.length === 0
+            ? "Belum ada hasil penilaian yang masuk dari pengguna mana pun."
+            : "Coba ubah kata kunci pencarian atau reset filter kategori."
         )
       );
+    } else {
+      recapListNode = el(
+        "div",
+        { className: "admin-recap-list" },
+        filteredRecap.map((row) => {
+          const meta = getMaturityMeta(row.skorTotal);
+          const profile = usersById.get(String(row.userId || ""));
+          const isAdmin = String(profile?.role || "").toLowerCase() === "admin";
+          const shortUid = `#${String(row.userId || "").slice(0, 6).toUpperCase()}`;
+          const metaParts = [formatTimestamp(row.createdAt), shortUid];
+          if (profile?.email) metaParts.push(profile.email);
+
+          return el(
+            "article",
+            { className: "admin-recap-card" },
+            el(
+              "div",
+              { className: "admin-recap-top" },
+              el(
+                "div",
+                { className: "admin-recap-identity" },
+                el("strong", { className: "admin-recap-name" }, row.userNama || "Pengguna"),
+                profile
+                  ? el("span", { className: `role-badge ${isAdmin ? "admin" : ""}`.trim() }, isAdmin ? "Admin" : "Pengguna")
+                  : null
+              ),
+              row.integrityHash
+                ? el("span", { className: "admin-sha-pill mono" }, "SHA-256")
+                : null
+            ),
+            el("div", { className: "admin-recap-meta" }, metaParts.join(" · ")),
+            el(
+              "div",
+              { className: "admin-recap-bottom" },
+              el(
+                "div",
+                { className: "admin-recap-score" },
+                el("strong", { className: "mono" }, `Skor ${formatScore(row.skorTotal)}`),
+                el("span", { className: `badge badge-${meta.tone}` }, meta.label)
+              ),
+              el(
+                "div",
+                { className: "actions-row" },
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-outline btn-sm",
+                    dataset: { action: "open-admin-assessment", id: row.id }
+                  },
+                  "Detail"
+                ),
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-danger-outline btn-sm",
+                    dataset: { action: "delete-assessment", id: row.id }
+                  },
+                  "Hapus"
+                )
+              )
+            )
+          );
+        })
+      );
     }
+
+    tabBody = el(
+      "div",
+      { className: "admin-recap-grid" },
+      el("div", { className: "stack-md admin-recap-side" }, statsCard, usersCard),
+      el(
+        "div",
+        { className: "stack-md admin-recap-main" },
+        searchFilterBar,
+        el(
+          "div",
+          { className: "section-header" },
+          el("strong", { style: { fontSize: "0.96rem" } }, "Hasil Penilaian"),
+          el(
+            "span",
+            { className: "history-meta" },
+            filteredRecap.length === recapRows.length
+              ? `${recapRows.length} laporan`
+              : `${filteredRecap.length} dari ${recapRows.length} laporan`
+          )
+        ),
+        recapListNode
+      )
+    );
   } else {
     const existingIds = new Set(questions.map((q) => q.id));
     const missingDefaultCount = state.usingStarterFallback

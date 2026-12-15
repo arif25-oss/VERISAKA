@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -113,21 +114,26 @@ fun EmailVerificationScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            contentAlignment = Alignment.Center
         ) {
-            Column(
+            val isWide = maxWidth >= 720.dp
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (isWide) 32.dp else 18.dp, vertical = 18.dp),
+                contentAlignment = Alignment.Center
             ) {
-                AuthHeroHeader()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AuthHeroHeader()
 
                 EnterpriseCard {
                     Row(
@@ -366,6 +372,7 @@ fun EmailVerificationScreen(
                         Text("Keluar / Ganti Akun")
                     }
                 }
+            }
             }
         }
     }

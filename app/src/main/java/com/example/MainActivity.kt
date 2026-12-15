@@ -13,29 +13,38 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,7 +81,11 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.EmailVerificationScreen
 import com.example.ui.screens.QuestionnaireScreen
 import com.example.ui.screens.ResultScreen
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import com.example.ui.theme.AuditKeamananTheme
+import com.example.ui.theme.LocalAuditColors
 import com.example.viewmodel.AuditViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -251,6 +264,7 @@ private fun AuthenticatedAppShell(
     val missingDefaultQuestionsCount by viewModel.missingDefaultQuestionsCount.collectAsStateWithLifecycle()
     val historyState by viewModel.historyState.collectAsStateWithLifecycle()
     val adminAssessmentsState by viewModel.adminAssessmentsState.collectAsStateWithLifecycle()
+    val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
     val selectedAnswers by viewModel.selectedAnswers.collectAsStateWithLifecycle()
     val selectedAssessment by viewModel.selectedAssessment.collectAsStateWithLifecycle()
     val isSubmitting by viewModel.isSubmittingAssessment.collectAsStateWithLifecycle()
@@ -299,50 +313,22 @@ private fun AuthenticatedAppShell(
             },
             bottomBar = {
                 if (showTopLevelChrome && !useNavRail) {
-                    NavigationBar(
-                        modifier = Modifier.navigationBarsPadding()
-                    ) {
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<DashboardRoute>() == true,
-                            onClick = {
-                                navController.navigate(DashboardRoute) {
-                                    popUpTo(DashboardRoute) { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentDest?.hasRoute<DashboardRoute>() == true) {
-                                        Icons.Filled.Dashboard
-                                    } else {
-                                        Icons.Outlined.Dashboard
-                                    },
-                                    contentDescription = "Dashboard"
-                                )
-                            },
-                            label = { Text("Dashboard") }
-                        )
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<AdminRoute>() == true,
-                            onClick = {
-                                navController.navigate(AdminRoute) {
-                                    popUpTo(DashboardRoute)
-                                    launchSingleTop = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentDest?.hasRoute<AdminRoute>() == true) {
-                                        Icons.Filled.AdminPanelSettings
-                                    } else {
-                                        Icons.Outlined.AdminPanelSettings
-                                    },
-                                    contentDescription = "Panel Admin"
-                                )
-                            },
-                            label = { Text("Panel Admin") }
-                        )
-                    }
+                    CompactBottomBar(
+                        isDashboardSelected = currentDest?.hasRoute<DashboardRoute>() == true,
+                        isAdminSelected = currentDest?.hasRoute<AdminRoute>() == true,
+                        onSelectDashboard = {
+                            navController.navigate(DashboardRoute) {
+                                popUpTo(DashboardRoute) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onSelectAdmin = {
+                            navController.navigate(AdminRoute) {
+                                popUpTo(DashboardRoute)
+                                launchSingleTop = true
+                            }
+                        }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -491,11 +477,13 @@ private fun AuthenticatedAppShell(
                         composable<AdminRoute> {
                             AdminScreen(
                                 adminAssessmentsState = adminAssessmentsState,
+                                adminUsersState = adminUsersState,
                                 questionsState = questionsState,
                                 remoteQuestionsCount = remoteQuestionsCount,
                                 missingDefaultQuestionsCount = missingDefaultQuestionsCount,
                                 isMutating = isAdminMutating,
                                 onRetryAssessments = { viewModel.refreshAdminAssessments() },
+                                onRetryUsers = { viewModel.refreshAdminUsers() },
                                 onRetryQuestions = { viewModel.refreshQuestions() },
                                 onOpenAssessment = { assessment ->
                                     viewModel.openAssessmentResult(assessment)
@@ -518,6 +506,105 @@ private fun AuthenticatedAppShell(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Navigasi bawah ringkas & minimalis untuk ponsel tanpa padding inset ganda,
+ * mempertahankan target sentuh minimal 48dp sesuai standar aksesibilitas Android.
+ */
+@Composable
+private fun CompactBottomBar(
+    isDashboardSelected: Boolean,
+    isAdminSelected: Boolean,
+    onSelectDashboard: () -> Unit,
+    onSelectAdmin: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = LocalAuditColors.current.border)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactNavItem(
+                    selected = isDashboardSelected,
+                    label = "Dashboard",
+                    icon = if (isDashboardSelected) Icons.Filled.Dashboard else Icons.Outlined.Dashboard,
+                    testTagName = "nav_dashboard_tab",
+                    onClick = onSelectDashboard,
+                    modifier = Modifier.weight(1f)
+                )
+                CompactNavItem(
+                    selected = isAdminSelected,
+                    label = "Panel Admin",
+                    icon = if (isAdminSelected) Icons.Filled.AdminPanelSettings else Icons.Outlined.AdminPanelSettings,
+                    testTagName = "nav_admin_tab",
+                    onClick = onSelectAdmin,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactNavItem(
+    selected: Boolean,
+    label: String,
+    icon: ImageVector,
+    testTagName: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTagName)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }

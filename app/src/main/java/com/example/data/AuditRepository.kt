@@ -256,6 +256,37 @@ class AuditRepository(
     }
 
     /**
+     * Mengamati daftar seluruh akun pengguna dan admin yang terdaftar/aktif (khusus peran Admin).
+     * Diurutkan dengan admin terlebih dahulu lalu nama secara alfabetis.
+     */
+    fun observeAllUsers(): Flow<List<UserProfile>> = flow {
+        val uid = requireUserId()
+        val path = "users"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        UserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(
+                        compareByDescending<UserProfile> { it.isAdminRole }
+                            .thenBy { it.nama.lowercase() }
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
      * Menghitung skor dan menyimpan snapshot permanen hasil penilaian ke koleksi `assessments`
      * dengan batas aman maksimal 50 butir sesuai aturan keamanan Firestore.
      */
