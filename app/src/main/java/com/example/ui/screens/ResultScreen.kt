@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,14 +37,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ScoringEngine
-import com.example.model.AnswerOption
 import com.example.model.MaturityLevel
 import com.example.model.SecurityAssessment
 import com.example.pdf.AuditPdfExporter
@@ -128,6 +139,15 @@ fun ResultScreen(
             MaturityLevel.RENDAH -> auditColors.rendahText
         }
 
+        var animStarted by remember(assessment.id) { mutableStateOf(false) }
+        LaunchedEffect(assessment.id) { animStarted = true }
+        val animatedScore by animateFloatAsState(
+            targetValue = if (animStarted) assessment.skorTotal.toFloat() else 0f,
+            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            label = "resultTotalScore"
+        )
+        val gaugeTrackColor = MaterialTheme.colorScheme.surfaceVariant
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
@@ -139,7 +159,7 @@ fun ResultScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -147,10 +167,10 @@ fun ResultScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
-                                    text = ScoringEngine.formatScore(assessment.skorTotal),
+                                    text = ScoringEngine.formatScore(animatedScore.toDouble()),
                                     style = TabularScoreStyle.copy(
                                         fontSize = MaterialTheme.typography.displaySmall.fontSize,
                                         color = scoreColor
@@ -165,10 +185,45 @@ fun ResultScreen(
                                     modifier = Modifier.padding(bottom = 5.dp)
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            MaturityBadge(level = maturity)
                         }
-                        MaturityBadge(level = maturity)
+
+                        // Cincin indikator kematangan animasi
+                        Box(
+                            modifier = Modifier.size(84.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 8.dp.toPx()
+                                drawArc(
+                                    color = gaugeTrackColor,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                                val sweep = (animatedScore.coerceIn(0f, 100f) / 100f) * 360f
+                                if (sweep > 0f) {
+                                    drawArc(
+                                        color = scoreColor,
+                                        startAngle = -90f,
+                                        sweepAngle = sweep,
+                                        useCenter = false,
+                                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${animatedScore.toInt()}%",
+                                style = TabularScoreStyle.copy(
+                                    fontSize = MaterialTheme.typography.titleSmall.fontSize,
+                                    color = scoreColor
+                                )
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = maturity.description,
                         style = MaterialTheme.typography.bodyMedium,
@@ -288,7 +343,7 @@ fun ResultScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Semua pertanyaan dijawab 'Ya'. Pertahankan kepatuhan keamanan informasi dengan tinjauan berkala.",
+                            text = "Seluruh kontrol keamanan telah mencapai skor maksimal (100). Pertahankan kepatuhan keamanan informasi dengan tinjauan berkala.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -297,25 +352,37 @@ fun ResultScreen(
             } else {
                 groupedRecs.forEach { (domainName, items) ->
                     item(key = "rec_domain_$domainName") {
-                        EnterpriseCard {
-                            Text(
-                                text = domainName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items.forEachIndexed { index, ans ->
-                                    val option = AnswerOption.fromString(ans.jawaban)
-                                    val chipBg = if (option == AnswerOption.TIDAK) {
-                                        auditColors.rendahContainer
-                                    } else {
-                                        auditColors.sedangContainer
+                        Box(modifier = Modifier.animateItem()) {
+                            EnterpriseCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = domainName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = "${items.size} temuan",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
                                     }
-                                    val chipFg = if (option == AnswerOption.TIDAK) {
-                                        auditColors.rendahText
-                                    } else {
-                                        auditColors.sedangText
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items.forEachIndexed { index, ans ->
+                                    val (chipBg, chipFg) = when {
+                                        ans.skor >= 70L -> auditColors.tinggiContainer to auditColors.tinggiText
+                                        ans.skor >= 40L -> auditColors.sedangContainer to auditColors.sedangText
+                                        else -> auditColors.rendahContainer to auditColors.rendahText
                                     }
 
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -334,7 +401,7 @@ fun ResultScreen(
                                                 color = chipBg
                                             ) {
                                                 Text(
-                                                    text = "Jawaban: ${option.label}",
+                                                    text = "Jawaban: ${ans.displayJawabanLabel()} (${ans.skor})",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = chipFg,
@@ -359,6 +426,7 @@ fun ResultScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

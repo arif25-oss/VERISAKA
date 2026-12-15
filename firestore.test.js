@@ -42,6 +42,14 @@ beforeEach(async () => {
   }
 });
 
+function sampleOptions() {
+  return [
+    { key: "YA", label: "Ya", description: "Diterapkan penuh & terdokumentasi", score: 100 },
+    { key: "SEBAGIAN", label: "Sebagian", description: "Diterapkan sebagian / belum konsisten", score: 50 },
+    { key: "TIDAK", label: "Tidak", description: "Belum diterapkan sama sekali", score: 0 },
+  ];
+}
+
 function sampleQuestionPayload(now = new Date(Date.now() - 2000)) {
   return {
     domainId: 1,
@@ -49,6 +57,7 @@ function sampleQuestionPayload(now = new Date(Date.now() - 2000)) {
     urutan: 1,
     teksPertanyaan: "Apakah organisasi memiliki dokumen kebijakan keamanan informasi formal?",
     rekomendasi: "Susun dan sahkan dokumen kebijakan keamanan informasi sesuai ISO/IEC 27001.",
+    options: sampleOptions(),
     createdAt: now,
     updatedAt: now,
   };
@@ -74,7 +83,7 @@ function sampleAssessmentPayload(userId, now = new Date(Date.now() - 2000)) {
         domainNama: "Kebijakan Keamanan",
         urutan: 1,
         teksPertanyaan: "Apakah organisasi memiliki dokumen kebijakan keamanan informasi formal?",
-        jawaban: "YA",
+        jawaban: "Diterapkan Penuh",
         skor: 100,
         rekomendasi: "Susun dan sahkan dokumen kebijakan keamanan informasi.",
       },
@@ -102,7 +111,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
     .firestore();
 
-  // Valid self-create as 'pengguna'
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -114,7 +122,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Reject self-assigning 'admin' role
   await assertFails(
     bobDb.collection("users").doc(BOB_UID).set({
       userId: BOB_UID,
@@ -126,7 +133,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Reject spoofed admin email without email_verified == true
   const spoofDb = testEnv
     .authenticatedContext("spoof_1", { email: ADMIN_EMAIL, email_verified: false })
     .firestore();
@@ -141,7 +147,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Bootstrapped admin with verified email succeeds
   const adminDb = testEnv
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
@@ -156,7 +161,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Akun demo UAS admin@audit.uas otomatis diizinkan membuat profil dengan role 'admin'
   const demoAdminDb = testEnv
     .authenticatedContext("demo_admin_uid", { email: "admin@audit.uas", email_verified: false })
     .firestore();
@@ -171,7 +175,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Akun demo user@audit.uas ditolak jika mencoba role 'admin', tetapi sukses dengan 'pengguna'
   const demoUserDb = testEnv
     .authenticatedContext("demo_user_uid", { email: "user@audit.uas", email_verified: false })
     .firestore();
@@ -196,7 +199,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Owner can update nama without modifying role/createdAt
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       nama: "Alice Updated",
@@ -204,7 +206,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Owner cannot escalate role on update
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       role: "admin",
@@ -212,7 +213,6 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // Owner cannot inject ghost field
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       isVerified: true,
@@ -220,14 +220,13 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  // PII isolation: Bob cannot read Alice's profile or list users; Admin can
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(bobDb.collection("users").get());
   await assertSucceeds(adminDb.collection("users").doc(ALICE_UID).get());
   await assertSucceeds(adminDb.collection("users").get());
 });
 
-test("Questions collection: signed-in users can read; only admin can create/update/delete", async () => {
+test("Questions collection: signed-in read, admin CRUD with dynamic options (2-5 items) & bounds", async () => {
   const now = new Date(Date.now() - 5000);
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
@@ -236,13 +235,56 @@ test("Questions collection: signed-in users can read; only admin can create/upda
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
 
-  // Regular user cannot create question
   await assertFails(aliceDb.collection("questions").doc("q_01").set(sampleQuestionPayload(now)));
-
-  // Admin can create question
   await assertSucceeds(adminDb.collection("questions").doc("q_01").set(sampleQuestionPayload(now)));
 
-  // Reject extra @DocumentId 'id' field
+  // Legacy question without options field remains valid
+  const legacyPayload = { ...sampleQuestionPayload(now) };
+  delete legacyPayload.options;
+  await assertSucceeds(adminDb.collection("questions").doc("q_legacy").set(legacyPayload));
+
+  // Admin can update question with 4 custom options (add/edit options)
+  await assertSucceeds(
+    adminDb.collection("questions").doc("q_01").update({
+      teksPertanyaan: "Apakah organisasi memiliki kebijakan keamanan informasi yang ditinjau berkala?",
+      options: [
+        { key: "opt_1", label: "Sangat Baik", description: "Audit tahunan aktif", score: 100 },
+        { key: "opt_2", label: "Cukup", description: "Berjalan sebagian", score: 75 },
+        { key: "opt_3", label: "Kurang", description: "Belum terstruktur", score: 25 },
+        { key: "opt_4", label: "Tidak Ada", description: "Belum diterapkan", score: 0 },
+      ],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject options with < 2 items, > 5 items, or invalid score > 100
+  await assertFails(
+    adminDb.collection("questions").doc("q_bad_1").set({
+      ...sampleQuestionPayload(now),
+      options: [{ key: "opt_1", label: "Satu saja", description: "", score: 100 }],
+    })
+  );
+  await assertFails(
+    adminDb.collection("questions").doc("q_bad_6").set({
+      ...sampleQuestionPayload(now),
+      options: Array.from({ length: 6 }, (_, i) => ({
+        key: `o_${i}`,
+        label: `Opsi ${i}`,
+        description: "",
+        score: 50,
+      })),
+    })
+  );
+  await assertFails(
+    adminDb.collection("questions").doc("q_bad_score").set({
+      ...sampleQuestionPayload(now),
+      options: [
+        { key: "o_1", label: "Over", description: "", score: 150 },
+        { key: "o_2", label: "Zero", description: "", score: 0 },
+      ],
+    })
+  );
+
   await assertFails(
     adminDb.collection("questions").doc("q_02").set({
       id: "q_02",
@@ -250,19 +292,9 @@ test("Questions collection: signed-in users can read; only admin can create/upda
     })
   );
 
-  // Regular user can list and get questions
   await assertSucceeds(aliceDb.collection("questions").get());
   await assertSucceeds(aliceDb.collection("questions").doc("q_01").get());
 
-  // Admin can partial-update question preserving createdAt
-  await assertSucceeds(
-    adminDb.collection("questions").doc("q_01").update({
-      teksPertanyaan: "Apakah organisasi memiliki kebijakan keamanan informasi yang ditinjau berkala?",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Regular user cannot update or delete
   await assertFails(
     aliceDb.collection("questions").doc("q_01").update({
       urutan: 2,
@@ -270,12 +302,10 @@ test("Questions collection: signed-in users can read; only admin can create/upda
     })
   );
   await assertFails(aliceDb.collection("questions").doc("q_01").delete());
-
-  // Admin can delete
   await assertSucceeds(adminDb.collection("questions").doc("q_01").delete());
 });
 
-test("Assessments collection: owner-scoped create & query alignment, cross-user denial, admin overview", async () => {
+test("Assessments collection: owner-scoped create with custom scores (0-100), cross-user denial", async () => {
   const now = new Date(Date.now() - 5000);
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
@@ -287,17 +317,38 @@ test("Assessments collection: owner-scoped create & query alignment, cross-user 
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
 
-  // Alice creates her own assessment
+  // Valid custom option answer with score 75
   await assertSucceeds(
-    aliceDb.collection("assessments").doc("ass_1").set(sampleAssessmentPayload(ALICE_UID, now))
+    aliceDb.collection("assessments").doc("ass_1").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      answers: [
+        {
+          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
+          jawaban: "Cukup Terkendali",
+          skor: 75,
+        },
+      ],
+    })
   );
 
-  // Reject creating assessment for another user
+  const full20Answers = Array.from({ length: 20 }, (_, i) => ({
+    ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
+    questionId: `default_${String(i + 1).padStart(2, "0")}`,
+    domainId: Math.floor(i / 4) + 1,
+    urutan: i + 1,
+  }));
+  await assertSucceeds(
+    aliceDb.collection("assessments").doc("ass_20").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      skorTotal: 100,
+      answers: full20Answers,
+    })
+  );
+
   await assertFails(
     aliceDb.collection("assessments").doc("ass_2").set(sampleAssessmentPayload(BOB_UID, now))
   );
 
-  // Reject invalid score (>100), tampered answer score (not in 0/50/100), mismatched maturity, or future timestamp
   await assertFails(
     aliceDb.collection("assessments").doc("ass_bad").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
@@ -310,7 +361,18 @@ test("Assessments collection: owner-scoped create & query alignment, cross-user 
       answers: [
         {
           ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
-          skor: 80,
+          skor: 120,
+        },
+      ],
+    })
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_empty_label").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      answers: [
+        {
+          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
+          jawaban: "",
         },
       ],
     })
@@ -328,17 +390,12 @@ test("Assessments collection: owner-scoped create & query alignment, cross-user 
     )
   );
 
-  // Filtered query by owner succeeds; unfiltered query by regular user fails
   await assertSucceeds(
     aliceDb.collection("assessments").where("userId", "==", ALICE_UID).get()
   );
   await assertFails(aliceDb.collection("assessments").get());
-
-  // Bob cannot read or delete Alice's assessment
   await assertFails(bobDb.collection("assessments").doc("ass_1").get());
   await assertFails(bobDb.collection("assessments").doc("ass_1").delete());
-
-  // Admin can list all assessments and delete
   await assertSucceeds(adminDb.collection("assessments").get());
   await assertSucceeds(adminDb.collection("assessments").doc("ass_1").delete());
 });

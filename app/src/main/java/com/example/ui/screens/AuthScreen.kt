@@ -6,6 +6,14 @@
 package com.example.ui.screens
 
 import android.util.Patterns
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +55,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +95,7 @@ private enum class AuthBusyAction {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
+    skipAutoSignIn: Boolean = false,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -100,25 +110,25 @@ fun AuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
 
     var busyAction by remember { mutableStateOf(AuthBusyAction.NONE) }
-    var isCheckingAutoSignIn by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingAutoSignIn = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingAutoSignIn = false
-            },
-            scope = scope
-        )
+    LaunchedEffect(skipAutoSignIn) {
+        if (!skipAutoSignIn) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    if (busyAction == AuthBusyAction.NONE) {
+                        onAuthSuccess()
+                    }
+                },
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
     }
 
-    val isBusy = busyAction != AuthBusyAction.NONE || isCheckingAutoSignIn
+    val isBusy = busyAction != AuthBusyAction.NONE
 
     fun submitEmailForm() {
         val cleanEmail = email.trim()
@@ -197,7 +207,11 @@ fun AuthScreen(
                 AuthHeroHeader()
 
                 // Kartu form Masuk / Daftar Email & Password
-                EnterpriseCard {
+                EnterpriseCard(
+                    modifier = Modifier.animateContentSize(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    )
+                ) {
                     PrimaryTabRow(selectedTabIndex = selectedTab) {
                         Tab(
                             selected = selectedTab == 0,
@@ -225,28 +239,41 @@ fun AuthScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    if (selectedTab == 1) {
-                        OutlinedTextField(
-                            value = nama,
-                            onValueChange = { nama = it },
-                            label = { Text("Nama Lengkap") },
-                            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
-                            singleLine = true,
-                            enabled = !isBusy,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_nama")
-                        )
-                        Spacer(Modifier.height(12.dp))
+                    AnimatedVisibility(
+                        visible = selectedTab == 1,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+                    ) {
+                        Column {
+                            OutlinedTextField(
+                                value = nama,
+                                onValueChange = {
+                                    nama = it
+                                    if (errorMessage != null) errorMessage = null
+                                },
+                                label = { Text("Nama Lengkap") },
+                                leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
+                                singleLine = true,
+                                enabled = !isBusy,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("input_nama")
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
                     }
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it
+                            if (errorMessage != null) errorMessage = null
+                        },
                         label = { Text("Email") },
                         leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
                         singleLine = true,
+                        isError = errorMessage != null,
                         enabled = !isBusy,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
@@ -261,7 +288,10 @@ fun AuthScreen(
 
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = {
+                            password = it
+                            if (errorMessage != null) errorMessage = null
+                        },
                         label = { Text("Kata Sandi") },
                         leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
                         trailingIcon = {
@@ -289,6 +319,7 @@ fun AuthScreen(
                             PasswordVisualTransformation()
                         },
                         singleLine = true,
+                        isError = errorMessage != null,
                         enabled = !isBusy,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
@@ -302,43 +333,70 @@ fun AuthScreen(
                             .testTag("input_password")
                     )
 
-                    if (selectedTab == 1) {
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = confirmPassword,
-                            onValueChange = { confirmPassword = it },
-                            label = { Text("Konfirmasi Kata Sandi") },
-                            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                            visualTransformation = if (passwordVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            singleLine = true,
-                            enabled = !isBusy,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { submitEmailForm() }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_confirm_password")
-                        )
+                    AnimatedVisibility(
+                        visible = selectedTab == 1,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = confirmPassword,
+                                onValueChange = {
+                                    confirmPassword = it
+                                    if (errorMessage != null) errorMessage = null
+                                },
+                                label = { Text("Konfirmasi Kata Sandi") },
+                                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                singleLine = true,
+                                enabled = !isBusy,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { submitEmailForm() }),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("input_confirm_password")
+                            )
+                        }
                     }
 
-                    if (errorMessage != null) {
-                        Spacer(Modifier.height(12.dp))
-                        val auditColors = LocalAuditColors.current
-                        EnterpriseCard(
-                            containerColor = auditColors.rendahContainer.copy(alpha = 0.4f),
-                            borderColor = auditColors.rendahText.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                text = errorMessage ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = auditColors.rendahText
-                            )
+                    AnimatedVisibility(
+                        visible = errorMessage != null,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(12.dp))
+                            val auditColors = LocalAuditColors.current
+                            EnterpriseCard(
+                                containerColor = auditColors.rendahContainer.copy(alpha = 0.4f),
+                                borderColor = auditColors.rendahText.copy(alpha = 0.5f)
+                            ) {
+                                Text(
+                                    text = errorMessage ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = auditColors.rendahText
+                                )
+                                if (selectedTab == 0) {
+                                    Spacer(Modifier.height(4.dp))
+                                    TextButton(
+                                        onClick = {
+                                            selectedTab = 1
+                                            errorMessage = null
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Belum punya akun? Daftar sekarang")
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -352,7 +410,7 @@ fun AuthScreen(
                             .heightIn(min = 50.dp)
                             .testTag("submit_email_auth_button")
                     ) {
-                        if (busyAction == AuthBusyAction.EMAIL_SUBMIT || isCheckingAutoSignIn) {
+                        if (busyAction == AuthBusyAction.EMAIL_SUBMIT) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -360,8 +418,7 @@ fun AuthScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                if (isCheckingAutoSignIn) "Memeriksa sesi..."
-                                else if (selectedTab == 0) "Memproses masuk..."
+                                if (selectedTab == 0) "Memproses masuk..."
                                 else "Mendaftarkan akun..."
                             )
                         } else {

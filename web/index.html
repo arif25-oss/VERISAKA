@@ -36,25 +36,28 @@
     <section class="auth-container">
       <!-- Header Vektor Perisai Dinamis Mengikuti Tema -->
       <header class="auth-hero">
-        <div class="shield-emblem" aria-hidden="true">
-          <svg viewBox="0 0 64 64" fill="none" class="shield-svg">
-            <path
-              d="M32 6L10 15.5V30.8C10 44.8 19.4 56.9 32 60C44.6 56.9 54 44.8 54 30.8V15.5L32 6Z"
-              class="shield-fill"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M23.5 32.5L29.2 38.2L41 26.4"
-              stroke="currentColor"
-              stroke-width="3"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+        <div class="shield-aura-wrap" aria-hidden="true">
+          <div class="shield-aura-ring"></div>
+          <div class="shield-emblem">
+            <svg viewBox="0 0 64 64" fill="none" class="shield-svg">
+              <path
+                d="M32 6L10 15.5V30.8C10 44.8 19.4 56.9 32 60C44.6 56.9 54 44.8 54 30.8V15.5L32 6Z"
+                class="shield-fill"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M23.5 32.5L29.2 38.2L41 26.4"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
         </div>
-        <span class="eyebrow-badge">ISO/IEC 27001 SELF-ASSESSMENT</span>
+        <span class="eyebrow-pill">ISO/IEC 27001 · 5 DOMAIN · 20 KONTROL</span>
         <h1>Audit Keamanan Informasi</h1>
         <p class="auth-subtitle">
           Evaluasi tingkat kematangan kontrol keamanan siber organisasi Anda pada 5 domain utama secara terstruktur.
@@ -341,12 +344,42 @@
           <label for="q-rekomendasi">Rekomendasi Perbaikan (5–800 karakter)</label>
           <textarea id="q-rekomendasi" rows="3" minlength="5" maxlength="800" required placeholder="Tuliskan langkah mitigasi jika kontrol belum terpenuhi..."></textarea>
         </div>
+        <div class="form-field">
+          <div class="section-header">
+            <div>
+              <label>Opsi Jawaban (2–5 Pilihan)</label>
+              <div class="history-meta">Atur label, skor (0–100), dan keterangan tiap pilihan.</div>
+            </div>
+            <button id="btn-add-option" type="button" class="btn btn-outline-primary btn-sm">+ Tambah Opsi</button>
+          </div>
+          <div id="q-options-list" class="options-editor-list"></div>
+        </div>
         <div id="question-form-error" class="alert alert-error hidden" role="alert"></div>
         <div class="modal-actions">
           <button id="btn-cancel-question" type="button" class="btn btn-outline">Batal</button>
           <button id="btn-save-question" type="submit" class="btn btn-primary">Simpan Pertanyaan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Aksi (Pengganti window.confirm) -->
+  <div id="confirm-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title">Konfirmasi Tindakan</h2>
+        <button id="btn-close-confirm-modal" type="button" class="icon-btn" aria-label="Tutup dialog konfirmasi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <p id="confirm-modal-message" class="confirm-message"></p>
+      <div class="modal-actions mt-md">
+        <button id="btn-confirm-cancel" type="button" class="btn btn-outline">Batal</button>
+        <button id="btn-confirm-ok" type="button" class="btn btn-danger">Hapus</button>
+      </div>
     </div>
   </div>
 

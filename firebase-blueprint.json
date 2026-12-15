@@ -38,7 +38,7 @@
     },
     "AuditQuestion": {
       "title": "AuditQuestion",
-      "description": "Butir pertanyaan audit keamanan informasi pada salah satu dari 5 domain.",
+      "description": "Butir pertanyaan audit keamanan informasi pada salah satu dari 5 domain beserta daftar opsi jawabannya.",
       "type": "object",
       "properties": {
         "domainId": {
@@ -51,7 +51,7 @@
         },
         "urutan": {
           "type": "integer",
-          "description": "Urutan pertanyaan dalam kuesioner (1 sampai 20)."
+          "description": "Urutan pertanyaan dalam kuesioner (1 sampai 50)."
         },
         "teksPertanyaan": {
           "type": "string",
@@ -59,7 +59,11 @@
         },
         "rekomendasi": {
           "type": "string",
-          "description": "Rekomendasi perbaikan jika jawaban Tidak atau Sebagian."
+          "description": "Rekomendasi perbaikan jika skor jawaban di bawah 100."
+        },
+        "options": {
+          "type": "array",
+          "description": "Daftar 2 sampai 5 opsi jawaban kustom (key, label, description, score 0-100). Opsional untuk kompatibilitas mundur."
         },
         "createdAt": {
           "type": "string",

@@ -4,6 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -65,6 +74,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -97,6 +107,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppContent() {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var hasExplicitlySignedOut by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -106,37 +117,59 @@ fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            val viewModel: AuditViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY]) {
-                            "APPLICATION_KEY missing from CreationExtras"
-                        }
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
-                        AuditViewModel(
-                            repository = AuditRepository(db),
-                            currentUserId = user.uid,
-                            userDisplayName = user.displayName,
-                            userEmail = user.email,
-                            isEmailVerified = user.isEmailVerified
-                        )
-                    }
+    AnimatedContent(
+        targetState = currentUser,
+        transitionSpec = {
+            (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing)))
+                .togetherWith(fadeOut(tween(180)))
+        },
+        contentKey = { it?.uid ?: "unauthenticated" },
+        label = "authShellTransition"
+    ) { user ->
+        if (user == null) {
+            AuthScreen(
+                skipAutoSignIn = hasExplicitlySignedOut,
+                onAuthSuccess = {
+                    hasExplicitlySignedOut = false
+                    currentUser = Firebase.auth.currentUser
                 }
             )
-            AuthenticatedAppShell(viewModel = viewModel)
+        } else {
+            key(user.uid) {
+                val viewModel: AuditViewModel = viewModel(
+                    key = user.uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY]) {
+                                "APPLICATION_KEY missing from CreationExtras"
+                            }
+                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val db = FirebaseFirestore.getInstance(databaseId)
+                            AuditViewModel(
+                                repository = AuditRepository(db),
+                                currentUserId = user.uid,
+                                userDisplayName = user.displayName,
+                                userEmail = user.email,
+                                isEmailVerified = user.isEmailVerified
+                            )
+                        }
+                    }
+                )
+                AuthenticatedAppShell(
+                    viewModel = viewModel,
+                    onSignedOut = { hasExplicitlySignedOut = true }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
+private fun AuthenticatedAppShell(
+    viewModel: AuditViewModel,
+    onSignedOut: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -146,6 +179,7 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val questionsState by viewModel.questionsState.collectAsStateWithLifecycle()
     val remoteQuestionsCount by viewModel.remoteQuestionsCount.collectAsStateWithLifecycle()
+    val missingDefaultQuestionsCount by viewModel.missingDefaultQuestionsCount.collectAsStateWithLifecycle()
     val historyState by viewModel.historyState.collectAsStateWithLifecycle()
     val adminAssessmentsState by viewModel.adminAssessmentsState.collectAsStateWithLifecycle()
     val selectedAnswers by viewModel.selectedAnswers.collectAsStateWithLifecycle()
@@ -242,7 +276,14 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                                 }
                             },
                             icon = {
-                                Icon(Icons.Outlined.Dashboard, contentDescription = "Dashboard")
+                                Icon(
+                                    imageVector = if (currentDest?.hasRoute<DashboardRoute>() == true) {
+                                        Icons.Filled.Dashboard
+                                    } else {
+                                        Icons.Outlined.Dashboard
+                                    },
+                                    contentDescription = "Dashboard"
+                                )
                             },
                             label = { Text("Dashboard") }
                         )
@@ -255,7 +296,14 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                                 }
                             },
                             icon = {
-                                Icon(Icons.Outlined.AdminPanelSettings, contentDescription = "Admin")
+                                Icon(
+                                    imageVector = if (currentDest?.hasRoute<AdminRoute>() == true) {
+                                        Icons.Filled.AdminPanelSettings
+                                    } else {
+                                        Icons.Outlined.AdminPanelSettings
+                                    },
+                                    contentDescription = "Admin"
+                                )
                             },
                             label = { Text("Panel Admin") }
                         )
@@ -268,7 +316,31 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = DashboardRoute
+                        startDestination = DashboardRoute,
+                        enterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { it / 12 },
+                                animationSpec = tween(250, easing = FastOutSlowInEasing)
+                            ) + fadeIn(tween(240))
+                        },
+                        exitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { -it / 16 },
+                                animationSpec = tween(200, easing = FastOutSlowInEasing)
+                            ) + fadeOut(tween(180))
+                        },
+                        popEnterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { -it / 12 },
+                                animationSpec = tween(250, easing = FastOutSlowInEasing)
+                            ) + fadeIn(tween(240))
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { it / 12 },
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeOut(tween(180))
+                        }
                     ) {
                         composable<DashboardRoute> {
                             DashboardScreen(
@@ -286,6 +358,7 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                                     navController.navigate(ResultRoute)
                                 },
                                 onSignOut = {
+                                    onSignedOut()
                                     signOutUser(
                                         credentialManager = credentialManager,
                                         scope = scope
@@ -318,7 +391,9 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                             ResultScreen(
                                 assessment = selectedAssessment,
                                 onExportFeedback = { msg ->
-                                    // Ditampilkan lewat Snackbar bila ada kendala sistem cetak
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
                                 },
                                 onBack = {
                                     navController.popBackStack(DashboardRoute, inclusive = false)
@@ -331,6 +406,7 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                                 adminAssessmentsState = adminAssessmentsState,
                                 questionsState = questionsState,
                                 remoteQuestionsCount = remoteQuestionsCount,
+                                missingDefaultQuestionsCount = missingDefaultQuestionsCount,
                                 isMutating = isAdminMutating,
                                 onRetryAssessments = { viewModel.refreshAdminAssessments() },
                                 onRetryQuestions = { viewModel.refreshQuestions() },
@@ -341,9 +417,9 @@ private fun AuthenticatedAppShell(viewModel: AuditViewModel) {
                                 onDeleteAssessment = { id ->
                                     viewModel.deleteAssessment(id)
                                 },
-                                onSaveQuestion = { qId, domId, domNama, urutan, teks, rekom, onDone ->
+                                onSaveQuestion = { qId, domId, domNama, urutan, teks, rekom, options, onDone ->
                                     viewModel.saveQuestion(
-                                        qId, domId, domNama, urutan, teks, rekom, onDone
+                                        qId, domId, domNama, urutan, teks, rekom, options, onDone
                                     )
                                 },
                                 onDeleteQuestion = { id ->

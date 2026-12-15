@@ -19,9 +19,9 @@ import android.print.pdf.PrintedPdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import com.example.data.ScoringEngine
 import com.example.data.findActivity
-import com.example.model.AnswerOption
 import com.example.model.MaturityLevel
 import com.example.model.SecurityAssessment
 import java.io.FileOutputStream
@@ -161,13 +161,16 @@ object AuditPdfExporter {
         // Header Laporan
         canvas.drawText("LAPORAN PENILAIAN KEAMANAN INFORMASI", MARGIN, y + 16f, titlePaint)
         y += 24f
-        canvas.drawText(
+        val subtitleLayout = createStaticLayout(
             "Auditor / Pengguna: ${assessment.userNama}   •   Tanggal: ${ScoringEngine.formatTimestamp(assessment.createdAt)}",
-            MARGIN,
-            y + 10f,
-            subtitlePaint
+            subtitlePaint,
+            CONTENT_WIDTH.toInt()
         )
-        y += 22f
+        canvas.save()
+        canvas.translate(MARGIN, y)
+        subtitleLayout.draw(canvas)
+        canvas.restore()
+        y += subtitleLayout.height + 10f
 
         // Kartu Ringkasan Skor
         val summaryRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 74f)
@@ -203,9 +206,15 @@ object AuditPdfExporter {
                 MaturityLevel.SEDANG -> Color.parseColor("#D97706")
                 MaturityLevel.RENDAH -> Color.parseColor("#E11D48")
             }
-            canvas.drawText(domainName, MARGIN, y + 10f, bodyBoldPaint)
             val scoreText = "${ScoringEngine.formatScore(score)}%"
             val scoreW = bodyBoldPaint.measureText(scoreText)
+            val safeDomainName = TextUtils.ellipsize(
+                domainName,
+                bodyBoldPaint,
+                (CONTENT_WIDTH - scoreW - 12f).coerceAtLeast(80f),
+                TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(safeDomainName, MARGIN, y + 10f, bodyBoldPaint)
             canvas.drawText(scoreText, PAGE_WIDTH - MARGIN - scoreW, y + 10f, bodyBoldPaint)
             y += 16f
 
@@ -225,7 +234,7 @@ object AuditPdfExporter {
         val groupedRecs = ScoringEngine.groupRecommendations(assessment)
         if (groupedRecs.isEmpty()) {
             ensureSpace(30f)
-            canvas.drawText("Seluruh kontrol keamanan telah dijawab 'Ya'. Pertahankan audit berkala.", MARGIN, y + 12f, bodyPaint)
+            canvas.drawText("Seluruh kontrol keamanan mencapai skor maksimal (100). Pertahankan audit berkala.", MARGIN, y + 12f, bodyPaint)
         } else {
             groupedRecs.forEach { (domainName, items) ->
                 ensureSpace(32f)
@@ -233,8 +242,7 @@ object AuditPdfExporter {
                 y += 18f
 
                 items.forEach { item ->
-                    val option = AnswerOption.fromString(item.jawaban)
-                    val bulletText = "• [${option.label}] ${item.teksPertanyaan}\n  Rekomendasi: ${item.rekomendasi}"
+                    val bulletText = "• [${item.displayJawabanLabel()} (${item.skor})] ${item.teksPertanyaan}\n  Rekomendasi: ${item.rekomendasi}"
                     val layout = createStaticLayout(bulletText, bodyPaint, CONTENT_WIDTH.toInt())
                     ensureSpace(layout.height + 10f)
                     canvas.save()

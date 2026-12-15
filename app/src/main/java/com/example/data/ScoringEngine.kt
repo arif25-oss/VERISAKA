@@ -4,6 +4,7 @@ import com.example.model.AnswerOption
 import com.example.model.AnswerSnapshot
 import com.example.model.AuditQuestion
 import com.example.model.MaturityLevel
+import com.example.model.QuestionOption
 import com.example.model.SecurityAssessment
 import com.example.model.SecurityDomain
 import com.google.firebase.Timestamp
@@ -24,25 +25,34 @@ object ScoringEngine {
     )
 
     /**
-     * Menghitung skor setiap domain (rata-rata bobot jawaban Ya=100, Sebagian=50, Tidak=0),
+     * Menghitung skor setiap domain (rata-rata bobot opsi jawaban terpilih bernilai 0–100),
      * skor total (rata-rata seluruh domain yang memiliki pertanyaan), serta tingkat kematangan.
      */
     fun compute(
         questions: List<AuditQuestion>,
-        selectedAnswers: Map<String, AnswerOption>
+        selectedAnswers: Map<String, QuestionOption>
     ): ComputedAssessment {
-        val sortedQuestions = questions.sortedWith(compareBy({ it.domainId }, { it.urutan }))
+        val sortedQuestions = questions
+            .sortedWith(compareBy({ it.domainId }, { it.urutan }))
+            .take(50)
 
         val snapshots = sortedQuestions.map { q ->
-            val choice = selectedAnswers[q.id] ?: AnswerOption.TIDAK
+            val fallbackOption = q.resolvedOptions().minByOrNull { it.score }
+                ?: QuestionOption(key = "TIDAK", label = AnswerOption.TIDAK.label, description = "", score = 0L)
+            val choice = selectedAnswers[q.id] ?: fallbackOption
+            val safeLabel = choice.label.trim().take(80).ifBlank {
+                choice.key.trim().take(80).ifBlank { AnswerOption.TIDAK.label }
+            }
+            val safeScore = choice.score.coerceIn(0L, 100L)
+
             AnswerSnapshot(
                 questionId = q.id,
                 domainId = q.domainId,
                 domainNama = q.domainNama.ifBlank { SecurityDomain.fromId(q.domainId.toInt()).nama },
                 urutan = q.urutan,
                 teksPertanyaan = q.teksPertanyaan,
-                jawaban = choice.name,
-                skor = choice.score.toLong(),
+                jawaban = safeLabel,
+                skor = safeScore,
                 rekomendasi = q.rekomendasi
             )
         }
@@ -83,14 +93,11 @@ object ScoringEngine {
     }
 
     /**
-     * Mengelompokkan rekomendasi perbaikan per domain hanya untuk jawaban Tidak atau Sebagian.
+     * Mengelompokkan rekomendasi perbaikan per domain untuk seluruh jawaban dengan skor di bawah 100.
      */
     fun groupRecommendations(assessment: SecurityAssessment): Map<String, List<AnswerSnapshot>> {
         return assessment.answers
-            .filter {
-                val opt = AnswerOption.fromString(it.jawaban)
-                opt == AnswerOption.TIDAK || opt == AnswerOption.SEBAGIAN
-            }
+            .filter { it.skor < 100L }
             .sortedWith(compareBy({ it.domainId }, { it.urutan }))
             .groupBy { it.domainNama }
     }

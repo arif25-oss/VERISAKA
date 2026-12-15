@@ -1,7 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +49,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,17 +66,27 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ScoringEngine
 import com.example.model.AuditQuestion
+import com.example.model.QuestionOption
 import com.example.model.SecurityAssessment
 import com.example.model.SecurityDomain
 import com.example.model.UiState
+import com.example.model.defaultQuestionOptions
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
+import com.example.ui.theme.LocalAuditColors
+
+private data class EditableOptionDraft(
+    val key: String,
+    val label: String,
+    val description: String,
+    val scoreText: String
+)
 
 /**
  * Panel Admin khusus pengguna dengan role `admin` untuk memantau rekap penilaian seluruh pengguna
- * serta mengelola (tambah/ubah/hapus/seed) bank soal pada koleksi Firestore `questions`.
+ * serta mengelola (tambah/ubah soal & opsi jawaban dinamis/hapus/seed) bank soal di Firestore `questions`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +94,7 @@ fun AdminScreen(
     adminAssessmentsState: UiState<List<SecurityAssessment>>,
     questionsState: UiState<List<AuditQuestion>>,
     remoteQuestionsCount: Int,
+    missingDefaultQuestionsCount: Int,
     isMutating: Boolean,
     onRetryAssessments: () -> Unit,
     onRetryQuestions: () -> Unit,
@@ -85,6 +107,7 @@ fun AdminScreen(
         urutan: Int,
         teksPertanyaan: String,
         rekomendasi: String,
+        options: List<QuestionOption>,
         onComplete: () -> Unit
     ) -> Unit,
     onDeleteQuestion: (String) -> Unit,
@@ -100,22 +123,29 @@ fun AdminScreen(
     var questionToDelete by remember { mutableStateOf<AuditQuestion?>(null) }
     var assessmentToDelete by remember { mutableStateOf<SecurityAssessment?>(null) }
 
+    val suggestedNextUrutan = remember(questionsState) {
+        val currentList = (questionsState as? UiState.Success)?.data.orEmpty()
+        ((currentList.maxOfOrNull { it.urutan.toInt() } ?: 0) + 1).coerceIn(1, 50)
+    }
+
     if (showCreateDialog || editingQuestion != null) {
         QuestionEditorDialog(
             initial = editingQuestion,
+            defaultUrutan = suggestedNextUrutan,
             isSaving = isMutating,
             onDismiss = {
                 showCreateDialog = false
                 editingQuestion = null
             },
-            onSave = { domainId, domainNama, urutan, teks, rekom ->
+            onSave = { domainId, domainNama, urutan, teks, rekom, options ->
                 onSaveQuestion(
                     editingQuestion?.id,
                     domainId,
                     domainNama,
                     urutan,
                     teks,
-                    rekom
+                    rekom,
+                    options
                 ) {
                     showCreateDialog = false
                     editingQuestion = null
@@ -172,7 +202,15 @@ fun AdminScreen(
             )
         }
 
-        if (selectedTab == 0) {
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+                fadeIn(tween(220, easing = FastOutSlowInEasing))
+                    .togetherWith(fadeOut(tween(160)))
+            },
+            label = "adminTabContent"
+        ) { tabIndex ->
+        if (tabIndex == 0) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -248,37 +286,13 @@ fun AdminScreen(
                             }
                         } else {
                             items(filtered, key = { it.id }) { ass ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                                Box(modifier = Modifier.animateItem()) {
                                     AssessmentHistoryRow(
                                         assessment = ass,
                                         subtitleOverride = "${ass.userNama} • ${ScoringEngine.formatTimestamp(ass.createdAt)}",
-                                        onClick = { onOpenAssessment(ass) }
+                                        onClick = { onOpenAssessment(ass) },
+                                        onDelete = { assessmentToDelete = ass }
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    TextButton(
-                                        onClick = { assessmentToDelete = ass },
-                                        modifier = Modifier.heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = "Hapus",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -309,7 +323,7 @@ fun AdminScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Tambah Soal")
                         }
-                        if (remoteQuestionsCount == 0) {
+                        if (missingDefaultQuestionsCount > 0) {
                             OutlinedButton(
                                 onClick = onSeedDefaults,
                                 enabled = !isMutating,
@@ -320,7 +334,7 @@ fun AdminScreen(
                             ) {
                                 Icon(Icons.Outlined.AutoFixHigh, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Muat 20 Soal")
+                                Text("Muat $missingDefaultQuestionsCount Soal")
                             }
                         }
                     }
@@ -336,7 +350,7 @@ fun AdminScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Koleksi `questions` di Firestore masih kosong. Aplikasi otomatis memakai 20 soal bawaan. Tekan 'Muat 20 Soal' untuk menyimpannya ke Firestore agar bisa diedit.",
+                                text = "Koleksi `questions` di Firestore masih kosong. Anda dapat langsung menekan ikon Edit pada soal di bawah untuk menyimpannya, atau tekan 'Muat $missingDefaultQuestionsCount Soal' untuk memuat seluruh soal standar.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -387,6 +401,8 @@ fun AdminScreen(
                         }
                         items(list, key = { it.id }) { q ->
                             val isStarterOnly = remoteQuestionsCount == 0 && q.id.startsWith("default_")
+                            val activeOptions = remember(q.id, q.options) { q.resolvedOptions() }
+                            Box(modifier = Modifier.animateItem()) {
                             EnterpriseCard {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -398,20 +414,24 @@ fun AdminScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    if (!isStarterOnly) {
-                                        Row {
-                                            IconButton(
-                                                onClick = { editingQuestion = q },
-                                                modifier = Modifier.size(48.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Edit,
-                                                    contentDescription = "Edit pertanyaan"
-                                                )
-                                            }
+                                    Row {
+                                        IconButton(
+                                            onClick = { editingQuestion = q },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("edit_question_${q.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Edit,
+                                                contentDescription = "Edit pertanyaan"
+                                            )
+                                        }
+                                        if (!isStarterOnly) {
                                             IconButton(
                                                 onClick = { questionToDelete = q },
-                                                modifier = Modifier.size(48.dp)
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("delete_question_${q.id}")
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.DeleteOutline,
@@ -429,15 +449,23 @@ fun AdminScreen(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
+                                    text = "Opsi: ${activeOptions.joinToString(" · ") { "${it.label} (${it.score})" }}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
                                     text = "Rekomendasi: ${q.rekomendasi}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -446,6 +474,7 @@ fun AdminScreen(
 @Composable
 private fun QuestionEditorDialog(
     initial: AuditQuestion?,
+    defaultUrutan: Int,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (
@@ -453,16 +482,32 @@ private fun QuestionEditorDialog(
         domainNama: String,
         urutan: Int,
         teksPertanyaan: String,
-        rekomendasi: String
+        rekomendasi: String,
+        options: List<QuestionOption>
     ) -> Unit
 ) {
-    var selectedDomain by remember {
+    var selectedDomain by remember(initial?.id) {
         mutableStateOf(SecurityDomain.fromId(initial?.domainId?.toInt() ?: 1))
     }
     var dropdownExpanded by remember { mutableStateOf(false) }
-    var urutanText by remember { mutableStateOf((initial?.urutan ?: 1L).toString()) }
-    var teksPertanyaan by remember { mutableStateOf(initial?.teksPertanyaan ?: "") }
-    var rekomendasi by remember { mutableStateOf(initial?.rekomendasi ?: "") }
+    var urutanText by remember(initial?.id) {
+        mutableStateOf((initial?.urutan?.toInt() ?: defaultUrutan).toString())
+    }
+    var teksPertanyaan by remember(initial?.id) { mutableStateOf(initial?.teksPertanyaan ?: "") }
+    var rekomendasi by remember(initial?.id) { mutableStateOf(initial?.rekomendasi ?: "") }
+    var optionsDraft by remember(initial?.id) {
+        val base = initial?.resolvedOptions() ?: defaultQuestionOptions()
+        mutableStateOf(
+            base.mapIndexed { idx, opt ->
+                EditableOptionDraft(
+                    key = opt.key.ifBlank { "opt_${idx + 1}" },
+                    label = opt.label,
+                    description = opt.description,
+                    scoreText = opt.score.toString()
+                )
+            }
+        )
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -540,7 +585,146 @@ private fun QuestionEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (validationError != null) {
+                HorizontalDivider(color = LocalAuditColors.current.border)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Opsi Jawaban (${optionsDraft.size}/5)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Minimal 2, maksimal 5 pilihan (skor 0–100)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (optionsDraft.size < 5) {
+                        OutlinedButton(
+                            onClick = {
+                                val nextIndex = optionsDraft.size + 1
+                                optionsDraft = optionsDraft + EditableOptionDraft(
+                                    key = "opt_${System.currentTimeMillis().toString().takeLast(6)}_$nextIndex",
+                                    label = "",
+                                    description = "",
+                                    scoreText = "50"
+                                )
+                            },
+                            enabled = !isSaving,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("add_answer_option_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tambah")
+                        }
+                    }
+                }
+
+                optionsDraft.forEachIndexed { index, draft ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, LocalAuditColors.current.border)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pilihan ${index + 1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (optionsDraft.size > 2) {
+                                    IconButton(
+                                        onClick = {
+                                            optionsDraft = optionsDraft.toMutableList().apply {
+                                                removeAt(index)
+                                            }
+                                        },
+                                        enabled = !isSaving,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("remove_answer_option_$index")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Hapus opsi ${index + 1}",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = draft.label,
+                                    onValueChange = { value ->
+                                        if (value.length <= 60) {
+                                            optionsDraft = optionsDraft.toMutableList().apply {
+                                                set(index, draft.copy(label = value))
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Label") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.6f)
+                                )
+                                OutlinedTextField(
+                                    value = draft.scoreText,
+                                    onValueChange = { value ->
+                                        if (value.all { it.isDigit() } && value.length <= 3) {
+                                            optionsDraft = optionsDraft.toMutableList().apply {
+                                                set(index, draft.copy(scoreText = value))
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Skor") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = draft.description,
+                                onValueChange = { value ->
+                                    if (value.length <= 140) {
+                                        optionsDraft = optionsDraft.toMutableList().apply {
+                                            set(index, draft.copy(description = value))
+                                        }
+                                    }
+                                },
+                                label = { Text("Keterangan (opsional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = validationError != null) {
                     Text(
                         text = validationError ?: "",
                         style = MaterialTheme.typography.bodySmall,
@@ -555,6 +739,49 @@ private fun QuestionEditorDialog(
                     val urutan = urutanText.toIntOrNull()
                     val cleanTeks = teksPertanyaan.trim()
                     val cleanRekom = rekomendasi.trim()
+                    val usedKeys = mutableSetOf<String>()
+                    var optionValidationMsg: String? = null
+
+                    val validatedOptions = optionsDraft.mapIndexedNotNull { idx, item ->
+                        val cleanLabel = item.label.trim()
+                        val cleanDesc = item.description.trim()
+                        val parsedScore = item.scoreText.toIntOrNull()
+                        when {
+                            cleanLabel.isEmpty() || cleanLabel.length > 60 -> {
+                                optionValidationMsg = "Label pilihan ${idx + 1} wajib diisi (1–60 karakter)."
+                                null
+                            }
+                            cleanDesc.length > 140 -> {
+                                optionValidationMsg = "Keterangan pilihan ${idx + 1} maksimal 140 karakter."
+                                null
+                            }
+                            parsedScore == null || parsedScore !in 0..100 -> {
+                                optionValidationMsg = "Skor pilihan ${idx + 1} harus antara 0 sampai 100."
+                                null
+                            }
+                            else -> {
+                                val rawKey = item.key.trim().take(24)
+                                val safeKey = if (rawKey.isNotEmpty() && usedKeys.add(rawKey)) {
+                                    rawKey
+                                } else {
+                                    var candidate = "opt_${idx + 1}"
+                                    var counter = idx + 1
+                                    while (!usedKeys.add(candidate)) {
+                                        counter++
+                                        candidate = "opt_$counter"
+                                    }
+                                    candidate
+                                }
+                                QuestionOption(
+                                    key = safeKey,
+                                    label = cleanLabel,
+                                    description = cleanDesc,
+                                    score = parsedScore.toLong()
+                                )
+                            }
+                        }
+                    }
+
                     when {
                         urutan == null || urutan !in 1..50 ->
                             validationError = "Urutan harus berupa angka antara 1 sampai 50."
@@ -562,6 +789,10 @@ private fun QuestionEditorDialog(
                             validationError = "Teks pertanyaan harus antara 5 sampai 500 karakter."
                         cleanRekom.length !in 5..800 ->
                             validationError = "Rekomendasi harus antara 5 sampai 800 karakter."
+                        optionsDraft.size !in 2..5 ->
+                            validationError = "Pertanyaan harus memiliki 2 sampai 5 opsi jawaban."
+                        optionValidationMsg != null ->
+                            validationError = optionValidationMsg
                         else -> {
                             validationError = null
                             onSave(
@@ -569,13 +800,16 @@ private fun QuestionEditorDialog(
                                 selectedDomain.nama,
                                 urutan,
                                 cleanTeks,
-                                cleanRekom
+                                cleanRekom,
+                                validatedOptions
                             )
                         }
                     }
                 },
                 enabled = !isSaving,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("save_question_button")
             ) {
                 Text(if (isSaving) "Menyimpan..." else "Simpan")
             }

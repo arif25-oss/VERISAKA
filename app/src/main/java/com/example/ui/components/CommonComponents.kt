@@ -1,8 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -33,6 +41,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +60,11 @@ import com.example.data.ScoringEngine
 import com.example.model.MaturityLevel
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
+import kotlinx.coroutines.delay
 
 /**
- * Kartu berpermukaan datar dengan garis batas tipis bergaya Enterprise Security Audit.
+ * Kartu berpermukaan datar dengan garis batas tipis bergaya Enterprise Security Audit
+ * dan respons sentuhan taktil yang halus saat dapat diklik.
  */
 @Composable
 fun EnterpriseCard(
@@ -60,13 +74,38 @@ fun EnterpriseCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(durationMillis = 200),
+        label = "cardContainer"
+    )
+    val animatedBorder by animateColorAsState(
+        targetValue = borderColor,
+        animationSpec = tween(durationMillis = 200),
+        label = "cardBorder"
+    )
+
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(
+            targetValue = if (isPressed) 0.985f else 1f,
+            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+            label = "cardPressScale"
+        )
+
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            interactionSource = interactionSource,
+            modifier = modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
             shape = MaterialTheme.shapes.medium,
-            color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            color = animatedContainer,
+            border = BorderStroke(1.dp, animatedBorder),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp
         ) {
@@ -79,8 +118,8 @@ fun EnterpriseCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
-            color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            color = animatedContainer,
+            border = BorderStroke(1.dp, animatedBorder),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp
         ) {
@@ -93,7 +132,7 @@ fun EnterpriseCard(
 }
 
 /**
- * Badge status tingkat kematangan (Rendah / Sedang / Tinggi) dengan warna semantik.
+ * Badge status tingkat kematangan (Rendah / Sedang / Tinggi) dengan warna semantik dan garis tepi halus.
  */
 @Composable
 fun MaturityBadge(
@@ -121,8 +160,9 @@ fun MaturityBadge(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
-        color = bg
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.25f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -133,7 +173,7 @@ fun MaturityBadge(
                 imageVector = icon,
                 contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = level.label,
@@ -228,7 +268,8 @@ fun SectionLoadingCard(
 }
 
 /**
- * Grafik perbandingan skor antar-domain menggunakan Compose Canvas dengan garis ambang 40 dan 70.
+ * Grafik perbandingan skor antar-domain menggunakan Compose Canvas dengan animasi bertahap
+ * serta garis ambang batas 40% dan 70%.
  */
 @Composable
 fun DomainBarChart(
@@ -243,14 +284,24 @@ fun DomainBarChart(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        domainScores.forEach { (domainName, score) ->
+        domainScores.entries.forEachIndexed { index, (domainName, score) ->
             val level = MaturityLevel.fromScore(score)
             val barColor = when (level) {
                 MaturityLevel.TINGGI -> auditColors.tinggiText
                 MaturityLevel.SEDANG -> auditColors.sedangText
                 MaturityLevel.RENDAH -> auditColors.rendahText
             }
-            val fraction = (score.coerceIn(0.0, 100.0) / 100.0).toFloat()
+            val targetFraction = (score.coerceIn(0.0, 100.0) / 100.0).toFloat()
+            val animatedFraction = remember(domainName, targetFraction) { Animatable(0f) }
+
+            LaunchedEffect(domainName, targetFraction) {
+                animatedFraction.snapTo(0f)
+                delay(index * 65L)
+                animatedFraction.animateTo(
+                    targetValue = targetFraction,
+                    animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+                )
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
@@ -281,21 +332,24 @@ fun DomainBarChart(
                         .fillMaxWidth()
                         .height(14.dp)
                 ) {
-                    val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    val corner = CornerRadius(7.dp.toPx(), 7.dp.toPx())
                     drawRoundRect(
                         color = trackColor,
                         topLeft = Offset.Zero,
                         size = size,
                         cornerRadius = corner
                     )
-                    val filledWidth = (size.width * fraction).coerceAtLeast(
-                        if (score > 0.0) 6.dp.toPx() else 0f
-                    )
+                    val progressFraction = animatedFraction.value
+                    val filledWidth = if (score > 0.0 && progressFraction > 0f) {
+                        (size.width * progressFraction).coerceAtLeast(6.dp.toPx())
+                    } else {
+                        0f
+                    }
                     if (filledWidth > 0f) {
                         drawRoundRect(
                             color = barColor,
                             topLeft = Offset.Zero,
-                            size = Size(filledWidth, size.height),
+                            size = Size(filledWidth.coerceAtMost(size.width), size.height),
                             cornerRadius = corner
                         )
                     }
@@ -323,8 +377,10 @@ fun DomainBarChart(
 
         // Legenda ambang kematangan
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LegendDot(color = auditColors.rendahText, text = "0–39 Rendah")
@@ -338,12 +394,12 @@ fun DomainBarChart(
 private fun LegendDot(color: Color, text: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .background(color, RoundedCornerShape(2.dp))
+                .background(color, CircleShape)
         )
         Text(
             text = text,

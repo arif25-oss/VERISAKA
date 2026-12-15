@@ -6,8 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AuditRepository
 import com.example.data.DefaultQuestions
 import com.example.data.toIndonesianFirestoreMessage
-import com.example.model.AnswerOption
 import com.example.model.AuditQuestion
+import com.example.model.QuestionOption
 import com.example.model.SecurityAssessment
 import com.example.model.UiState
 import com.example.model.UserProfile
@@ -101,16 +101,12 @@ class AuditViewModel(
         )
 
     /**
-     * State daftar pertanyaan dari Firestore. Jika koleksi masih kosong,
-     * otomatis menampilkan 20 pertanyaan starter bawaan agar aplikasi siap pakai.
+     * Satu aliran snapshot bersama dari koleksi `questions` Firestore untuk mencegah listener ganda.
      */
-    val questionsState: StateFlow<UiState<List<AuditQuestion>>> = questionsRetryTrigger
+    private val remoteQuestionsFlow: StateFlow<UiState<List<AuditQuestion>>> = questionsRetryTrigger
         .flatMapLatest {
             repository.observeQuestions()
-                .map<List<AuditQuestion>, UiState<List<AuditQuestion>>> { remote ->
-                    val resolved = if (remote.isEmpty()) DefaultQuestions.starterList else remote
-                    UiState.Success(resolved)
-                }
+                .map<List<AuditQuestion>, UiState<List<AuditQuestion>>> { UiState.Success(it) }
                 .catch { error ->
                     val firestoreError = unwrapFirestoreError(error)
                     if (firestoreError == null && error is CancellationException) throw error
@@ -126,16 +122,45 @@ class AuditViewModel(
         )
 
     /**
-     * State mentah pertanyaan langsung dari Firestore (untuk kebutuhan Admin manajemen soal).
+     * State daftar pertanyaan dari Firestore. Jika koleksi masih kosong,
+     * otomatis menampilkan 20 pertanyaan starter bawaan agar aplikasi siap pakai.
      */
-    val remoteQuestionsCount: StateFlow<Int> = questionsRetryTrigger
-        .flatMapLatest {
-            repository.observeQuestions()
-                .map { it.size }
-                .catch { error ->
-                    if (unwrapFirestoreError(error) == null && error is CancellationException) throw error
-                    emit(0)
+    val questionsState: StateFlow<UiState<List<AuditQuestion>>> = remoteQuestionsFlow
+        .map { state ->
+            when (state) {
+                is UiState.Loading -> UiState.Loading
+                is UiState.Error -> state
+                is UiState.Success -> {
+                    val resolved = if (state.data.isEmpty()) DefaultQuestions.starterList else state.data
+                    UiState.Success(resolved)
                 }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    /**
+     * Jumlah pertanyaan yang benar-benar sudah tersimpan di Firestore (0 bila masih mode starter).
+     */
+    val remoteQuestionsCount: StateFlow<Int> = remoteQuestionsFlow
+        .map { state -> (state as? UiState.Success)?.data?.size ?: 0 }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = 0
+        )
+
+    /**
+     * Jumlah soal bawaan standar yang belum dimuat ke Firestore.
+     */
+    val missingDefaultQuestionsCount: StateFlow<Int> = remoteQuestionsFlow
+        .map { state ->
+            val remote = (state as? UiState.Success)?.data ?: return@map 0
+            val existingIds = remote.mapTo(mutableSetOf()) { it.id }
+            DefaultQuestions.starterList.count { it.id !in existingIds }
         }
         .stateIn(
             scope = viewModelScope,
@@ -194,9 +219,9 @@ class AuditViewModel(
             initialValue = UiState.Loading
         )
 
-    // State jawaban kuesioner yang sedang diisi
-    private val _selectedAnswers = MutableStateFlow<Map<String, AnswerOption>>(emptyMap())
-    val selectedAnswers: StateFlow<Map<String, AnswerOption>> = _selectedAnswers.asStateFlow()
+    // State jawaban kuesioner yang sedang diisi (mendukung opsi dinamis per pertanyaan)
+    private val _selectedAnswers = MutableStateFlow<Map<String, QuestionOption>>(emptyMap())
+    val selectedAnswers: StateFlow<Map<String, QuestionOption>> = _selectedAnswers.asStateFlow()
 
     private val _selectedAssessment = MutableStateFlow<SecurityAssessment?>(null)
     val selectedAssessment: StateFlow<SecurityAssessment?> = _selectedAssessment.asStateFlow()
@@ -230,7 +255,7 @@ class AuditViewModel(
         adminAssessmentsRetryTrigger.update { it + 1 }
     }
 
-    fun selectAnswer(questionId: String, option: AnswerOption) {
+    fun selectAnswer(questionId: String, option: QuestionOption) {
         _selectedAnswers.update { current ->
             current + (questionId to option)
         }
@@ -285,6 +310,7 @@ class AuditViewModel(
         urutan: Int,
         teksPertanyaan: String,
         rekomendasi: String,
+        options: List<QuestionOption>,
         onComplete: () -> Unit
     ) {
         viewModelScope.launch {
@@ -295,13 +321,14 @@ class AuditViewModel(
                 domainNama = domainNama,
                 urutan = urutan,
                 teksPertanyaan = teksPertanyaan,
-                rekomendasi = rekomendasi
+                rekomendasi = rekomendasi,
+                options = options
             ).onSuccess {
                 _feedbackIsError.value = false
                 _feedbackMessage.value = if (questionId.isNullOrBlank()) {
                     "Pertanyaan baru berhasil ditambahkan."
                 } else {
-                    "Pertanyaan berhasil diperbarui."
+                    "Pertanyaan & opsi jawaban berhasil disimpan."
                 }
                 onComplete()
             }.onFailure { error ->
@@ -334,7 +361,11 @@ class AuditViewModel(
             repository.seedDefaultQuestions()
                 .onSuccess { count ->
                     _feedbackIsError.value = false
-                    _feedbackMessage.value = "$count pertanyaan default berhasil dimuat ke Firestore."
+                    _feedbackMessage.value = if (count == 0) {
+                        "Seluruh 20 pertanyaan standar sudah tersedia di Firestore."
+                    } else {
+                        "$count pertanyaan standar berhasil dimuat ke Firestore."
+                    }
                 }
                 .onFailure { error ->
                     _feedbackIsError.value = true
@@ -349,6 +380,9 @@ class AuditViewModel(
             _isAdminMutating.value = true
             repository.deleteAssessment(assessmentId)
                 .onSuccess {
+                    if (_selectedAssessment.value?.id == assessmentId) {
+                        _selectedAssessment.value = null
+                    }
                     _feedbackIsError.value = false
                     _feedbackMessage.value = "Data penilaian berhasil dihapus."
                 }

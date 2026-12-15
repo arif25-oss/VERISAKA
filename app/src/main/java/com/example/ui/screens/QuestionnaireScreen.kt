@@ -1,9 +1,22 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,19 +48,21 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.model.AnswerOption
 import com.example.model.AuditQuestion
+import com.example.model.QuestionOption
 import com.example.model.SecurityDomain
 import com.example.model.UiState
 import com.example.ui.components.EnterpriseCard
@@ -55,19 +70,18 @@ import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
-import kotlinx.coroutines.launch
 
 /**
- * Halaman Kuesioner 5 Domain dengan pilihan kartu radio (Ya / Sebagian / Tidak),
+ * Halaman Kuesioner 5 Domain dengan kartu pilihan jawaban dinamis per pertanyaan,
  * filter per domain, indikator progres, dan validasi kelengkapan sebelum submit.
  */
 @Composable
 fun QuestionnaireScreen(
     questionsState: UiState<List<AuditQuestion>>,
-    selectedAnswers: Map<String, AnswerOption>,
+    selectedAnswers: Map<String, QuestionOption>,
     isSubmitting: Boolean,
     onRetryQuestions: () -> Unit,
-    onSelectAnswer: (String, AnswerOption) -> Unit,
+    onSelectAnswer: (String, QuestionOption) -> Unit,
     onSubmit: (List<AuditQuestion>) -> Unit,
     onBack: () -> Unit
 ) {
@@ -75,8 +89,8 @@ fun QuestionnaireScreen(
 
     var selectedDomainFilter by remember { mutableIntStateOf(0) } // 0 = Semua domain
     var showValidationWarning by remember { mutableStateOf(false) }
+    var pendingScrollQuestionId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -126,13 +140,19 @@ fun QuestionnaireScreen(
                 if (questionsState is UiState.Success && questionsState.data.isNotEmpty()) {
                     val total = questionsState.data.size
                     val answered = questionsState.data.count { selectedAnswers.containsKey(it.id) }
-                    val progress = answered.toFloat() / total.toFloat()
+                    val targetProgress = answered.toFloat() / total.toFloat()
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = targetProgress,
+                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        label = "questionnaireProgress"
+                    )
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = { animatedProgress },
+                        strokeCap = StrokeCap.Round,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(7.dp)
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -180,11 +200,22 @@ fun QuestionnaireScreen(
                 }
             }
             is UiState.Success -> {
-                val allQuestions = questionsState.data
+                val allQuestions = questionsState.data.take(50)
                 val visibleQuestions = if (selectedDomainFilter == 0) {
                     allQuestions
                 } else {
                     allQuestions.filter { it.domainId.toInt() == selectedDomainFilter }
+                }
+
+                LaunchedEffect(pendingScrollQuestionId, selectedDomainFilter, visibleQuestions) {
+                    val targetId = pendingScrollQuestionId ?: return@LaunchedEffect
+                    if (selectedDomainFilter != 0) return@LaunchedEffect
+                    val idx = visibleQuestions.indexOfFirst { it.id == targetId }
+                    if (idx >= 0) {
+                        // Indeks +1 karena item banner validation_warning berada di indeks 0
+                        listState.animateScrollToItem(idx + 1)
+                    }
+                    pendingScrollQuestionId = null
                 }
 
                 LazyColumn(
@@ -193,60 +224,62 @@ fun QuestionnaireScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (showValidationWarning) {
+                    item(key = "validation_warning") {
                         val missingCount = allQuestions.count { !selectedAnswers.containsKey(it.id) }
-                        if (missingCount > 0) {
-                            item {
-                                val auditColors = LocalAuditColors.current
-                                EnterpriseCard(
-                                    containerColor = auditColors.sedangContainer.copy(alpha = 0.45f),
-                                    borderColor = auditColors.sedangText.copy(alpha = 0.5f)
+                        AnimatedVisibility(
+                            visible = showValidationWarning && missingCount > 0,
+                            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+                        ) {
+                            val auditColors = LocalAuditColors.current
+                            EnterpriseCard(
+                                containerColor = auditColors.sedangContainer.copy(alpha = 0.45f),
+                                borderColor = auditColors.sedangText.copy(alpha = 0.5f)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.WarningAmber,
-                                            contentDescription = null,
-                                            tint = auditColors.sedangText
-                                        )
-                                        Text(
-                                            text = "Masih ada $missingCount pertanyaan yang belum dijawab. Lengkapi semua pertanyaan sebelum mengirim.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Outlined.WarningAmber,
+                                        contentDescription = null,
+                                        tint = auditColors.sedangText
+                                    )
+                                    Text(
+                                        text = "Masih ada $missingCount pertanyaan yang belum dijawab. Lengkapi semua pertanyaan sebelum mengirim.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }
                     }
 
                     items(visibleQuestions, key = { it.id }) { question ->
-                        QuestionRadioCard(
-                            question = question,
-                            selectedOption = selectedAnswers[question.id],
-                            highlightMissing = showValidationWarning && !selectedAnswers.containsKey(question.id),
-                            onSelect = { option ->
-                                showValidationWarning = false
-                                onSelectAnswer(question.id, option)
-                            }
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            QuestionRadioCard(
+                                question = question,
+                                selectedOption = selectedAnswers[question.id],
+                                highlightMissing = showValidationWarning && !selectedAnswers.containsKey(question.id),
+                                onSelect = { option ->
+                                    showValidationWarning = false
+                                    onSelectAnswer(question.id, option)
+                                }
+                            )
+                        }
                     }
 
                     item {
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = {
-                                val firstMissing = allQuestions.indexOfFirst {
+                                val firstMissingQuestion = allQuestions.firstOrNull {
                                     !selectedAnswers.containsKey(it.id)
                                 }
-                                if (firstMissing >= 0) {
+                                if (firstMissingQuestion != null) {
                                     showValidationWarning = true
                                     selectedDomainFilter = 0
-                                    scope.launch {
-                                        listState.animateScrollToItem(firstMissing)
-                                    }
+                                    pendingScrollQuestionId = firstMissingQuestion.id
                                 } else {
                                     onSubmit(allQuestions)
                                 }
@@ -286,11 +319,12 @@ fun QuestionnaireScreen(
 @Composable
 private fun QuestionRadioCard(
     question: AuditQuestion,
-    selectedOption: AnswerOption?,
+    selectedOption: QuestionOption?,
     highlightMissing: Boolean,
-    onSelect: (AnswerOption) -> Unit
+    onSelect: (QuestionOption) -> Unit
 ) {
     val auditColors = LocalAuditColors.current
+    val options = remember(question.id, question.options) { question.resolvedOptions() }
     val borderColor = if (highlightMissing) {
         auditColors.sedangText
     } else {
@@ -332,28 +366,57 @@ private fun QuestionRadioCard(
         Spacer(Modifier.height(12.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnswerOption.entries.forEach { option ->
-                val isSelected = selectedOption == option
-                val cardBg = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                }
-                val cardBorder = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    auditColors.border
-                }
+            options.forEachIndexed { idx, option ->
+                val optionTagKey = option.key.ifBlank { "opt_$idx" }
+                val isSelected = selectedOption != null && (
+                    (option.key.isNotBlank() && selectedOption.key == option.key) ||
+                        (selectedOption.label == option.label && selectedOption.score == option.score)
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val optionScale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.985f else 1f,
+                    animationSpec = tween(110, easing = FastOutSlowInEasing),
+                    label = "optionScale"
+                )
+                val cardBg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    },
+                    animationSpec = tween(200),
+                    label = "optionBg"
+                )
+                val cardBorder by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        auditColors.border
+                    },
+                    animationSpec = tween(200),
+                    label = "optionBorder"
+                )
+                val borderWidth by animateDpAsState(
+                    targetValue = if (isSelected) 1.5.dp else 1.dp,
+                    animationSpec = tween(180),
+                    label = "optionBorderWidth"
+                )
 
                 Surface(
                     onClick = { onSelect(option) },
+                    interactionSource = interactionSource,
                     shape = MaterialTheme.shapes.small,
                     color = cardBg,
-                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorder),
+                    border = BorderStroke(borderWidth, cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("option_${question.id}_${option.name}")
+                        .graphicsLayer {
+                            scaleX = optionScale
+                            scaleY = optionScale
+                        }
+                        .testTag("option_${question.id}_$optionTagKey")
                 ) {
                     Row(
                         modifier = Modifier
@@ -377,13 +440,16 @@ private fun QuestionRadioCard(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = option.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                if (option.description.isNotBlank()) {
+                                    Text(
+                                        text = option.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${option.score}",
                             style = TabularScoreStyle.copy(

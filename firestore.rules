@@ -46,16 +46,48 @@ service cloud.firestore {
         && data.role in ['pengguna', 'admin'];
     }
 
+    function isValidQuestionOption(opt) {
+      return opt is map
+        && opt.keys().hasAll(['key', 'label', 'description', 'score'])
+        && opt.keys().hasOnly(['key', 'label', 'description', 'score'])
+        && opt.key is string && opt.key.size() >= 1 && opt.key.size() <= 40
+        && opt.label is string && opt.label.size() >= 1 && opt.label.size() <= 60
+        && opt.description is string && opt.description.size() <= 140
+        && opt.score is int && opt.score >= 0 && opt.score <= 100;
+    }
+
+    function isValidQuestionOptionsList(opts) {
+      return opts is list
+        && opts.size() >= 2
+        && opts.size() <= 5
+        && isValidQuestionOption(opts[0])
+        && isValidQuestionOption(opts[1])
+        && (opts.size() < 3 || isValidQuestionOption(opts[2]))
+        && (opts.size() < 4 || isValidQuestionOption(opts[3]))
+        && (opts.size() < 5 || isValidQuestionOption(opts[4]));
+    }
+
     function isValidQuestion(data) {
       return data.domainId is int && data.domainId >= 1 && data.domainId <= 5
         && data.domainNama is string && data.domainNama.size() >= 2 && data.domainNama.size() <= 100
         && data.urutan is int && data.urutan >= 1 && data.urutan <= 50
         && data.teksPertanyaan is string && data.teksPertanyaan.size() >= 5 && data.teksPertanyaan.size() <= 500
-        && data.rekomendasi is string && data.rekomendasi.size() >= 5 && data.rekomendasi.size() <= 800;
+        && data.rekomendasi is string && data.rekomendasi.size() >= 5 && data.rekomendasi.size() <= 800
+        && (!('options' in data) || (data.options != null && isValidQuestionOptionsList(data.options)));
+    }
+
+    function isValidScoreValue(val) {
+      return (val is int || val is float) && val >= 0 && val <= 100;
+    }
+
+    function isValidAnswerScore(item) {
+      return item is map
+        && item.skor is int && item.skor >= 0 && item.skor <= 100
+        && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80;
     }
 
     function isValidAnswerItem(item) {
-      return item is map
+      return isValidAnswerScore(item)
         && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
         && item.keys().hasOnly(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
         && item.questionId is string && item.questionId.size() >= 1 && item.questionId.size() <= 128
@@ -63,20 +95,13 @@ service cloud.firestore {
         && item.domainNama is string && item.domainNama.size() >= 2 && item.domainNama.size() <= 100
         && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
         && item.teksPertanyaan is string && item.teksPertanyaan.size() >= 5 && item.teksPertanyaan.size() <= 500
-        && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800
-        && item.jawaban in ['YA', 'SEBAGIAN', 'TIDAK']
-        && item.skor in [0, 50, 100]
-        && (
-          (item.jawaban == 'YA' && item.skor == 100)
-          || (item.jawaban == 'SEBAGIAN' && item.skor == 50)
-          || (item.jawaban == 'TIDAK' && item.skor == 0)
-        );
+        && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
     }
 
     function isValidAssessment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100
-        && (data.skorTotal is int || data.skorTotal is float) && data.skorTotal >= 0 && data.skorTotal <= 100
+        && isValidScoreValue(data.skorTotal)
         && data.tingkat in ['Rendah', 'Sedang', 'Tinggi']
         && (
           (data.skorTotal < 40 && data.tingkat == 'Rendah')
@@ -84,19 +109,15 @@ service cloud.firestore {
           || (data.skorTotal >= 70 && data.tingkat == 'Tinggi')
         )
         && data.skorDomain is map && data.skorDomain.size() >= 1 && data.skorDomain.size() <= 10
-        && (data.skorDomain.values()[0] is int || data.skorDomain.values()[0] is float)
-        && data.skorDomain.values()[0] >= 0 && data.skorDomain.values()[0] <= 100
+        && isValidScoreValue(data.skorDomain.values()[0])
         && data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50
         && isValidAnswerItem(data.answers[0])
         && isValidAnswerItem(data.answers[data.answers.size() - 1])
-        && (data.answers.size() < 2 || isValidAnswerItem(data.answers[1]))
-        && (data.answers.size() < 3 || isValidAnswerItem(data.answers[2]))
-        && (data.answers.size() < 4 || isValidAnswerItem(data.answers[3]))
-        && (data.answers.size() < 5 || isValidAnswerItem(data.answers[4]))
-        && (data.answers.size() < 6 || isValidAnswerItem(data.answers[5]))
-        && (data.answers.size() < 10 || isValidAnswerItem(data.answers[9]))
-        && (data.answers.size() < 15 || isValidAnswerItem(data.answers[14]))
-        && (data.answers.size() < 20 || isValidAnswerItem(data.answers[19]));
+        && (data.answers.size() < 2 || isValidAnswerScore(data.answers[1]))
+        && (data.answers.size() < 5 || isValidAnswerScore(data.answers[4]))
+        && (data.answers.size() < 10 || isValidAnswerScore(data.answers[9]))
+        && (data.answers.size() < 15 || isValidAnswerScore(data.answers[14]))
+        && (data.answers.size() < 20 || isValidAnswerScore(data.answers[19]));
     }
 
     // Profil pengguna: isolasi PII & pencegahan privilege escalation
@@ -107,26 +128,26 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidId(userId)
         && request.auth.uid == userId
-        && incoming().userId == request.auth.uid
-        && incoming().keys().hasAll(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
-        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
-        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
-        && isValidUserProfile(incoming())
-        && (incoming().role == 'pengguna' || (incoming().role == 'admin' && isBootstrappedAdmin()));
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasAll(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'nama', 'email', 'role', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time
+        && isValidUserProfile(request.resource.data)
+        && (request.resource.data.role == 'pengguna' || (request.resource.data.role == 'admin' && isBootstrappedAdmin()));
 
       allow update: if isSignedIn()
         && isValidId(userId)
-        && isValidUserProfile(incoming())
-        && incoming().userId == existing().userId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time
         && (
           (request.auth.uid == userId
-            && incoming().role == existing().role
-            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'updatedAt'])) ||
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama', 'email', 'updatedAt'])) ||
           (isAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'role', 'updatedAt']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama', 'email', 'role', 'updatedAt']))
         );
 
       allow delete: if false;
@@ -139,44 +160,44 @@ service cloud.firestore {
 
       allow create: if isSignedIn()
         && isValidId(questionId)
-        && isValidQuestion(incoming())
+        && isValidQuestion(request.resource.data)
         && isAdmin()
-        && incoming().keys().hasAll(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'createdAt', 'updatedAt'])
-        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
-        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+        && request.resource.data.keys().hasAll(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'options', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time;
 
       allow update: if isSignedIn()
         && isValidId(questionId)
-        && isValidQuestion(incoming())
+        && isValidQuestion(request.resource.data)
         && isAdmin()
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'updatedAt']);
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'rekomendasi', 'options', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(questionId) && isAdmin();
     }
 
     // Hasil penilaian: pengguna hanya membaca & membuat miliknya sendiri; admin membaca/mengelola semua
     match /assessments/{assessmentId} {
-      allow get: if isSignedIn() && isValidId(assessmentId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(assessmentId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
 
       allow create: if isSignedIn()
         && isValidId(assessmentId)
-        && incoming().userId == request.auth.uid
-        && incoming().keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
-        && incoming().keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
-        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
-        && isValidAssessment(incoming());
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
+        && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
+        && isValidAssessment(request.resource.data);
 
       allow update: if isSignedIn()
         && isValidId(assessmentId)
-        && isValidAssessment(incoming())
+        && isValidAssessment(request.resource.data)
         && isAdmin()
-        && incoming().userId == existing().userId
-        && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers']);
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers']);
 
       allow delete: if isSignedIn() && isValidId(assessmentId) && isAdmin();
     }

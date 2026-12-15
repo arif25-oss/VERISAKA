@@ -2,8 +2,8 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
-import com.example.model.AnswerOption
 import com.example.model.AuditQuestion
+import com.example.model.QuestionOption
 import com.example.model.SecurityAssessment
 import com.example.model.UserProfile
 import com.google.firebase.Firebase
@@ -44,6 +44,8 @@ class AuditRepository(
 
     /**
      * Memastikan dokumen profil `users/{uid}` tersedia di Firestore dan sinkron dengan akun aktif.
+     * Menormalisasi email ke huruf kecil serta otomatis mempromosikan akun admin bootstrap
+     * terverifikasi apabila sebelumnya tercatat sebagai pengguna biasa.
      *
      * @param uid UID pengguna dari Firebase Authentication.
      * @param displayName Nama tampilan dari Firebase Auth jika tersedia.
@@ -64,16 +66,18 @@ class AuditRepository(
             val docRef = db.collection("users").document(uid)
             val snapshot = docRef.get().await()
 
-            val safeEmail = email?.trim()?.take(160)?.takeIf { it.length >= 3 }
+            val safeEmail = email?.trim()?.lowercase()?.take(160)?.takeIf { it.length >= 3 }
                 ?: "$uid@users.audit"
             val resolvedPendingName = PendingDisplayNameStore.consume(safeEmail)
-            val safeName = resolveDisplayName(
-                displayName = resolvedPendingName ?: displayName ?: auth.currentUser?.displayName,
-                email = safeEmail
-            )
+            val explicitName = (resolvedPendingName ?: displayName ?: auth.currentUser?.displayName)
+                ?.trim()
+                ?.take(100)
+                ?.takeIf { it.isNotBlank() }
+            val safeName = resolveDisplayName(explicitName, safeEmail)
+            val isBootstrapAdmin = isBootstrappedAdmin(safeEmail, isEmailVerified)
 
             if (!snapshot.exists()) {
-                val initialRole = resolveInitialRole(safeEmail, isEmailVerified)
+                val initialRole = if (isBootstrapAdmin) "admin" else "pengguna"
                 val payload = mapOf(
                     "userId" to uid,
                     "nama" to safeName,
@@ -98,16 +102,39 @@ class AuditRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                 ) ?: UserProfile(id = uid, userId = uid, nama = safeName, email = safeEmail)
 
-                if (existingProfile.nama != safeName || existingProfile.email != safeEmail) {
-                    docRef.update(
-                        mapOf(
-                            "nama" to safeName,
-                            "email" to safeEmail,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+                val nextName = when {
+                    explicitName != null && existingProfile.nama != explicitName -> explicitName
+                    existingProfile.nama.isBlank() -> safeName
+                    else -> existingProfile.nama
                 }
-                Result.success(existingProfile.copy(id = uid))
+                val nextEmail = if (existingProfile.email.lowercase() != safeEmail) {
+                    safeEmail
+                } else {
+                    existingProfile.email
+                }
+                val nextRole = if (isBootstrapAdmin && !existingProfile.isAdminRole) {
+                    "admin"
+                } else {
+                    existingProfile.role
+                }
+
+                val updates = mutableMapOf<String, Any>()
+                if (nextName != existingProfile.nama) updates["nama"] = nextName
+                if (nextEmail != existingProfile.email) updates["email"] = nextEmail
+                if (nextRole != existingProfile.role) updates["role"] = nextRole
+
+                if (updates.isNotEmpty()) {
+                    updates["updatedAt"] = FieldValue.serverTimestamp()
+                    docRef.update(updates).await()
+                }
+                Result.success(
+                    existingProfile.copy(
+                        id = uid,
+                        nama = nextName,
+                        email = nextEmail,
+                        role = nextRole
+                    )
+                )
             }
         } catch (e: CancellationException) {
             throw e
@@ -229,13 +256,14 @@ class AuditRepository(
     }
 
     /**
-     * Menghitung skor dan menyimpan snapshot permanen hasil penilaian ke koleksi `assessments`.
+     * Menghitung skor dan menyimpan snapshot permanen hasil penilaian ke koleksi `assessments`
+     * dengan batas aman maksimal 50 butir sesuai aturan keamanan Firestore.
      */
     suspend fun submitAssessment(
         userId: String,
         userNama: String,
         questions: List<AuditQuestion>,
-        selectedAnswers: Map<String, AnswerOption>
+        selectedAnswers: Map<String, QuestionOption>
     ): Result<SecurityAssessment> {
         var path = "assessments"
         return try {
@@ -243,7 +271,10 @@ class AuditRepository(
             check(uid == userId) { "Sesi akun berubah; penolakan penyimpanan lintas pengguna." }
             require(questions.isNotEmpty()) { "Daftar pertanyaan tidak boleh kosong." }
 
-            val computed = ScoringEngine.compute(questions, selectedAnswers)
+            val cappedQuestions = questions
+                .sortedWith(compareBy({ it.domainId }, { it.urutan }))
+                .take(50)
+            val computed = ScoringEngine.compute(cappedQuestions, selectedAnswers)
             val safeUserName = userNama.trim().take(100).ifBlank { "Pengguna Audit" }
             val docRef = db.collection("assessments").document()
             path = docRef.path
@@ -294,7 +325,8 @@ class AuditRepository(
     }
 
     /**
-     * Menambah atau memperbarui pertanyaan pada koleksi `questions` (khusus Admin).
+     * Menambah atau memperbarui pertanyaan beserta daftar opsi jawabannya (2–5 opsi) pada koleksi `questions` (khusus Admin).
+     * Bila menyunting butir soal starter (`default_XX`) yang belum tersimpan di Firestore, otomatis membuatnya terlebih dahulu.
      */
     suspend fun saveQuestion(
         questionId: String?,
@@ -302,9 +334,11 @@ class AuditRepository(
         domainNama: String,
         urutan: Int,
         teksPertanyaan: String,
-        rekomendasi: String
+        rekomendasi: String,
+        options: List<QuestionOption>
     ): Result<Unit> {
         var path = "questions"
+        var opType = if (questionId.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE
         return try {
             requireUserId()
             val cleanDomainNama = domainNama.trim()
@@ -316,46 +350,117 @@ class AuditRepository(
             require(urutan in 1..50) { "Urutan soal harus antara 1 sampai 50." }
             require(cleanTeks.length in 5..500) { "Teks pertanyaan harus 5–500 karakter." }
             require(cleanRekomendasi.length in 5..800) { "Rekomendasi harus 5–800 karakter." }
+            require(options.size in 2..5) { "Setiap soal harus memiliki 2 sampai 5 opsi jawaban." }
+
+            val sanitizedOptions = options.mapIndexed { idx, opt ->
+                val cleanLabel = opt.label.trim().take(60)
+                require(cleanLabel.isNotEmpty()) { "Label opsi jawaban ke-${idx + 1} wajib diisi." }
+                val cleanDesc = opt.description.trim().take(140)
+                val safeScore = opt.score.coerceIn(0L, 100L)
+                val safeKey = opt.key.trim().take(40).ifBlank { "opt_${idx + 1}" }
+                mapOf(
+                    "key" to safeKey,
+                    "label" to cleanLabel,
+                    "description" to cleanDesc,
+                    "score" to safeScore
+                )
+            }
+
+            val collectionEmpty = db.collection("questions").limit(1).get().await().isEmpty
 
             if (questionId.isNullOrBlank()) {
                 val docRef = db.collection("questions").document()
                 path = docRef.path
+                opType = OperationType.CREATE
                 val payload = mapOf(
                     "domainId" to domainId.toLong(),
                     "domainNama" to cleanDomainNama,
                     "urutan" to urutan.toLong(),
                     "teksPertanyaan" to cleanTeks,
                     "rekomendasi" to cleanRekomendasi,
+                    "options" to sanitizedOptions,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                docRef.set(payload).await()
+                if (collectionEmpty) {
+                    val batch = db.batch()
+                    DefaultQuestions.starterList.forEach { q ->
+                        batch.set(db.collection("questions").document(q.id), buildStarterPayload(q))
+                    }
+                    batch.set(docRef, payload)
+                    batch.commit().await()
+                } else {
+                    docRef.set(payload).await()
+                }
             } else {
                 val docRef = db.collection("questions").document(questionId)
                 path = docRef.path
-                docRef.update(
-                    mapOf(
+                val existingSnap = docRef.get().await()
+                if (!existingSnap.exists()) {
+                    opType = OperationType.CREATE
+                    val payload = mapOf(
                         "domainId" to domainId.toLong(),
                         "domainNama" to cleanDomainNama,
                         "urutan" to urutan.toLong(),
                         "teksPertanyaan" to cleanTeks,
                         "rekomendasi" to cleanRekomendasi,
+                        "options" to sanitizedOptions,
+                        "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                    if (collectionEmpty) {
+                        val batch = db.batch()
+                        DefaultQuestions.starterList
+                            .filter { it.id != questionId }
+                            .forEach { q ->
+                                batch.set(db.collection("questions").document(q.id), buildStarterPayload(q))
+                            }
+                        batch.set(docRef, payload)
+                        batch.commit().await()
+                    } else {
+                        docRef.set(payload).await()
+                    }
+                } else {
+                    opType = OperationType.UPDATE
+                    docRef.update(
+                        mapOf(
+                            "domainId" to domainId.toLong(),
+                            "domainNama" to cleanDomainNama,
+                            "urutan" to urutan.toLong(),
+                            "teksPertanyaan" to cleanTeks,
+                            "rekomendasi" to cleanRekomendasi,
+                            "options" to sanitizedOptions,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(
-                e,
-                if (questionId.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE,
-                path
-            )
+            handleFirestoreError(e, opType, path)
             Result.failure(e)
         }
     }
+
+    private fun buildStarterPayload(q: AuditQuestion): Map<String, Any> = mapOf(
+        "domainId" to q.domainId,
+        "domainNama" to q.domainNama,
+        "urutan" to q.urutan,
+        "teksPertanyaan" to q.teksPertanyaan,
+        "rekomendasi" to q.rekomendasi,
+        "options" to q.resolvedOptions().map { opt ->
+            mapOf(
+                "key" to opt.key,
+                "label" to opt.label,
+                "description" to opt.description,
+                "score" to opt.score
+            )
+        },
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 
     /**
      * Menghapus pertanyaan dari koleksi `questions` (khusus Admin).
@@ -376,28 +481,45 @@ class AuditRepository(
     }
 
     /**
-     * Mengisi 20 pertanyaan default ke koleksi `questions` secara batch (khusus Admin).
+     * Mengisi pertanyaan standar yang belum ada ke koleksi `questions` secara batch (khusus Admin),
+     * tanpa menimpa soal yang sudah ada atau telah disunting Admin.
      */
     suspend fun seedDefaultQuestions(): Result<Int> {
         val path = "questions"
         return try {
             requireUserId()
+            val existingSnapshot = db.collection(path).get().await()
+            val existingIds = existingSnapshot.documents.mapTo(mutableSetOf()) { it.id }
+            val missing = DefaultQuestions.starterList.filter { it.id !in existingIds }
+            if (missing.isEmpty()) {
+                return Result.success(0)
+            }
+
             val batch = db.batch()
-            DefaultQuestions.starterList.forEach { q ->
+            missing.forEach { q ->
                 val docRef = db.collection(path).document(q.id)
+                val optionMaps = q.resolvedOptions().map { opt ->
+                    mapOf(
+                        "key" to opt.key,
+                        "label" to opt.label,
+                        "description" to opt.description,
+                        "score" to opt.score
+                    )
+                }
                 val payload = mapOf(
                     "domainId" to q.domainId,
                     "domainNama" to q.domainNama,
                     "urutan" to q.urutan,
                     "teksPertanyaan" to q.teksPertanyaan,
                     "rekomendasi" to q.rekomendasi,
+                    "options" to optionMaps,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 batch.set(docRef, payload)
             }
             batch.commit().await()
-            Result.success(DefaultQuestions.starterList.size)
+            Result.success(missing.size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -434,26 +556,20 @@ class AuditRepository(
         const val DEMO_ADMIN_EMAIL = "admin@audit.uas"
         const val DEMO_USER_EMAIL = "user@audit.uas"
 
-        /**
-         * Menentukan role awal pengguna berdasarkan email terdaftar.
-         *
-         * @param email Alamat email pengguna.
-         * @param isEmailVerified Status verifikasi email akun.
-         * @return String `"admin"` atau `"pengguna"`.
-         */
-        fun resolveInitialRole(email: String?, isEmailVerified: Boolean): String {
+        fun isBootstrappedAdmin(email: String?, isEmailVerified: Boolean): Boolean {
             val cleanEmail = email?.trim().orEmpty()
-            val isDemoAdmin = cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true)
-            val isOwnerAdmin = cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified
-            return if (isDemoAdmin || isOwnerAdmin) "admin" else "pengguna"
+            return cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true) ||
+                (cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified)
         }
 
         /**
+         * Menentukan role awal pengguna berdasarkan email terdaftar.
+         */
+        fun resolveInitialRole(email: String?, isEmailVerified: Boolean): String =
+            if (isBootstrappedAdmin(email, isEmailVerified)) "admin" else "pengguna"
+
+        /**
          * Menentukan nama tampilan yang aman untuk disimpan di Firestore.
-         *
-         * @param displayName Nama tampilan eksplisit jika tersedia.
-         * @param email Alamat email pengguna sebagai fallback.
-         * @return Nama tampilan antara 1 hingga 100 karakter.
          */
         fun resolveDisplayName(displayName: String?, email: String?): String {
             val cleanName = displayName?.trim()?.take(100)?.takeIf { it.isNotBlank() }

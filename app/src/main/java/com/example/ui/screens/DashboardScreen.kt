@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,11 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Shield
@@ -30,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +80,7 @@ fun DashboardScreen(
     if (showSignOutDialog) {
         ConfirmActionDialog(
             title = "Keluar dari Akun?",
-            message = "Anda dapat masuk kembali kapan saja menggunakan akun Google Anda.",
+            message = "Anda dapat masuk kembali kapan saja menggunakan akun Anda.",
             confirmLabel = "Keluar",
             onConfirm = {
                 showSignOutDialog = false
@@ -150,26 +158,44 @@ fun DashboardScreen(
         // Bagian 2: Kartu CTA Mulai Penilaian Baru
         item {
             EnterpriseCard(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        text = "Penilaian Kematangan Keamanan",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "STANDAR ISO/IEC 27001 · 5 DOMAIN",
+                            style = TabularScoreStyle.copy(
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                        Text(
+                            text = "Penilaian Kematangan Keamanan",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Jawab $questionCount pertanyaan terstruktur lintas 5 domain keamanan informasi untuk menghitung skor, tingkat kematangan, dan rekomendasi perbaikan.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -233,22 +259,51 @@ fun DashboardScreen(
                 if (assessments.isEmpty()) {
                     item {
                         EnterpriseCard {
-                            Text(
-                                text = "Belum Ada Riwayat Penilaian",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Tekan tombol Mulai Penilaian Baru di atas untuk melakukan audit keamanan pertama Anda.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Belum Ada Riwayat Penilaian",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "Tekan tombol Mulai Penilaian Baru di atas untuk melakukan audit keamanan pertama Anda.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
                     val latest = assessments.first()
                     item {
+                        var animTriggered by remember(latest.id) { mutableStateOf(false) }
+                        LaunchedEffect(latest.id) { animTriggered = true }
+                        val animatedLatestScore by animateFloatAsState(
+                            targetValue = if (animTriggered) latest.skorTotal.toFloat() else 0f,
+                            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+                            label = "latestScoreCount"
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -261,7 +316,7 @@ fun DashboardScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "${ScoringEngine.formatScore(latest.skorTotal)} / 100",
+                                    text = "${ScoringEngine.formatScore(animatedLatestScore.toDouble())} / 100",
                                     style = TabularScoreStyle.copy(
                                         fontSize = MaterialTheme.typography.headlineSmall.fontSize,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -287,10 +342,12 @@ fun DashboardScreen(
                     }
 
                     items(assessments, key = { it.id }) { item ->
-                        AssessmentHistoryRow(
-                            assessment = item,
-                            onClick = { onOpenAssessment(item) }
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            AssessmentHistoryRow(
+                                assessment = item,
+                                onClick = { onOpenAssessment(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -339,7 +396,8 @@ private fun RoleChip(isAdmin: Boolean) {
 fun AssessmentHistoryRow(
     assessment: SecurityAssessment,
     onClick: () -> Unit,
-    subtitleOverride: String? = null
+    subtitleOverride: String? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     val level = MaturityLevel.fromString(assessment.tingkat)
     EnterpriseCard(
@@ -374,12 +432,28 @@ fun AssessmentHistoryRow(
                     MaturityBadge(level = level)
                 }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                contentDescription = "Lihat detail hasil penilaian",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onDelete != null) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("delete_assessment_${assessment.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Hapus hasil penilaian",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = "Lihat detail hasil penilaian",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }

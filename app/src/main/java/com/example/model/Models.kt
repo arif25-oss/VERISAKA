@@ -25,6 +25,18 @@ data class UserProfile(
 }
 
 /**
+ * Representasi satu pilihan jawaban yang dapat dikustomisasi per pertanyaan oleh Admin.
+ */
+@Keep
+@IgnoreExtraProperties
+data class QuestionOption(
+    val key: String = "",
+    val label: String = "",
+    val description: String = "",
+    val score: Long = 0L
+)
+
+/**
  * Model data pertanyaan audit keamanan informasi di koleksi Firestore `questions/{questionId}`.
  */
 @Keep
@@ -36,9 +48,17 @@ data class AuditQuestion(
     val urutan: Long = 1L,
     val teksPertanyaan: String = "",
     val rekomendasi: String = "",
+    val options: List<QuestionOption> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    /**
+     * Mengembalikan daftar opsi jawaban aktif; bila dokumen lama belum memiliki `options`,
+     * otomatis memakai 3 opsi bawaan (Ya 100, Sebagian 50, Tidak 0).
+     */
+    fun resolvedOptions(): List<QuestionOption> =
+        if (options.size >= 2) options else defaultQuestionOptions()
+}
 
 /**
  * Snapshot jawaban per pertanyaan yang disimpan permanen di dalam dokumen penilaian.
@@ -51,10 +71,21 @@ data class AnswerSnapshot(
     val domainNama: String = "",
     val urutan: Long = 1L,
     val teksPertanyaan: String = "",
-    val jawaban: String = AnswerOption.TIDAK.name,
+    val jawaban: String = AnswerOption.TIDAK.label,
     val skor: Long = 0L,
     val rekomendasi: String = ""
-)
+) {
+    /**
+     * Mengembalikan label jawaban yang rapi untuk data lama (`YA`/`SEBAGIAN`/`TIDAK`) maupun kustom.
+     */
+    fun displayJawabanLabel(): String = when {
+        jawaban.equals("YA", ignoreCase = true) -> AnswerOption.YA.label
+        jawaban.equals("SEBAGIAN", ignoreCase = true) -> AnswerOption.SEBAGIAN.label
+        jawaban.equals("TIDAK", ignoreCase = true) -> AnswerOption.TIDAK.label
+        jawaban.isBlank() -> "Tidak"
+        else -> jawaban
+    }
+}
 
 /**
  * Model data hasil penilaian keamanan informasi di koleksi Firestore `assessments/{assessmentId}`.
@@ -71,6 +102,19 @@ data class SecurityAssessment(
     val answers: List<AnswerSnapshot> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+/**
+ * Mengembalikan 3 opsi jawaban standar ISO/IEC 27001 sebagai bawaan setiap soal baru/lama.
+ */
+fun defaultQuestionOptions(): List<QuestionOption> =
+    AnswerOption.entries.map {
+        QuestionOption(
+            key = it.name,
+            label = it.label,
+            description = it.description,
+            score = it.score.toLong()
+        )
+    }
 
 /**
  * Representasi state UI terisolasi untuk tiap bagian independen.

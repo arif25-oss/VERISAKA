@@ -195,12 +195,14 @@ private fun isAccountMissingOrInvalidCredential(error: Throwable): Boolean {
         return true
     }
     val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
+    val msg = error.message.orEmpty()
     return code in setOf(
         "ERROR_USER_NOT_FOUND",
         "ERROR_INVALID_CREDENTIAL",
         "ERROR_WRONG_PASSWORD",
         "INVALID_LOGIN_CREDENTIALS"
-    )
+    ) || msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+        msg.contains("incorrect, malformed", ignoreCase = true)
 }
 
 /**
@@ -220,11 +222,14 @@ fun toIndonesianAuthMessage(error: Throwable): String {
         error is FirebaseAuthWeakPasswordException || code == "ERROR_WEAK_PASSWORD" ->
             "Kata sandi terlalu lemah. Gunakan minimal 6 karakter."
         error is FirebaseAuthUserCollisionException || code == "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "Alamat email ini sudah terdaftar. Silakan masuk menggunakan tab Masuk."
+            "Alamat email ini sudah terdaftar. Silakan masuk menggunakan tab Masuk atau Masuk dengan Google."
         error is FirebaseAuthInvalidUserException || code == "ERROR_USER_NOT_FOUND" ->
-            "Akun dengan email tersebut belum terdaftar. Silakan daftar terlebih dahulu."
-        error is FirebaseAuthInvalidCredentialsException || code == "ERROR_INVALID_CREDENTIAL" || code == "ERROR_WRONG_PASSWORD" ->
-            "Email atau kata sandi tidak sesuai. Periksa kembali data Anda."
+            "Akun dengan email tersebut belum terdaftar. Silakan beralih ke tab Daftar."
+        error is FirebaseAuthInvalidCredentialsException ||
+            code == "ERROR_INVALID_CREDENTIAL" ||
+            code == "ERROR_WRONG_PASSWORD" ||
+            rawMsg.contains("incorrect, malformed", ignoreCase = true) ->
+            "Email atau kata sandi salah, akun belum terdaftar, atau akun ini terdaftar lewat Google Sign-In."
         code == "ERROR_INVALID_EMAIL" ->
             "Format alamat email tidak valid."
         code == "ERROR_TOO_MANY_REQUESTS" ->

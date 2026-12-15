@@ -30,10 +30,12 @@ import {
 import { auth, db, googleProvider } from "./firebase-config.js";
 import {
   DEFAULT_QUESTIONS,
+  DEFAULT_QUESTION_OPTIONS,
   computeAssessment,
   getDomainById,
   groupRecommendations,
   isValidDocId,
+  resolveQuestionOptions,
   sanitizeText,
   translateFirebaseError
 } from "./data-scoring.js";
@@ -124,20 +126,51 @@ const dom = {
   qUrutan: document.getElementById("q-urutan"),
   qTeks: document.getElementById("q-teks"),
   qRekomendasi: document.getElementById("q-rekomendasi"),
+  qOptionsList: document.getElementById("q-options-list"),
+  btnAddOption: document.getElementById("btn-add-option"),
   questionFormError: document.getElementById("question-form-error"),
   btnCloseQuestionModal: document.getElementById("btn-close-question-modal"),
   btnCancelQuestion: document.getElementById("btn-cancel-question"),
   btnSaveQuestion: document.getElementById("btn-save-question"),
+
+  confirmModal: document.getElementById("confirm-modal"),
+  confirmModalTitle: document.getElementById("confirm-modal-title"),
+  confirmModalMessage: document.getElementById("confirm-modal-message"),
+  btnCloseConfirmModal: document.getElementById("btn-close-confirm-modal"),
+  btnConfirmCancel: document.getElementById("btn-confirm-cancel"),
+  btnConfirmOk: document.getElementById("btn-confirm-ok"),
+
   toastContainer: document.getElementById("toast-container")
 };
 
-/** Menampilkan pesan toast singkat di pojok layar. */
+let pendingConfirmAction = null;
+let modalOptionsDraft = [];
+
+/** Menampilkan pesan toast singkat dengan animasi keluar halus di pojok layar. */
 function showToast(message) {
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = message;
   dom.toastContainer.appendChild(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => {
+    el.classList.add("toast-leave");
+    setTimeout(() => el.remove(), 220);
+  }, 3200);
+}
+
+/** Membuka modal konfirmasi khusus pengganti window.confirm(). */
+function openConfirmModal({ title, message, confirmLabel = "Hapus", onConfirm }) {
+  dom.confirmModalTitle.textContent = title;
+  dom.confirmModalMessage.textContent = message;
+  dom.btnConfirmOk.textContent = confirmLabel;
+  dom.btnConfirmOk.disabled = false;
+  pendingConfirmAction = onConfirm;
+  dom.confirmModal.classList.remove("hidden");
+}
+
+function closeConfirmModal() {
+  pendingConfirmAction = null;
+  dom.confirmModal.classList.add("hidden");
 }
 
 /** Menampilkan atau menyembunyikan error pada halaman Auth. */
@@ -383,8 +416,8 @@ async function handleSubmitAssessment() {
       domainNama: sanitizeText(ans.domainNama, 100),
       urutan: Math.min(50, Math.max(1, Number(ans.urutan) || 1)),
       teksPertanyaan: sanitizeText(ans.teksPertanyaan, 500),
-      jawaban: ["YA", "SEBAGIAN", "TIDAK"].includes(ans.jawaban) ? ans.jawaban : "TIDAK",
-      skor: [0, 50, 100].includes(Number(ans.skor)) ? Number(ans.skor) : 0,
+      jawaban: sanitizeText(ans.jawaban, 80) || "Tidak",
+      skor: Math.min(100, Math.max(0, Math.round(Number(ans.skor) || 0))),
       rekomendasi: sanitizeText(ans.rekomendasi, 800)
     }));
     const payload = {
@@ -447,6 +480,7 @@ async function handleSeedDefaultQuestions() {
         urutan: q.urutan,
         teksPertanyaan: q.teksPertanyaan,
         rekomendasi: q.rekomendasi,
+        options: DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o })),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -462,6 +496,84 @@ async function handleSeedDefaultQuestions() {
   }
 }
 
+/** Merender daftar editor opsi jawaban (2–5 pilihan) pada modal Admin tanpa innerHTML. */
+function renderQuestionOptionsEditor() {
+  const container = dom.qOptionsList;
+  const rows = modalOptionsDraft.map((opt, idx) => {
+    const row = document.createElement("div");
+    row.className = "option-editor-row";
+
+    const top = document.createElement("div");
+    top.className = "option-editor-top";
+
+    const title = document.createElement("span");
+    title.className = "mono";
+    title.style.fontSize = "0.82rem";
+    title.style.fontWeight = "700";
+    title.style.color = "var(--primary)";
+    title.textContent = `Pilihan ${idx + 1}`;
+    top.appendChild(title);
+
+    if (modalOptionsDraft.length > 2) {
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn btn-danger-outline btn-sm";
+      btnDel.textContent = "Hapus Opsi";
+      btnDel.addEventListener("click", () => {
+        modalOptionsDraft.splice(idx, 1);
+        renderQuestionOptionsEditor();
+      });
+      top.appendChild(btnDel);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "option-editor-grid";
+
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.maxLength = 60;
+    labelInput.required = true;
+    labelInput.placeholder = "Label opsi (cth: Ya)";
+    labelInput.value = opt.label;
+    labelInput.addEventListener("input", (e) => {
+      modalOptionsDraft[idx].label = e.target.value;
+    });
+
+    const scoreInput = document.createElement("input");
+    scoreInput.type = "number";
+    scoreInput.min = "0";
+    scoreInput.max = "100";
+    scoreInput.required = true;
+    scoreInput.placeholder = "Skor";
+    scoreInput.value = String(opt.score);
+    scoreInput.addEventListener("input", (e) => {
+      modalOptionsDraft[idx].score = e.target.value;
+    });
+
+    grid.appendChild(labelInput);
+    grid.appendChild(scoreInput);
+
+    const descInput = document.createElement("input");
+    descInput.type = "text";
+    descInput.maxLength = 140;
+    descInput.placeholder = "Keterangan singkat (opsional)";
+    descInput.value = opt.description;
+    descInput.addEventListener("input", (e) => {
+      modalOptionsDraft[idx].description = e.target.value;
+    });
+
+    row.appendChild(top);
+    row.appendChild(grid);
+    row.appendChild(descInput);
+    return row;
+  });
+
+  container.replaceChildren(...rows);
+  if (dom.btnAddOption) {
+    dom.btnAddOption.disabled = modalOptionsDraft.length >= 5;
+  }
+}
+
 /** Membuka modal tambah/edit pertanyaan admin. */
 function openQuestionModal(existingQuestion = null) {
   dom.questionFormError.classList.add("hidden");
@@ -474,19 +586,77 @@ function openQuestionModal(existingQuestion = null) {
     dom.qUrutan.value = String(existingQuestion.urutan || 1);
     dom.qTeks.value = existingQuestion.teksPertanyaan || "";
     dom.qRekomendasi.value = existingQuestion.rekomendasi || "";
+    modalOptionsDraft = resolveQuestionOptions(existingQuestion).map((o) => ({
+      key: o.key,
+      label: o.label,
+      description: o.description || "",
+      score: String(o.score)
+    }));
   } else {
+    const maxUrutan = (appState.questions ?? []).reduce(
+      (maxVal, q) => Math.max(maxVal, Number(q.urutan) || 0),
+      0
+    );
     dom.modalQuestionTitle.textContent = "Tambah Pertanyaan Audit";
     dom.qId.value = "";
     dom.qDomain.value = "1";
-    dom.qUrutan.value = String((appState.questions?.length ?? 0) + 1);
+    dom.qUrutan.value = String(Math.min(50, maxUrutan + 1));
     dom.qTeks.value = "";
     dom.qRekomendasi.value = "";
+    modalOptionsDraft = DEFAULT_QUESTION_OPTIONS.map((o) => ({
+      key: o.key,
+      label: o.label,
+      description: o.description || "",
+      score: String(o.score)
+    }));
   }
+  renderQuestionOptionsEditor();
   dom.questionModal.classList.remove("hidden");
 }
 
 function closeQuestionModal() {
   dom.questionModal.classList.add("hidden");
+}
+
+/** Memicu animasi angka skor, cincin SVG, dan grafik batang setelah halaman Hasil dirender. */
+function animateResultVisuals() {
+  const scoreEl = dom.viewResult.querySelector(".score-number[data-score-target]");
+  const ringEl = dom.viewResult.querySelector(".score-ring-progress[data-ring-offset]");
+  const fills = dom.viewResult.querySelectorAll(".bar-fill[data-target-width]");
+
+  if (scoreEl) {
+    const target = Number(scoreEl.dataset.scoreTarget || 0);
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      scoreEl.textContent = target.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+    } else {
+      const duration = 620;
+      const start = performance.now();
+      const tick = (now) => {
+        const progress = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = target * eased;
+        scoreEl.textContent = current.toLocaleString("id-ID", {
+          minimumFractionDigits: progress >= 1 && target % 1 !== 0 ? 1 : 0,
+          maximumFractionDigits: 1
+        });
+        if (progress < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+  }
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (ringEl) {
+        ringEl.style.strokeDashoffset = ringEl.dataset.ringOffset;
+      }
+      fills.forEach((fill) => {
+        fill.style.transitionDelay = `${fill.dataset.delayMs || 0}ms`;
+        fill.style.width = fill.dataset.targetWidth;
+      });
+    });
+  });
 }
 
 /** Berpindah antar halaman utama dan memperbarui indikator navigasi. */
@@ -510,15 +680,18 @@ function navigateTo(route) {
 }
 
 /** Merender konten hanya untuk halaman yang sedang aktif menggunakan DOM nodes aman (tanpa innerHTML). */
-function renderActivePage() {
+function renderActivePage(options = {}) {
   if (!appState.user) return;
   if (appState.route === "dashboard") {
     dom.viewDashboard.replaceChildren(renderDashboardView(appState));
   } else if (appState.route === "questionnaire") {
-    dom.viewQuestionnaire.replaceChildren(renderQuestionnaireView(appState));
+    dom.viewQuestionnaire.replaceChildren(
+      renderQuestionnaireView(appState, { animateCards: options.animateCards !== false })
+    );
   } else if (appState.route === "result") {
     const grouped = groupRecommendations(appState.activeAssessment);
     dom.viewResult.replaceChildren(renderResultView(appState, grouped));
+    animateResultVisuals();
   } else if (appState.route === "admin") {
     dom.viewAdmin.replaceChildren(renderAdminView(appState));
   }
@@ -570,10 +743,18 @@ async function handleAppClick(event) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (action === "select-answer") {
     const qId = target.dataset.questionId;
-    const choice = target.dataset.choice;
-    if (qId && choice) {
-      appState.selectedAnswers[qId] = choice;
-      renderActivePage();
+    const optionKey = target.dataset.optionKey;
+    if (qId && optionKey) {
+      const q = appState.questions.find((item) => item.id === qId);
+      const chosenOpt = resolveQuestionOptions(q).find((o) => o.key === optionKey);
+      if (chosenOpt) {
+        appState.selectedAnswers[qId] = {
+          key: chosenOpt.key,
+          label: chosenOpt.label,
+          score: chosenOpt.score
+        };
+        renderActivePage({ animateCards: false });
+      }
     }
   } else if (action === "submit-assessment") {
     await handleSubmitAssessment();
@@ -591,24 +772,41 @@ async function handleAppClick(event) {
     if (found) openQuestionModal(found);
   } else if (action === "delete-question") {
     const id = target.dataset.id;
-    if (!isValidDocId(id) || !window.confirm("Hapus pertanyaan audit ini dari Firestore?")) return;
-    try {
-      await deleteDoc(doc(db, "questions", id));
-      showToast("Pertanyaan berhasil dihapus.");
-      await loadQuestions();
-    } catch (err) {
-      showToast(translateFirebaseError(err));
-    }
+    if (!isValidDocId(id)) return;
+    openConfirmModal({
+      title: "Hapus Pertanyaan Audit?",
+      message: "Pertanyaan ini akan dihapus secara permanen dari bank soal Firestore.",
+      confirmLabel: "Hapus Soal",
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, "questions", id));
+          showToast("Pertanyaan berhasil dihapus.");
+          await loadQuestions();
+        } catch (err) {
+          showToast(translateFirebaseError(err));
+        }
+      }
+    });
   } else if (action === "delete-assessment") {
     const id = target.dataset.id;
-    if (!isValidDocId(id) || !window.confirm("Hapus catatan penilaian ini secara permanen?")) return;
-    try {
-      await deleteDoc(doc(db, "assessments", id));
-      showToast("Riwayat penilaian berhasil dihapus.");
-      await Promise.all([loadAdminRecap(), loadUserHistory()]);
-    } catch (err) {
-      showToast(translateFirebaseError(err));
-    }
+    if (!isValidDocId(id)) return;
+    openConfirmModal({
+      title: "Hapus Catatan Penilaian?",
+      message: "Riwayat penilaian ini akan dihapus permanen dan tidak dapat dipulihkan.",
+      confirmLabel: "Hapus Riwayat",
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, "assessments", id));
+          if (appState.activeAssessment?.id === id) {
+            appState.activeAssessment = null;
+          }
+          showToast("Riwayat penilaian berhasil dihapus.");
+          await Promise.all([loadAdminRecap(), loadUserHistory()]);
+        } catch (err) {
+          showToast(translateFirebaseError(err));
+        }
+      }
+    });
   }
 }
 
@@ -622,6 +820,10 @@ function bindStaticEvents() {
     dom.inputPassword.type = isHidden ? "text" : "password";
   });
 
+  [dom.inputEmail, dom.inputPassword, dom.inputName].forEach((inputEl) => {
+    inputEl?.addEventListener("input", () => setAuthError(""));
+  });
+
   dom.authForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     setAuthError("");
@@ -629,8 +831,12 @@ function bindStaticEvents() {
     const password = dom.inputPassword.value;
     const nama = dom.inputName.value.trim();
 
-    if (!email || !password) {
-      setAuthError("Email dan kata sandi wajib diisi.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthError("Masukkan alamat email yang valid.");
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError("Kata sandi minimal 6 karakter.");
       return;
     }
     if (appState.authMode === "register" && nama.length < 2) {
@@ -689,6 +895,47 @@ function bindStaticEvents() {
 
   dom.btnCloseQuestionModal.addEventListener("click", closeQuestionModal);
   dom.btnCancelQuestion.addEventListener("click", closeQuestionModal);
+  dom.questionModal.addEventListener("click", (e) => {
+    if (e.target === dom.questionModal) closeQuestionModal();
+  });
+
+  dom.btnCloseConfirmModal.addEventListener("click", closeConfirmModal);
+  dom.btnConfirmCancel.addEventListener("click", closeConfirmModal);
+  dom.confirmModal.addEventListener("click", (e) => {
+    if (e.target === dom.confirmModal) closeConfirmModal();
+  });
+  dom.btnConfirmOk.addEventListener("click", async () => {
+    const fn = pendingConfirmAction;
+    if (!fn) {
+      closeConfirmModal();
+      return;
+    }
+    dom.btnConfirmOk.disabled = true;
+    try {
+      await fn();
+    } finally {
+      closeConfirmModal();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!dom.confirmModal.classList.contains("hidden")) closeConfirmModal();
+      else if (!dom.questionModal.classList.contains("hidden")) closeQuestionModal();
+    }
+  });
+
+  dom.btnAddOption?.addEventListener("click", () => {
+    if (modalOptionsDraft.length >= 5) return;
+    const nextIdx = modalOptionsDraft.length + 1;
+    modalOptionsDraft.push({
+      key: `opt_${Date.now().toString().slice(-6)}_${nextIdx}`,
+      label: "",
+      description: "",
+      score: "50"
+    });
+    renderQuestionOptionsEditor();
+  });
 
   dom.questionForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -722,29 +969,126 @@ function bindStaticEvents() {
       return;
     }
 
+    if (modalOptionsDraft.length < 2 || modalOptionsDraft.length > 5) {
+      dom.questionFormError.textContent = "Pertanyaan harus memiliki 2 sampai 5 opsi jawaban.";
+      dom.questionFormError.classList.remove("hidden");
+      return;
+    }
+
+    const usedKeys = new Set();
+    const sanitizedOptions = [];
+    for (let idx = 0; idx < modalOptionsDraft.length; idx++) {
+      const raw = modalOptionsDraft[idx];
+      const cleanLabel = sanitizeText(raw.label, 60);
+      const cleanDesc = sanitizeText(raw.description, 140);
+      const parsedScore = Number(raw.score);
+      if (cleanLabel.length < 1 || cleanLabel.length > 60) {
+        dom.questionFormError.textContent = `Label pilihan ${idx + 1} wajib diisi (1–60 karakter).`;
+        dom.questionFormError.classList.remove("hidden");
+        return;
+      }
+      if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+        dom.questionFormError.textContent = `Skor pilihan ${idx + 1} harus bilangan bulat antara 0 sampai 100.`;
+        dom.questionFormError.classList.remove("hidden");
+        return;
+      }
+      let candidateKey = sanitizeText(raw.key, 24) || `opt_${idx + 1}`;
+      let counter = idx + 1;
+      while (usedKeys.has(candidateKey)) {
+        counter += 1;
+        candidateKey = `opt_${counter}`;
+      }
+      usedKeys.add(candidateKey);
+      sanitizedOptions.push({
+        key: candidateKey,
+        label: cleanLabel,
+        description: cleanDesc,
+        score: parsedScore
+      });
+    }
+
     dom.btnSaveQuestion.disabled = true;
     try {
+      const collectionEmptySnap = await getDocs(query(collection(db, "questions"), limit(1)));
+      const collectionIsEmpty = collectionEmptySnap.empty;
+
+      const makeStarterPayload = (q) => ({
+        domainId: q.domainId,
+        domainNama: q.domainNama,
+        urutan: q.urutan,
+        teksPertanyaan: q.teksPertanyaan,
+        rekomendasi: q.rekomendasi,
+        options: DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o })),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
       if (id) {
-        await updateDoc(doc(db, "questions", id), {
-          domainId,
-          domainNama,
-          urutan,
-          teksPertanyaan,
-          rekomendasi,
-          updatedAt: serverTimestamp()
-        });
-        showToast("Pertanyaan berhasil diperbarui.");
+        const ref = doc(db, "questions", id);
+        const existingSnap = await getDoc(ref);
+        if (existingSnap.exists()) {
+          await updateDoc(ref, {
+            domainId,
+            domainNama,
+            urutan,
+            teksPertanyaan,
+            rekomendasi,
+            options: sanitizedOptions,
+            updatedAt: serverTimestamp()
+          });
+        } else if (collectionIsEmpty) {
+          const batch = writeBatch(db);
+          for (const q of DEFAULT_QUESTIONS) {
+            if (q.id !== id) {
+              batch.set(doc(db, "questions", q.id), makeStarterPayload(q));
+            }
+          }
+          batch.set(ref, {
+            domainId,
+            domainNama,
+            urutan,
+            teksPertanyaan,
+            rekomendasi,
+            options: sanitizedOptions,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          await batch.commit();
+        } else {
+          await setDoc(ref, {
+            domainId,
+            domainNama,
+            urutan,
+            teksPertanyaan,
+            rekomendasi,
+            options: sanitizedOptions,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        }
+        showToast("Pertanyaan & opsi jawaban berhasil disimpan.");
       } else {
         const ref = doc(collection(db, "questions"));
-        await setDoc(ref, {
+        const newPayload = {
           domainId,
           domainNama,
           urutan,
           teksPertanyaan,
           rekomendasi,
+          options: sanitizedOptions,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
-        });
+        };
+        if (collectionIsEmpty) {
+          const batch = writeBatch(db);
+          for (const q of DEFAULT_QUESTIONS) {
+            batch.set(doc(db, "questions", q.id), makeStarterPayload(q));
+          }
+          batch.set(ref, newPayload);
+          await batch.commit();
+        } else {
+          await setDoc(ref, newPayload);
+        }
         showToast("Pertanyaan baru berhasil ditambahkan.");
       }
       closeQuestionModal();
@@ -780,11 +1124,15 @@ function initAuthListener() {
     try {
       appState.profile = await ensureUserProfile(firebaseUser);
     } catch (err) {
+      const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
+      const isFallbackAdmin =
+        normalizedEmail === "admin@audit.uas" ||
+        (normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true);
       appState.profile = {
         userId: firebaseUser.uid,
         nama: firebaseUser.displayName || firebaseUser.email || "Pengguna",
         email: firebaseUser.email || "",
-        role: firebaseUser.email === "admin@audit.uas" ? "admin" : "pengguna"
+        role: isFallbackAdmin ? "admin" : "pengguna"
       };
       showToast(translateFirebaseError(err));
     }

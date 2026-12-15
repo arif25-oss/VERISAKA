@@ -32,7 +32,7 @@ export const SECURITY_DOMAINS = [
   }
 ];
 
-/** Opsi jawaban beserta bobot nilai sesuai PRD. */
+/** Opsi jawaban standar ISO/IEC 27001 sebagai bawaan setiap pertanyaan baru/lama. */
 export const ANSWER_OPTIONS = {
   YA: {
     key: "YA",
@@ -53,6 +53,8 @@ export const ANSWER_OPTIONS = {
     description: "Belum diterapkan sama sekali"
   }
 };
+
+export const DEFAULT_QUESTION_OPTIONS = Object.values(ANSWER_OPTIONS).map((o) => ({ ...o }));
 
 /** Bank 20 soal bawaan (4 soal per domain) sebagai cadangan jika koleksi questions masih kosong. */
 export const DEFAULT_QUESTIONS = [
@@ -290,6 +292,38 @@ export function getMaturityMeta(score) {
 }
 
 /**
+ * Mengembalikan opsi jawaban aktif untuk suatu pertanyaan; bila belum dikustomisasi,
+ * otomatis memakai 3 opsi bawaan (Ya 100, Sebagian 50, Tidak 0).
+ */
+export function resolveQuestionOptions(question) {
+  const raw = question?.options;
+  if (!Array.isArray(raw) || raw.length < 2) {
+    return DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o }));
+  }
+  const normalized = raw
+    .slice(0, 5)
+    .map((item, idx) => ({
+      key: sanitizeText(item?.key || `opt_${idx + 1}`, 24) || `opt_${idx + 1}`,
+      label: sanitizeText(item?.label || `Pilihan ${idx + 1}`, 60) || `Pilihan ${idx + 1}`,
+      description: sanitizeText(item?.description || "", 140),
+      score: Math.max(0, Math.min(100, Math.round(Number(item?.score ?? 0))))
+    }));
+  return normalized.length >= 2 ? normalized : DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o }));
+}
+
+/**
+ * Mengembalikan label jawaban yang rapi untuk riwayat lama (`YA`/`SEBAGIAN`/`TIDAK`) maupun kustom.
+ */
+export function displayAnswerLabel(answerItem) {
+  const raw = String(answerItem?.jawaban || "").trim();
+  const upper = raw.toUpperCase();
+  if (upper === "YA") return "Ya";
+  if (upper === "SEBAGIAN") return "Sebagian";
+  if (upper === "TIDAK") return "Tidak";
+  return raw || "Tidak";
+}
+
+/**
  * Menghitung skor per domain, skor total, tingkat kematangan, dan daftar snapshot jawaban.
  */
 export function computeAssessment(questions, selectedAnswers) {
@@ -299,8 +333,33 @@ export function computeAssessment(questions, selectedAnswers) {
   });
 
   const answers = sortedQuestions.slice(0, 50).map((q) => {
-    const rawChoice = selectedAnswers?.[q.id] ?? "TIDAK";
-    const option = ANSWER_OPTIONS[rawChoice] ?? ANSWER_OPTIONS.TIDAK;
+    const availableOptions = resolveQuestionOptions(q);
+    const rawChoice = selectedAnswers?.[q.id];
+    let chosenOption = null;
+
+    if (rawChoice && typeof rawChoice === "object") {
+      chosenOption =
+        availableOptions.find(
+          (o) =>
+            (rawChoice.key && o.key === rawChoice.key) ||
+            (rawChoice.label && o.label === rawChoice.label)
+        ) ?? {
+          key: sanitizeText(rawChoice.key || "opt", 24),
+          label: sanitizeText(rawChoice.label || "Tidak", 60) || "Tidak",
+          score: Math.max(0, Math.min(100, Math.round(Number(rawChoice.score ?? 0))))
+        };
+    } else if (typeof rawChoice === "string" && rawChoice.trim()) {
+      const needle = rawChoice.trim();
+      chosenOption =
+        availableOptions.find(
+          (o) => o.key === needle || o.label.toLowerCase() === needle.toLowerCase()
+        ) ?? ANSWER_OPTIONS[needle] ?? availableOptions[availableOptions.length - 1];
+    }
+
+    if (!chosenOption) {
+      chosenOption = { key: "TIDAK", label: "Tidak", score: 0 };
+    }
+
     const fallbackDomain = getDomainById(q.domainId);
     return {
       questionId: String(q.id),
@@ -308,8 +367,8 @@ export function computeAssessment(questions, selectedAnswers) {
       domainNama: (q.domainNama || fallbackDomain.nama).trim(),
       urutan: Number(q.urutan),
       teksPertanyaan: q.teksPertanyaan,
-      jawaban: option.key,
-      skor: option.score,
+      jawaban: sanitizeText(chosenOption.label, 80) || "Tidak",
+      skor: Math.max(0, Math.min(100, Math.round(Number(chosenOption.score) || 0))),
       rekomendasi: q.rekomendasi
     };
   });
@@ -350,12 +409,12 @@ export function computeAssessment(questions, selectedAnswers) {
 }
 
 /**
- * Mengelompokkan rekomendasi perbaikan per domain hanya untuk jawaban TIDAK atau SEBAGIAN.
+ * Mengelompokkan rekomendasi perbaikan per domain untuk jawaban dengan skor di bawah 100.
  */
 export function groupRecommendations(assessment) {
   const grouped = new Map();
   const list = [...(assessment?.answers ?? [])]
-    .filter((item) => item?.jawaban === "TIDAK" || item?.jawaban === "SEBAGIAN")
+    .filter((item) => Number(item?.skor ?? 0) < 100)
     .sort((a, b) => Number(a.domainId) - Number(b.domainId) || Number(a.urutan) - Number(b.urutan));
 
   for (const item of list) {

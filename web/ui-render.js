@@ -5,11 +5,13 @@
  * untuk mencegah celah Cross-Site Scripting (XSS).
  */
 import {
-  ANSWER_OPTIONS,
+  DEFAULT_QUESTIONS,
   SECURITY_DOMAINS,
+  displayAnswerLabel,
   formatScore,
   formatTimestamp,
-  getMaturityMeta
+  getMaturityMeta,
+  resolveQuestionOptions
 } from "./data-scoring.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -82,6 +84,61 @@ function printerIcon() {
   ]);
 }
 
+function historyIcon() {
+  return svgIcon([
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "9" } },
+    { tag: "polyline", attrs: { points: "12 7 12 12 15.5 14" } }
+  ]);
+}
+
+function arrowRightIcon() {
+  return svgIcon([
+    { tag: "line", attrs: { x1: "5", y1: "12", x2: "19", y2: "12" } },
+    { tag: "polyline", attrs: { points: "12 5 19 12 12 19" } }
+  ]);
+}
+
+/**
+ * Membuat cincin skor SVG animasi untuk kartu ringkasan hasil.
+ */
+function buildScoreRingSvg(scoreVal, tone) {
+  const clamped = Math.max(0, Math.min(100, Number(scoreVal || 0)));
+  const radius = 36;
+  const circumference = 2 * Math.PI * radius;
+  const targetOffset = circumference - (clamped / 100) * circumference;
+
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 88 88");
+  svg.setAttribute("class", "score-ring-svg");
+  svg.setAttribute("aria-hidden", "true");
+
+  const track = document.createElementNS(SVG_NS, "circle");
+  track.setAttribute("cx", "44");
+  track.setAttribute("cy", "44");
+  track.setAttribute("r", String(radius));
+  track.setAttribute("class", "score-ring-track");
+
+  const progress = document.createElementNS(SVG_NS, "circle");
+  progress.setAttribute("cx", "44");
+  progress.setAttribute("cy", "44");
+  progress.setAttribute("r", String(radius));
+  progress.setAttribute("class", `score-ring-progress score-ring-${tone}`);
+  progress.style.strokeDasharray = `${circumference.toFixed(2)}`;
+  progress.style.strokeDashoffset = `${circumference.toFixed(2)}`;
+  progress.dataset.ringOffset = targetOffset.toFixed(2);
+  progress.style.setProperty("--ring-offset", targetOffset.toFixed(2));
+
+  svg.appendChild(track);
+  svg.appendChild(progress);
+
+  return el(
+    "div",
+    { className: "score-ring-wrap" },
+    svg,
+    el("span", { className: `score-ring-pct mono tone-${tone}` }, `${Math.round(clamped)}%`)
+  );
+}
+
 /**
  * Merender blok error terisolasi dengan tombol "Muat Ulang Bagian Ini".
  */
@@ -125,24 +182,31 @@ export function renderDashboardView(state) {
   } else if (!state.history || state.history.length === 0) {
     historyNode = el(
       "div",
-      { className: "card card-compact" },
+      { className: "card card-compact empty-state" },
+      el("div", { className: "empty-icon-wrap", "aria-hidden": "true" }, historyIcon()),
       el(
-        "p",
-        { className: "history-meta", style: { margin: "0" } },
-        "Belum ada riwayat penilaian tersimpan. Mulai penilaian pertama Anda untuk melihat skor kematangan dan rekomendasi perbaikan."
+        "div",
+        null,
+        el("strong", { style: { display: "block", marginBottom: "2px" } }, "Belum Ada Riwayat Penilaian"),
+        el(
+          "p",
+          { className: "history-meta", style: { margin: "0" } },
+          "Mulai penilaian pertama Anda untuk melihat skor kematangan dan rekomendasi perbaikan."
+        )
       )
     );
   } else {
     historyNode = el(
       "div",
       { className: "history-list" },
-      state.history.map((item) => {
+      state.history.map((item, idx) => {
         const meta = getMaturityMeta(item.skorTotal);
         return el(
           "button",
           {
             type: "button",
-            className: "history-item",
+            className: "history-item anim-stagger",
+            style: { "--stagger": String(Math.min(idx, 10)) },
             dataset: { action: "open-assessment", id: item.id }
           },
           el(
@@ -163,7 +227,8 @@ export function renderDashboardView(state) {
               { className: "mono", style: { fontSize: "1.15rem", fontWeight: "700" } },
               formatScore(item.skorTotal)
             ),
-            el("span", { className: `badge badge-${meta.tone}` }, meta.label)
+            el("span", { className: `badge badge-${meta.tone}` }, meta.label),
+            el("span", { className: "history-chevron", "aria-hidden": "true" }, arrowRightIcon())
           )
         );
       })
@@ -184,7 +249,7 @@ export function renderDashboardView(state) {
         el(
           "p",
           null,
-          "Lakukan evaluasi kontrol keamanan informasi pada 5 domain utama (20 pertanyaan standar) dan cetak laporan audit PDF A4."
+          `Lakukan evaluasi kontrol keamanan informasi pada 5 domain utama (${state.questions?.length ?? 20} pertanyaan aktif) dan cetak laporan audit PDF A4.`
         )
       ),
       el(
@@ -257,7 +322,7 @@ export function renderDashboardView(state) {
 /**
  * Merender halaman Kuesioner 5 Domain dengan stepper domain, progres, dan tombol Simpan.
  */
-export function renderQuestionnaireView(state) {
+export function renderQuestionnaireView(state, { animateCards = true } = {}) {
   if (state.questionsLoading) {
     return el(
       "div",
@@ -266,7 +331,7 @@ export function renderQuestionnaireView(state) {
     );
   }
 
-  const questions = state.questions ?? [];
+  const questions = (state.questions ?? []).slice(0, 50);
   const totalCount = questions.length;
   const answeredCount = questions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
   const progressPct = totalCount > 0 ? Math.round((answeredCount / totalCount) * 100) : 0;
@@ -302,7 +367,7 @@ export function renderQuestionnaireView(state) {
           "div",
           null,
           el("strong", null, "Progres Pengisian Kuesioner"),
-          el("div", { className: "history-meta" }, "Skor: Ya (100) · Sebagian (50) · Tidak (0)")
+          el("div", { className: "history-meta" }, "Pilih opsi yang paling sesuai dengan implementasi kontrol saat ini")
         ),
         el(
           "span",
@@ -358,10 +423,15 @@ export function renderQuestionnaireView(state) {
             el("span", { className: "history-meta" }, "Belum ada pertanyaan pada domain ini.")
           )
         : domainQuestions.map((q, idx) => {
-            const chosen = state.selectedAnswers?.[q.id] ?? "";
+            const chosen = state.selectedAnswers?.[q.id] ?? null;
+            const qOptions = resolveQuestionOptions(q);
+            const cardClasses = animateCards ? "question-card anim-stagger" : "question-card";
             return el(
               "article",
-              { className: "question-card" },
+              {
+                className: cardClasses,
+                style: animateCards ? { "--stagger": String(Math.min(idx, 8)) } : null
+              },
               el(
                 "div",
                 { className: "history-meta mono" },
@@ -371,19 +441,29 @@ export function renderQuestionnaireView(state) {
               el(
                 "div",
                 { className: "answer-group", role: "radiogroup", "aria-label": "Pilih jawaban kontrol" },
-                Object.values(ANSWER_OPTIONS).map((opt) => {
-                  const isSelected = chosen === opt.key;
-                  const selectedClass = isSelected ? `selected-${opt.key.toLowerCase()}` : "";
+                qOptions.map((opt) => {
+                  const isSelected =
+                    chosen !== null &&
+                    (typeof chosen === "object"
+                      ? (opt.key && chosen.key === opt.key) || chosen.label === opt.label
+                      : chosen === opt.key || chosen === opt.label);
+                  const tierClass =
+                    opt.score >= 70
+                      ? "selected-ya"
+                      : opt.score >= 40
+                        ? "selected-sebagian"
+                        : "selected-tidak";
+                  const selectedClass = isSelected ? tierClass : "";
                   return el(
                     "button",
                     {
                       type: "button",
                       className: `answer-option ${selectedClass}`.trim(),
-                      dataset: { action: "select-answer", questionId: q.id, choice: opt.key },
+                      dataset: { action: "select-answer", questionId: q.id, optionKey: opt.key },
                       "aria-pressed": isSelected ? "true" : "false"
                     },
                     el("strong", null, `${opt.label} (${opt.score})`),
-                    el("span", null, opt.description)
+                    opt.description ? el("span", null, opt.description) : null
                   );
                 })
               )
@@ -486,8 +566,8 @@ export function renderResultView(state, groupedRecommendations) {
     recsNode = el(
       "div",
       { className: "alert alert-info" },
-      "Seluruh butir kontrol dijawab ",
-      el("strong", null, "Ya (100)"),
+      "Seluruh butir kontrol mencapai ",
+      el("strong", null, "skor maksimal (100)"),
       ". Tidak ada rekomendasi perbaikan yang tertunda — pertahankan kepatuhan melalui audit berkala."
     );
   } else {
@@ -500,7 +580,9 @@ export function renderResultView(state, groupedRecommendations) {
           { className: "rec-domain-card" },
           el("div", { className: "rec-domain-header" }, `${domainName} (${items.length} temuan)`),
           items.map((item) => {
-            const isNo = item.jawaban === "TIDAK";
+            const scoreVal = Number(item.skor ?? 0);
+            const badgeClass =
+              scoreVal >= 70 ? "badge-emerald" : scoreVal >= 40 ? "badge-amber" : "badge-rose";
             return el(
               "div",
               { className: "rec-item" },
@@ -510,8 +592,8 @@ export function renderResultView(state, groupedRecommendations) {
                 el("span", { className: "mono history-meta" }, `Butir #${item.urutan}`),
                 el(
                   "span",
-                  { className: `badge ${isNo ? "badge-rose" : "badge-amber"}` },
-                  `Jawaban: ${isNo ? "Tidak (0)" : "Sebagian (50)"}`
+                  { className: `badge ${badgeClass}` },
+                  `Jawaban: ${displayAnswerLabel(item)} (${scoreVal})`
                 )
               ),
               el("div", { style: { fontWeight: "600" } }, item.teksPertanyaan),
@@ -594,28 +676,32 @@ export function renderResultView(state, groupedRecommendations) {
         el(
           "div",
           { className: "score-dial", style: { marginTop: "8px" } },
-          el("span", { className: "score-number" }, formatScore(assessment.skorTotal)),
+          el(
+            "span",
+            {
+              className: `score-number tone-${maturity.tone}`,
+              dataset: { scoreTarget: String(Number(assessment.skorTotal || 0)) }
+            },
+            formatScore(assessment.skorTotal)
+          ),
           el("span", { className: "score-max" }, "/ 100")
         ),
         el(
+          "div",
+          { className: "mt-sm" },
+          el(
+            "span",
+            { className: `badge badge-${maturity.tone}` },
+            assessment.tingkat || maturity.label
+          )
+        ),
+        el(
           "p",
-          { className: "history-meta", style: { margin: "8px 0 0", maxWidth: "520px" } },
+          { className: "history-meta", style: { margin: "10px 0 0", maxWidth: "520px" } },
           maturity.description
         )
       ),
-      el(
-        "div",
-        { style: { textAlign: "right" } },
-        el("div", { className: "history-meta", style: { marginBottom: "6px" } }, "Tingkat Kematangan"),
-        el(
-          "span",
-          {
-            className: `badge badge-${maturity.tone}`,
-            style: { fontSize: "1rem", padding: "8px 16px" }
-          },
-          assessment.tingkat || maturity.label
-        )
-      )
+      buildScoreRingSvg(assessment.skorTotal, maturity.tone)
     ),
     el(
       "div",
@@ -624,22 +710,22 @@ export function renderResultView(state, groupedRecommendations) {
         "div",
         { className: "section-header" },
         el("h3", null, "Grafik Skor per Domain Keamanan"),
-        el("span", { className: "history-meta" }, "Ambang: Rendah (<40) · Sedang (40–69) · Tinggi (70–100)")
+        el("span", { className: "history-meta" }, "Garis putus-putus menandai ambang 40% dan 70%")
       ),
       el(
         "div",
         { className: "bar-chart" },
-        orderedDomainEntries.map(([domainName, rawVal]) => {
+        orderedDomainEntries.map(([domainName, rawVal], idx) => {
           const val = Math.max(0, Math.min(100, Number(rawVal || 0)));
           const meta = getMaturityMeta(val);
           return el(
             "div",
-            { className: "bar-row" },
+            { className: "bar-row anim-stagger", style: { "--stagger": String(idx) } },
             el(
               "div",
               { className: "bar-meta" },
               el("span", null, domainName),
-              el("span", { className: "mono" }, `${formatScore(val)} / 100 (${meta.label})`)
+              el("span", { className: `mono tone-${meta.tone}` }, `${formatScore(val)}% (${meta.label})`)
             ),
             el(
               "div",
@@ -650,10 +736,23 @@ export function renderResultView(state, groupedRecommendations) {
                 "aria-valuemin": "0",
                 "aria-valuemax": "100"
               },
-              el("div", { className: `bar-fill bar-${meta.tone}`, style: { width: `${val}%` } })
+              el("div", {
+                className: `bar-fill bar-${meta.tone}`,
+                dataset: { targetWidth: `${val}%`, delayMs: String(idx * 65) },
+                style: { width: "0%", "--target-width": `${val}%` }
+              }),
+              el("div", { className: "bar-guide bar-guide-40", "aria-hidden": "true" }),
+              el("div", { className: "bar-guide bar-guide-70", "aria-hidden": "true" })
             )
           );
         })
+      ),
+      el(
+        "div",
+        { className: "legend-row" },
+        el("span", { className: "legend-item" }, el("span", { className: "legend-dot dot-rose" }), "0–39 Rendah"),
+        el("span", { className: "legend-item" }, el("span", { className: "legend-dot dot-amber" }), "40–69 Sedang"),
+        el("span", { className: "legend-item" }, el("span", { className: "legend-dot dot-emerald" }), "70–100 Tinggi")
       )
     ),
     el("div", { className: "stack-md" }, el("h3", null, "Rekomendasi Perbaikan Terkelompok"), recsNode)
@@ -771,6 +870,11 @@ export function renderAdminView(state) {
       );
     }
   } else {
+    const existingIds = new Set(questions.map((q) => q.id));
+    const missingDefaultCount = state.usingStarterFallback
+      ? DEFAULT_QUESTIONS.length
+      : DEFAULT_QUESTIONS.filter((d) => !existingIds.has(d.id)).length;
+
     tabBody = el(
       "div",
       { className: "stack-md" },
@@ -784,22 +888,24 @@ export function renderAdminView(state) {
           el(
             "div",
             { className: "history-meta" },
-            "Tambah, ubah, hapus soal, atau muat 20 soal standar ISO/IEC 27001."
+            "Tambah, ubah soal serta opsi jawaban dinamis, hapus soal, atau muat soal standar ISO/IEC 27001."
           )
         ),
         el(
           "div",
           { className: "actions-row" },
-          el(
-            "button",
-            {
-              type: "button",
-              className: "btn btn-outline-primary btn-sm",
-              dataset: { action: "seed-default-questions" },
-              disabled: state.seedingQuestions
-            },
-            state.seedingQuestions ? "Memuat..." : "Muat 20 Soal Bawaan"
-          ),
+          missingDefaultCount > 0
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-outline-primary btn-sm",
+                  dataset: { action: "seed-default-questions" },
+                  disabled: state.seedingQuestions
+                },
+                state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal Bawaan`
+              )
+            : null,
           el(
             "button",
             {
@@ -826,15 +932,17 @@ export function renderAdminView(state) {
               null,
               el("th", null, "Urutan"),
               el("th", null, "Domain"),
-              el("th", null, "Pertanyaan & Rekomendasi"),
+              el("th", null, "Pertanyaan, Opsi & Rekomendasi"),
               el("th", null, "Aksi")
             )
           ),
           el(
             "tbody",
             null,
-            questions.map((q) =>
-              el(
+            questions.map((q) => {
+              const qOptions = resolveQuestionOptions(q);
+              const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
+              return el(
                 "tr",
                 null,
                 el("td", { className: "mono" }, `#${q.urutan}`),
@@ -843,6 +951,11 @@ export function renderAdminView(state) {
                   "td",
                   null,
                   el("div", { style: { fontWeight: "600" } }, q.teksPertanyaan),
+                  el(
+                    "div",
+                    { className: "history-meta", style: { marginTop: "4px", color: "var(--primary)" } },
+                    `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
+                  ),
                   el(
                     "div",
                     { className: "history-meta", style: { marginTop: "4px" } },
@@ -855,32 +968,30 @@ export function renderAdminView(state) {
                   el(
                     "div",
                     { className: "actions-row" },
-                    state.usingStarterFallback
-                      ? el("span", { className: "history-meta" }, "Klik Muat 20 Soal terlebih dahulu")
-                      : [
-                          el(
-                            "button",
-                            {
-                              type: "button",
-                              className: "btn btn-outline btn-sm",
-                              dataset: { action: "edit-question", id: q.id }
-                            },
-                            "Edit"
-                          ),
-                          el(
-                            "button",
-                            {
-                              type: "button",
-                              className: "btn btn-danger-outline btn-sm",
-                              dataset: { action: "delete-question", id: q.id }
-                            },
-                            "Hapus"
-                          )
-                        ]
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        className: "btn btn-outline btn-sm",
+                        dataset: { action: "edit-question", id: q.id }
+                      },
+                      "Edit"
+                    ),
+                    !isStarterOnly
+                      ? el(
+                          "button",
+                          {
+                            type: "button",
+                            className: "btn btn-danger-outline btn-sm",
+                            dataset: { action: "delete-question", id: q.id }
+                          },
+                          "Hapus"
+                        )
+                      : null
                   )
                 )
-              )
-            )
+              );
+            })
           )
         )
       )

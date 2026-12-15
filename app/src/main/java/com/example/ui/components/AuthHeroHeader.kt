@@ -4,6 +4,12 @@
  */
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
@@ -25,12 +32,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalAuditColors
+import com.example.ui.theme.TabularScoreStyle
 
 /**
  * Menampilkan kartu sambutan berikon perisai vektor dinamis yang menyatu dengan tema sistem.
@@ -41,12 +51,32 @@ import com.example.ui.theme.LocalAuditColors
 fun AuthHeroHeader(modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
     val auditColors = LocalAuditColors.current
-    val gridColor = colorScheme.primary.copy(alpha = 0.08f)
-    val accentGlow = colorScheme.primary.copy(alpha = 0.14f)
+    val gridColor = colorScheme.primary.copy(alpha = 0.07f)
+    val accentGlow = colorScheme.primary.copy(alpha = 0.13f)
+
+    val pulseTransition = rememberInfiniteTransition(label = "shieldPulse")
+    val ringScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringScale"
+    )
+    val ringAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringAlpha"
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = colorScheme.surface,
         border = BorderStroke(1.dp, auditColors.border),
         tonalElevation = 0.dp
@@ -57,7 +87,7 @@ fun AuthHeroHeader(modifier: Modifier = Modifier) {
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            colorScheme.primaryContainer.copy(alpha = 0.38f),
                             colorScheme.surface
                         )
                     )
@@ -96,41 +126,66 @@ fun AuthHeroHeader(modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(56.dp)
+                    Box(
+                        modifier = Modifier.size(60.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.primary.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = ringAlpha)),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = ringScale
+                                    scaleY = ringScale
+                                }
+                        ) {}
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(50.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VerifiedUser,
-                                contentDescription = "Perisai Keamanan Informasi",
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(30.dp)
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VerifiedUser,
+                                    contentDescription = "Perisai Keamanan Informasi",
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(27.dp)
+                                )
+                            }
                         }
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.2f))
+                        ) {
+                            Text(
+                                text = "ISO/IEC 27001 · 5 DOMAIN",
+                                style = TabularScoreStyle.copy(
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                    color = colorScheme.primary
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "AUDIT KEAMANAN INFORMASI",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.primary
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Security Maturity Assessment",
+                            text = "Audit Keamanan Informasi",
                             style = MaterialTheme.typography.titleLarge,
                             color = colorScheme.onSurface
                         )
@@ -138,7 +193,7 @@ fun AuthHeroHeader(modifier: Modifier = Modifier) {
                 }
 
                 Text(
-                    text = "Evaluasi 20 kontrol keamanan di 5 domain ISO/IEC 27001, dapatkan skor otomatis, rekomendasi perbaikan, dan laporan PDF siap audit.",
+                    text = "Evaluasi 20 kontrol keamanan secara terstruktur, lihat skor kematangan, rekomendasi perbaikan, dan ekspor PDF siap audit.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant
                 )
