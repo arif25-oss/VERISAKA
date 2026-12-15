@@ -15,4 +15,12 @@ firebase-debug.log
 node_modules/
 debug.keystore
 release.keystore
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+*service-account*.json
+*serviceAccount*.json
 *.apk

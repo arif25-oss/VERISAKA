@@ -9,10 +9,7 @@ on:
       - 'web/**'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 # Pastikan hanya satu proses deployment GitHub Pages berjalan pada satu waktu
 concurrency:
@@ -26,6 +23,10 @@ env:
 jobs:
   deploy-pages:
     name: Publikasikan Aplikasi Web ke GitHub Pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -36,6 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          persist-credentials: false
 
       - name: Konfigurasi GitHub Pages
         uses: actions/configure-pages@v5

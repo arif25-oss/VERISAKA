@@ -297,11 +297,29 @@ test("Assessments collection: owner-scoped create & query alignment, cross-user 
     aliceDb.collection("assessments").doc("ass_2").set(sampleAssessmentPayload(BOB_UID, now))
   );
 
-  // Reject invalid score (>100) or future timestamp
+  // Reject invalid score (>100), tampered answer score (not in 0/50/100), mismatched maturity, or future timestamp
   await assertFails(
     aliceDb.collection("assessments").doc("ass_bad").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
       skorTotal: 150,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_tampered_answer").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      answers: [
+        {
+          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
+          skor: 80,
+        },
+      ],
+    })
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_mismatched_level").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      skorTotal: 25.0,
+      tingkat: "Tinggi",
     })
   );
   await assertFails(

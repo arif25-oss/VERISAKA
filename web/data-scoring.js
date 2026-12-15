@@ -224,6 +224,24 @@ export const DEFAULT_QUESTIONS = [
 ];
 
 /**
+ * Membersihkan karakter kontrol tersembunyi dan memangkas panjang teks sesuai batas aman.
+ */
+export function sanitizeText(value, maxLength = 500) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Memvalidasi format ID dokumen Firestore agar sesuai aturan firestore.rules.
+ */
+export function isValidDocId(id) {
+  return typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+}
+
+/**
  * Mengambil informasi domain berdasarkan domainId (1..5).
  */
 export function getDomainById(domainId) {

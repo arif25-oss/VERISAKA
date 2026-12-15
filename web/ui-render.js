@@ -1,7 +1,8 @@
 /**
- * Modul perender tampilan HTML murni untuk Dashboard, Kuesioner 5 Domain,
+ * Modul perender tampilan DOM aman untuk Dashboard, Kuesioner 5 Domain,
  * Hasil Penilaian + Grafik Batang + Rekomendasi, dan Panel Admin.
- * Semua teks dinamis disanitasi melalui escapeHtml untuk keamanan XSS.
+ * Seluruh node dibuat dengan document.createElement dan textContent (tanpa innerHTML)
+ * untuk mencegah celah Cross-Site Scripting (XSS).
  */
 import {
   ANSWER_OPTIONS,
@@ -11,32 +12,98 @@ import {
   getMaturityMeta
 } from "./data-scoring.js";
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 /**
- * Mengamankan string dari karakter HTML berbahaya sebelum dirender ke DOM.
+ * Membuat elemen DOM secara deklaratif dan aman.
+ * Semua teks dimasukkan melalui textContent agar tidak pernah dievaluasi sebagai HTML.
  */
-export function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function el(tag, attrs = null, ...children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val === undefined || val === null || val === false) continue;
+      if (key === "className") {
+        node.className = val;
+      } else if (key === "dataset") {
+        for (const [dKey, dVal] of Object.entries(val)) {
+          node.dataset[dKey] = String(dVal);
+        }
+      } else if (key === "style" && typeof val === "object") {
+        Object.assign(node.style, val);
+      } else if (key === "disabled") {
+        node.disabled = Boolean(val);
+      } else {
+        node.setAttribute(key, val === true ? "" : String(val));
+      }
+    }
+  }
+  for (const child of children.flat()) {
+    if (child === undefined || child === null || child === false) continue;
+    node.appendChild(
+      child instanceof Node ? child : document.createTextNode(String(child))
+    );
+  }
+  return node;
+}
+
+/**
+ * Membuat ikon vektor SVG aman menggunakan createElementNS.
+ */
+function svgIcon(shapes) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("aria-hidden", "true");
+  for (const item of shapes) {
+    const shape = document.createElementNS(SVG_NS, item.tag);
+    for (const [k, v] of Object.entries(item.attrs)) {
+      shape.setAttribute(k, String(v));
+    }
+    svg.appendChild(shape);
+  }
+  return svg;
+}
+
+function checklistIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M9 11l3 3L22 4" } },
+    { tag: "path", attrs: { d: "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" } }
+  ]);
+}
+
+function printerIcon() {
+  return svgIcon([
+    { tag: "polyline", attrs: { points: "6 9 6 2 18 2 18 9" } },
+    { tag: "path", attrs: { d: "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" } },
+    { tag: "rect", attrs: { x: "6", y: "14", width: "12", height: "8" } }
+  ]);
 }
 
 /**
  * Merender blok error terisolasi dengan tombol "Muat Ulang Bagian Ini".
  */
 function renderSectionError(message, retryAction) {
-  return `
-    <div class="alert alert-error stack-sm" role="alert">
-      <div><strong>Gagal memuat bagian ini:</strong> ${escapeHtml(message)}</div>
-      <div>
-        <button type="button" class="btn btn-outline btn-sm" data-action="${escapeHtml(retryAction)}">
-          Muat Ulang Bagian Ini
-        </button>
-      </div>
-    </div>
-  `;
+  return el(
+    "div",
+    { className: "alert alert-error stack-sm", role: "alert" },
+    el("div", null, el("strong", null, "Gagal memuat bagian ini: "), String(message || "")),
+    el(
+      "div",
+      null,
+      el(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-outline btn-sm",
+          dataset: { action: retryAction }
+        },
+        "Muat Ulang Bagian Ini"
+      )
+    )
+  );
 }
 
 /**
@@ -46,98 +113,145 @@ export function renderDashboardView(state) {
   const latest = state.history?.[0] ?? null;
   const latestMaturity = latest ? getMaturityMeta(latest.skorTotal) : null;
 
-  let historyHtml = "";
+  let historyNode;
   if (state.historyLoading) {
-    historyHtml = `<div class="card card-compact"><span class="history-meta">Memuat riwayat penilaian...</span></div>`;
+    historyNode = el(
+      "div",
+      { className: "card card-compact" },
+      el("span", { className: "history-meta" }, "Memuat riwayat penilaian...")
+    );
   } else if (state.historyError) {
-    historyHtml = renderSectionError(state.historyError, "retry-history");
+    historyNode = renderSectionError(state.historyError, "retry-history");
   } else if (!state.history || state.history.length === 0) {
-    historyHtml = `
-      <div class="card card-compact">
-        <p class="history-meta" style="margin:0;">
-          Belum ada riwayat penilaian tersimpan. Mulai penilaian pertama Anda untuk melihat skor kematangan dan rekomendasi perbaikan.
-        </p>
-      </div>
-    `;
+    historyNode = el(
+      "div",
+      { className: "card card-compact" },
+      el(
+        "p",
+        { className: "history-meta", style: { margin: "0" } },
+        "Belum ada riwayat penilaian tersimpan. Mulai penilaian pertama Anda untuk melihat skor kematangan dan rekomendasi perbaikan."
+      )
+    );
   } else {
-    historyHtml = `
-      <div class="history-list">
-        ${state.history
-          .map((item) => {
-            const meta = getMaturityMeta(item.skorTotal);
-            return `
-              <button type="button" class="history-item" data-action="open-assessment" data-id="${escapeHtml(item.id)}">
-                <div>
-                  <div style="font-weight:700;">Penilaian ${escapeHtml(formatTimestamp(item.createdAt))}</div>
-                  <div class="history-meta">${escapeHtml(item.userNama || "Pengguna")} · ${(item.answers?.length ?? 0)} butir kontrol</div>
-                </div>
-                <div class="history-score">
-                  <span class="mono" style="font-size:1.15rem;font-weight:700;">${escapeHtml(formatScore(item.skorTotal))}</span>
-                  <span class="badge badge-${meta.tone}">${escapeHtml(meta.label)}</span>
-                </div>
-              </button>
-            `;
-          })
-          .join("")}
-      </div>
-    `;
+    historyNode = el(
+      "div",
+      { className: "history-list" },
+      state.history.map((item) => {
+        const meta = getMaturityMeta(item.skorTotal);
+        return el(
+          "button",
+          {
+            type: "button",
+            className: "history-item",
+            dataset: { action: "open-assessment", id: item.id }
+          },
+          el(
+            "div",
+            null,
+            el("div", { style: { fontWeight: "700" } }, `Penilaian ${formatTimestamp(item.createdAt)}`),
+            el(
+              "div",
+              { className: "history-meta" },
+              `${item.userNama || "Pengguna"} · ${item.answers?.length ?? 0} butir kontrol`
+            )
+          ),
+          el(
+            "div",
+            { className: "history-score" },
+            el(
+              "span",
+              { className: "mono", style: { fontSize: "1.15rem", fontWeight: "700" } },
+              formatScore(item.skorTotal)
+            ),
+            el("span", { className: `badge badge-${meta.tone}` }, meta.label)
+          )
+        );
+      })
+    );
   }
 
-  return `
-    <div class="stack-lg">
-      <div class="hero-banner">
-        <div>
-          <span class="eyebrow-badge">DASHBOARD KEMATANGAN KEAMANAN</span>
-          <h2>Selamat datang, ${escapeHtml(state.profile?.nama || "Pengguna Audit")}</h2>
-          <p>
-            Lakukan evaluasi kontrol keamanan informasi pada 5 domain utama (20 pertanyaan standar) dan cetak laporan audit PDF A4.
-          </p>
-        </div>
-        <button type="button" class="btn btn-primary" data-action="start-assessment">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M9 11l3 3L22 4" />
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-          </svg>
-          <span>Mulai Penilaian Baru</span>
-        </button>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-label">Skor Audit Terakhir</div>
-          <div class="stat-value">${latest ? escapeHtml(formatScore(latest.skorTotal)) : "—"}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Status Kematangan Terakhir</div>
-          <div class="stat-value" style="font-size:1.25rem;">
-            ${
-              latestMaturity
-                ? `<span class="badge badge-${latestMaturity.tone}">${escapeHtml(latestMaturity.label)}</span>`
-                : `<span class="badge badge-neutral">Belum Ada Data</span>`
-            }
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Total Riwayat Audit</div>
-          <div class="stat-value">${state.history?.length ?? 0}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Bank Pertanyaan Aktif</div>
-          <div class="stat-value">${state.questions?.length ?? 0}</div>
-        </div>
-      </div>
-
-      <div class="stack-md">
-        <div class="section-header">
-          <h3>Riwayat Penilaian Anda</h3>
-          <button type="button" class="btn btn-outline btn-sm" data-action="retry-history">
-            Segarkan Riwayat
-          </button>
-        </div>
-        ${historyHtml}
-      </div>
-    </div>
-  `;
+  return el(
+    "div",
+    { className: "stack-lg" },
+    el(
+      "div",
+      { className: "hero-banner" },
+      el(
+        "div",
+        null,
+        el("span", { className: "eyebrow-badge" }, "DASHBOARD KEMATANGAN KEAMANAN"),
+        el("h2", null, `Selamat datang, ${state.profile?.nama || "Pengguna Audit"}`),
+        el(
+          "p",
+          null,
+          "Lakukan evaluasi kontrol keamanan informasi pada 5 domain utama (20 pertanyaan standar) dan cetak laporan audit PDF A4."
+        )
+      ),
+      el(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-primary",
+          dataset: { action: "start-assessment" }
+        },
+        checklistIcon(),
+        el("span", null, "Mulai Penilaian Baru")
+      )
+    ),
+    el(
+      "div",
+      { className: "stats-grid" },
+      el(
+        "div",
+        { className: "stat-card" },
+        el("div", { className: "stat-label" }, "Skor Audit Terakhir"),
+        el("div", { className: "stat-value" }, latest ? formatScore(latest.skorTotal) : "—")
+      ),
+      el(
+        "div",
+        { className: "stat-card" },
+        el("div", { className: "stat-label" }, "Status Kematangan Terakhir"),
+        el(
+          "div",
+          { className: "stat-value", style: { fontSize: "1.25rem" } },
+          latestMaturity
+            ? el("span", { className: `badge badge-${latestMaturity.tone}` }, latestMaturity.label)
+            : el("span", { className: "badge badge-neutral" }, "Belum Ada Data")
+        )
+      ),
+      el(
+        "div",
+        { className: "stat-card" },
+        el("div", { className: "stat-label" }, "Total Riwayat Audit"),
+        el("div", { className: "stat-value" }, String(state.history?.length ?? 0))
+      ),
+      el(
+        "div",
+        { className: "stat-card" },
+        el("div", { className: "stat-label" }, "Bank Pertanyaan Aktif"),
+        el("div", { className: "stat-value" }, String(state.questions?.length ?? 0))
+      )
+    ),
+    el(
+      "div",
+      { className: "stack-md" },
+      el(
+        "div",
+        { className: "section-header" },
+        el("h3", null, "Riwayat Penilaian Anda"),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            dataset: { action: "retry-history" }
+          },
+          "Segarkan Riwayat"
+        )
+      ),
+      historyNode
+    )
+  );
 }
 
 /**
@@ -145,7 +259,11 @@ export function renderDashboardView(state) {
  */
 export function renderQuestionnaireView(state) {
   if (state.questionsLoading) {
-    return `<div class="card"><span class="history-meta">Memuat bank pertanyaan audit...</span></div>`;
+    return el(
+      "div",
+      { className: "card" },
+      el("span", { className: "history-meta" }, "Memuat bank pertanyaan audit...")
+    );
   }
 
   const questions = state.questions ?? [];
@@ -163,127 +281,160 @@ export function renderQuestionnaireView(state) {
   const prevDomain = domainIdx > 0 ? SECURITY_DOMAINS[domainIdx - 1] : null;
   const nextDomain = domainIdx < SECURITY_DOMAINS.length - 1 ? SECURITY_DOMAINS[domainIdx + 1] : null;
 
-  return `
-    <div class="stack-lg">
-      ${
-        state.questionsError
-          ? renderSectionError(state.questionsError, "retry-questions")
-          : ""
-      }
-
-      ${
-        state.usingStarterFallback
-          ? `<div class="alert alert-info">Menampilkan 20 pertanyaan bawaan standar ISO/IEC 27001 karena bank soal Firestore masih kosong.</div>`
-          : ""
-      }
-
-      <div class="progress-box">
-        <div class="section-header">
-          <div>
-            <strong>Progres Pengisian Kuesioner</strong>
-            <div class="history-meta">Skor: Ya (100) · Sebagian (50) · Tidak (0)</div>
-          </div>
-          <span class="mono" style="font-weight:700;">${answeredCount} / ${totalCount} terjawab (${progressPct}%)</span>
-        </div>
-        <div class="progress-track" aria-hidden="true">
-          <div class="progress-fill" style="width:${progressPct}%;"></div>
-        </div>
-      </div>
-
-      <div class="domain-pills" role="tablist" aria-label="Pilih Domain Penilaian">
-        ${SECURITY_DOMAINS.map((d) => {
-          const dQuestions = questions.filter((q) => Number(q.domainId) === d.id);
-          const dDone = dQuestions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
-          return `
-            <button
-              type="button"
-              class="domain-pill ${d.id === activeDomainId ? "active" : ""}"
-              data-action="select-domain"
-              data-domain-id="${d.id}"
-            >
-              <span>${d.id}. ${escapeHtml(d.nama)}</span>
-              <span class="mono" style="font-size:0.78rem;opacity:0.85;">${dDone}/${dQuestions.length}</span>
-            </button>
-          `;
-        }).join("")}
-      </div>
-
-      <div class="section-header">
-        <div>
-          <h3>Domain ${activeDomain.id}: ${escapeHtml(activeDomain.nama)}</h3>
-          <div class="history-meta">${escapeHtml(activeDomain.subtitle)}</div>
-        </div>
-      </div>
-
-      <div class="stack-md">
-        ${
-          domainQuestions.length === 0
-            ? `<div class="card card-compact"><span class="history-meta">Belum ada pertanyaan pada domain ini.</span></div>`
-            : domainQuestions
-                .map((q, idx) => {
-                  const chosen = state.selectedAnswers?.[q.id] ?? "";
-                  return `
-                    <article class="question-card">
-                      <div class="history-meta mono">Butir #${q.urutan || idx + 1} · ${escapeHtml(q.domainNama)}</div>
-                      <h4 class="question-title">${escapeHtml(q.teksPertanyaan)}</h4>
-                      <div class="answer-group" role="radiogroup" aria-label="Pilih jawaban kontrol">
-                        ${Object.values(ANSWER_OPTIONS)
-                          .map((opt) => {
-                            const isSelected = chosen === opt.key;
-                            const selectedClass = isSelected ? `selected-${opt.key.toLowerCase()}` : "";
-                            return `
-                              <button
-                                type="button"
-                                class="answer-option ${selectedClass}"
-                                data-action="select-answer"
-                                data-question-id="${escapeHtml(q.id)}"
-                                data-choice="${opt.key}"
-                                aria-pressed="${isSelected ? "true" : "false"}"
-                              >
-                                <strong>${escapeHtml(opt.label)} (${opt.score})</strong>
-                                <span>${escapeHtml(opt.description)}</span>
-                              </button>
-                            `;
-                          })
-                          .join("")}
-                      </div>
-                    </article>
-                  `;
+  return el(
+    "div",
+    { className: "stack-lg" },
+    state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+    state.usingStarterFallback
+      ? el(
+          "div",
+          { className: "alert alert-info" },
+          "Menampilkan 20 pertanyaan bawaan standar ISO/IEC 27001 karena bank soal Firestore masih kosong."
+        )
+      : null,
+    el(
+      "div",
+      { className: "progress-box" },
+      el(
+        "div",
+        { className: "section-header" },
+        el(
+          "div",
+          null,
+          el("strong", null, "Progres Pengisian Kuesioner"),
+          el("div", { className: "history-meta" }, "Skor: Ya (100) · Sebagian (50) · Tidak (0)")
+        ),
+        el(
+          "span",
+          { className: "mono", style: { fontWeight: "700" } },
+          `${answeredCount} / ${totalCount} terjawab (${progressPct}%)`
+        )
+      ),
+      el(
+        "div",
+        { className: "progress-track", "aria-hidden": "true" },
+        el("div", { className: "progress-fill", style: { width: `${progressPct}%` } })
+      )
+    ),
+    el(
+      "div",
+      { className: "domain-pills", role: "tablist", "aria-label": "Pilih Domain Penilaian" },
+      SECURITY_DOMAINS.map((d) => {
+        const dQuestions = questions.filter((q) => Number(q.domainId) === d.id);
+        const dDone = dQuestions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
+        return el(
+          "button",
+          {
+            type: "button",
+            className: `domain-pill ${d.id === activeDomainId ? "active" : ""}`,
+            dataset: { action: "select-domain", domainId: d.id }
+          },
+          el("span", null, `${d.id}. ${d.nama}`),
+          el(
+            "span",
+            { className: "mono", style: { fontSize: "0.78rem", opacity: "0.85" } },
+            `${dDone}/${dQuestions.length}`
+          )
+        );
+      })
+    ),
+    el(
+      "div",
+      { className: "section-header" },
+      el(
+        "div",
+        null,
+        el("h3", null, `Domain ${activeDomain.id}: ${activeDomain.nama}`),
+        el("div", { className: "history-meta" }, activeDomain.subtitle)
+      )
+    ),
+    el(
+      "div",
+      { className: "stack-md" },
+      domainQuestions.length === 0
+        ? el(
+            "div",
+            { className: "card card-compact" },
+            el("span", { className: "history-meta" }, "Belum ada pertanyaan pada domain ini.")
+          )
+        : domainQuestions.map((q, idx) => {
+            const chosen = state.selectedAnswers?.[q.id] ?? "";
+            return el(
+              "article",
+              { className: "question-card" },
+              el(
+                "div",
+                { className: "history-meta mono" },
+                `Butir #${q.urutan || idx + 1} · ${q.domainNama}`
+              ),
+              el("h4", { className: "question-title" }, q.teksPertanyaan),
+              el(
+                "div",
+                { className: "answer-group", role: "radiogroup", "aria-label": "Pilih jawaban kontrol" },
+                Object.values(ANSWER_OPTIONS).map((opt) => {
+                  const isSelected = chosen === opt.key;
+                  const selectedClass = isSelected ? `selected-${opt.key.toLowerCase()}` : "";
+                  return el(
+                    "button",
+                    {
+                      type: "button",
+                      className: `answer-option ${selectedClass}`.trim(),
+                      dataset: { action: "select-answer", questionId: q.id, choice: opt.key },
+                      "aria-pressed": isSelected ? "true" : "false"
+                    },
+                    el("strong", null, `${opt.label} (${opt.score})`),
+                    el("span", null, opt.description)
+                  );
                 })
-                .join("")
-        }
-      </div>
-
-      <div class="wizard-footer">
-        <div class="actions-row">
-          ${
-            prevDomain
-              ? `<button type="button" class="btn btn-outline" data-action="select-domain" data-domain-id="${prevDomain.id}">
-                  Sebelumnya: ${escapeHtml(prevDomain.nama)}
-                </button>`
-              : `<span></span>`
-          }
-        </div>
-        <div class="actions-row">
-          ${
-            nextDomain
-              ? `<button type="button" class="btn btn-outline-primary" data-action="select-domain" data-domain-id="${nextDomain.id}">
-                  Berikutnya: ${escapeHtml(nextDomain.nama)}
-                </button>`
-              : ""
-          }
-          <button
-            type="button"
-            class="btn btn-primary"
-            data-action="submit-assessment"
-            ${state.submittingAssessment || totalCount === 0 ? "disabled" : ""}
-          >
-            ${state.submittingAssessment ? "Menyimpan..." : "Simpan & Hitung Hasil"}
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
+              )
+            );
+          })
+    ),
+    el(
+      "div",
+      { className: "wizard-footer" },
+      el(
+        "div",
+        { className: "actions-row" },
+        prevDomain
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-outline",
+                dataset: { action: "select-domain", domainId: prevDomain.id }
+              },
+              `Sebelumnya: ${prevDomain.nama}`
+            )
+          : el("span")
+      ),
+      el(
+        "div",
+        { className: "actions-row" },
+        nextDomain
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-outline-primary",
+                dataset: { action: "select-domain", domainId: nextDomain.id }
+              },
+              `Berikutnya: ${nextDomain.nama}`
+            )
+          : null,
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-primary",
+            dataset: { action: "submit-assessment" },
+            disabled: state.submittingAssessment || totalCount === 0
+          },
+          state.submittingAssessment ? "Menyimpan..." : "Simpan & Hitung Hasil"
+        )
+      )
+    )
+  );
 }
 
 /**
@@ -293,17 +444,29 @@ export function renderQuestionnaireView(state) {
 export function renderResultView(state, groupedRecommendations) {
   const assessment = state.activeAssessment;
   if (!assessment) {
-    return `
-      <div class="card stack-md">
-        <h3>Belum Ada Hasil Penilaian Dipilih</h3>
-        <p class="history-meta" style="margin:0;">
-          Selesaikan pengisian kuesioner atau pilih salah satu riwayat penilaian dari Beranda.
-        </p>
-        <div>
-          <button type="button" class="btn btn-primary" data-action="start-assessment">Mulai Penilaian</button>
-        </div>
-      </div>
-    `;
+    return el(
+      "div",
+      { className: "card stack-md" },
+      el("h3", null, "Belum Ada Hasil Penilaian Dipilih"),
+      el(
+        "p",
+        { className: "history-meta", style: { margin: "0" } },
+        "Selesaikan pengisian kuesioner atau pilih salah satu riwayat penilaian dari Beranda."
+      ),
+      el(
+        "div",
+        null,
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-primary",
+            dataset: { action: "start-assessment" }
+          },
+          "Mulai Penilaian"
+        )
+      )
+    );
   }
 
   const maturity = getMaturityMeta(assessment.skorTotal);
@@ -318,130 +481,183 @@ export function renderResultView(state, groupedRecommendations) {
     }
   }
 
-  let recsHtml = "";
+  let recsNode;
   if (groupedRecommendations.size === 0) {
-    recsHtml = `
-      <div class="alert alert-info">
-        Seluruh butir kontrol dijawab <strong>Ya (100)</strong>. Tidak ada rekomendasi perbaikan yang tertunda — pertahankan kepatuhan melalui audit berkala.
-      </div>
-    `;
+    recsNode = el(
+      "div",
+      { className: "alert alert-info" },
+      "Seluruh butir kontrol dijawab ",
+      el("strong", null, "Ya (100)"),
+      ". Tidak ada rekomendasi perbaikan yang tertunda — pertahankan kepatuhan melalui audit berkala."
+    );
   } else {
-    recsHtml = Array.from(groupedRecommendations.entries())
-      .map(
-        ([domainName, items]) => `
-        <div class="rec-domain-card">
-          <div class="rec-domain-header">${escapeHtml(domainName)} (${items.length} temuan)</div>
-          ${items
-            .map((item) => {
-              const isNo = item.jawaban === "TIDAK";
-              return `
-                <div class="rec-item">
-                  <div class="section-header">
-                    <span class="mono history-meta">Butir #${item.urutan}</span>
-                    <span class="badge ${isNo ? "badge-rose" : "badge-amber"}">
-                      Jawaban: ${isNo ? "Tidak (0)" : "Sebagian (50)"}
-                    </span>
-                  </div>
-                  <div style="font-weight:600;">${escapeHtml(item.teksPertanyaan)}</div>
-                  <div class="history-meta"><strong>Rekomendasi:</strong> ${escapeHtml(item.rekomendasi)}</div>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      `
+    recsNode = el(
+      "div",
+      { className: "stack-md" },
+      Array.from(groupedRecommendations.entries()).map(([domainName, items]) =>
+        el(
+          "div",
+          { className: "rec-domain-card" },
+          el("div", { className: "rec-domain-header" }, `${domainName} (${items.length} temuan)`),
+          items.map((item) => {
+            const isNo = item.jawaban === "TIDAK";
+            return el(
+              "div",
+              { className: "rec-item" },
+              el(
+                "div",
+                { className: "section-header" },
+                el("span", { className: "mono history-meta" }, `Butir #${item.urutan}`),
+                el(
+                  "span",
+                  { className: `badge ${isNo ? "badge-rose" : "badge-amber"}` },
+                  `Jawaban: ${isNo ? "Tidak (0)" : "Sebagian (50)"}`
+                )
+              ),
+              el("div", { style: { fontWeight: "600" } }, item.teksPertanyaan),
+              el(
+                "div",
+                { className: "history-meta" },
+                el("strong", null, "Rekomendasi: "),
+                item.rekomendasi
+              )
+            );
+          })
+        )
       )
-      .join("");
+    );
   }
 
-  return `
-    <div class="stack-lg">
-      <!-- Kop Laporan Khusus Saat Cetak PDF -->
-      <div class="print-only-header">
-        <div>
-          <h1>Laporan Hasil Penilaian Keamanan Informasi</h1>
-          <p>Kerangka Kerja 5 Domain Kontrol · ISO/IEC 27001 Self-Assessment</p>
-        </div>
-        <div style="text-align:right;">
-          <p><strong>Penilai:</strong> ${escapeHtml(assessment.userNama || "Pengguna")}</p>
-          <p><strong>Tanggal:</strong> ${escapeHtml(formatTimestamp(assessment.createdAt))}</p>
-        </div>
-      </div>
-
-      <div class="section-header no-print">
-        <div>
-          <h3>Hasil Penilaian Keamanan Informasi</h3>
-          <div class="history-meta">
-            Penilai: ${escapeHtml(assessment.userNama || "Pengguna")} · ${escapeHtml(formatTimestamp(assessment.createdAt))}
-          </div>
-        </div>
-        <div class="actions-row">
-          <button type="button" class="btn btn-outline" data-action="goto-dashboard">Kembali ke Beranda</button>
-          <button type="button" class="btn btn-primary" data-action="print-report">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="6 9 6 2 18 2 18 9" />
-              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-              <rect x="6" y="14" width="12" height="8" />
-            </svg>
-            <span>Cetak / Simpan PDF</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Ringkasan Skor Utama -->
-      <div class="card result-summary">
-        <div>
-          <span class="eyebrow-badge">SKOR KEMATANGAN KESELURUHAN</span>
-          <div class="score-dial" style="margin-top:8px;">
-            <span class="score-number">${escapeHtml(formatScore(assessment.skorTotal))}</span>
-            <span class="score-max">/ 100</span>
-          </div>
-          <p class="history-meta" style="margin:8px 0 0;max-width:520px;">
-            ${escapeHtml(maturity.description)}
-          </p>
-        </div>
-        <div style="text-align:right;">
-          <div class="history-meta" style="margin-bottom:6px;">Tingkat Kematangan</div>
-          <span class="badge badge-${maturity.tone}" style="font-size:1rem;padding:8px 16px;">
-            ${escapeHtml(assessment.tingkat || maturity.label)}
-          </span>
-        </div>
-      </div>
-
-      <!-- Grafik Batang Skor per Domain -->
-      <div class="card stack-md">
-        <div class="section-header">
-          <h3>Grafik Skor per Domain Keamanan</h3>
-          <span class="history-meta">Ambang: Rendah (&lt;40) · Sedang (40–69) · Tinggi (70–100)</span>
-        </div>
-        <div class="bar-chart">
-          ${orderedDomainEntries
-            .map(([domainName, rawVal]) => {
-              const val = Math.max(0, Math.min(100, Number(rawVal || 0)));
-              const meta = getMaturityMeta(val);
-              return `
-                <div class="bar-row">
-                  <div class="bar-meta">
-                    <span>${escapeHtml(domainName)}</span>
-                    <span class="mono">${escapeHtml(formatScore(val))} / 100 (${escapeHtml(meta.label)})</span>
-                  </div>
-                  <div class="bar-track" role="progressbar" aria-valuenow="${val}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="bar-fill bar-${meta.tone}" style="width:${val}%;"></div>
-                  </div>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-
-      <!-- Rekomendasi Perbaikan Terkelompok -->
-      <div class="stack-md">
-        <h3>Rekomendasi Perbaikan Terkelompok</h3>
-        ${recsHtml}
-      </div>
-    </div>
-  `;
+  return el(
+    "div",
+    { className: "stack-lg" },
+    el(
+      "div",
+      { className: "print-only-header" },
+      el(
+        "div",
+        null,
+        el("h1", null, "Laporan Hasil Penilaian Keamanan Informasi"),
+        el("p", null, "Kerangka Kerja 5 Domain Kontrol · ISO/IEC 27001 Self-Assessment")
+      ),
+      el(
+        "div",
+        { style: { textAlign: "right" } },
+        el("p", null, el("strong", null, "Penilai: "), assessment.userNama || "Pengguna"),
+        el("p", null, el("strong", null, "Tanggal: "), formatTimestamp(assessment.createdAt))
+      )
+    ),
+    el(
+      "div",
+      { className: "section-header no-print" },
+      el(
+        "div",
+        null,
+        el("h3", null, "Hasil Penilaian Keamanan Informasi"),
+        el(
+          "div",
+          { className: "history-meta" },
+          `Penilai: ${assessment.userNama || "Pengguna"} · ${formatTimestamp(assessment.createdAt)}`
+        )
+      ),
+      el(
+        "div",
+        { className: "actions-row" },
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-outline",
+            dataset: { action: "goto-dashboard" }
+          },
+          "Kembali ke Beranda"
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-primary",
+            dataset: { action: "print-report" }
+          },
+          printerIcon(),
+          el("span", null, "Cetak / Simpan PDF")
+        )
+      )
+    ),
+    el(
+      "div",
+      { className: "card result-summary" },
+      el(
+        "div",
+        null,
+        el("span", { className: "eyebrow-badge" }, "SKOR KEMATANGAN KESELURUHAN"),
+        el(
+          "div",
+          { className: "score-dial", style: { marginTop: "8px" } },
+          el("span", { className: "score-number" }, formatScore(assessment.skorTotal)),
+          el("span", { className: "score-max" }, "/ 100")
+        ),
+        el(
+          "p",
+          { className: "history-meta", style: { margin: "8px 0 0", maxWidth: "520px" } },
+          maturity.description
+        )
+      ),
+      el(
+        "div",
+        { style: { textAlign: "right" } },
+        el("div", { className: "history-meta", style: { marginBottom: "6px" } }, "Tingkat Kematangan"),
+        el(
+          "span",
+          {
+            className: `badge badge-${maturity.tone}`,
+            style: { fontSize: "1rem", padding: "8px 16px" }
+          },
+          assessment.tingkat || maturity.label
+        )
+      )
+    ),
+    el(
+      "div",
+      { className: "card stack-md" },
+      el(
+        "div",
+        { className: "section-header" },
+        el("h3", null, "Grafik Skor per Domain Keamanan"),
+        el("span", { className: "history-meta" }, "Ambang: Rendah (<40) · Sedang (40–69) · Tinggi (70–100)")
+      ),
+      el(
+        "div",
+        { className: "bar-chart" },
+        orderedDomainEntries.map(([domainName, rawVal]) => {
+          const val = Math.max(0, Math.min(100, Number(rawVal || 0)));
+          const meta = getMaturityMeta(val);
+          return el(
+            "div",
+            { className: "bar-row" },
+            el(
+              "div",
+              { className: "bar-meta" },
+              el("span", null, domainName),
+              el("span", { className: "mono" }, `${formatScore(val)} / 100 (${meta.label})`)
+            ),
+            el(
+              "div",
+              {
+                className: "bar-track",
+                role: "progressbar",
+                "aria-valuenow": val,
+                "aria-valuemin": "0",
+                "aria-valuemax": "100"
+              },
+              el("div", { className: `bar-fill bar-${meta.tone}`, style: { width: `${val}%` } })
+            )
+          );
+        })
+      )
+    ),
+    el("div", { className: "stack-md" }, el("h3", null, "Rekomendasi Perbaikan Terkelompok"), recsNode)
+  );
 }
 
 /**
@@ -449,166 +665,267 @@ export function renderResultView(state, groupedRecommendations) {
  */
 export function renderAdminView(state) {
   const activeTab = state.adminTab || "recap";
-
   const recapRows = state.adminAssessments ?? [];
   const questions = state.questions ?? [];
 
-  let tabBody = "";
+  let tabBody;
   if (activeTab === "recap") {
     if (state.adminRecapLoading) {
-      tabBody = `<div class="card card-compact"><span class="history-meta">Memuat rekap seluruh penilaian pengguna...</span></div>`;
+      tabBody = el(
+        "div",
+        { className: "card card-compact" },
+        el("span", { className: "history-meta" }, "Memuat rekap seluruh penilaian pengguna...")
+      );
     } else if (state.adminRecapError) {
       tabBody = renderSectionError(state.adminRecapError, "retry-admin-recap");
     } else if (recapRows.length === 0) {
-      tabBody = `<div class="card card-compact"><span class="history-meta">Belum ada data penilaian dari pengguna mana pun.</span></div>`;
+      tabBody = el(
+        "div",
+        { className: "card card-compact" },
+        el("span", { className: "history-meta" }, "Belum ada data penilaian dari pengguna mana pun.")
+      );
     } else {
       const avgAll =
         recapRows.reduce((s, r) => s + Number(r.skorTotal || 0), 0) / recapRows.length;
-      tabBody = `
-        <div class="stack-md">
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-label">Total Penilaian Masuk</div>
-              <div class="stat-value">${recapRows.length}</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Rata-rata Skor Seluruh Audit</div>
-              <div class="stat-value">${escapeHtml(formatScore(avgAll))}</div>
-            </div>
-          </div>
-
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Penilai</th>
-                  <th>Tanggal</th>
-                  <th>Skor</th>
-                  <th>Tingkat</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${recapRows
-                  .map((row) => {
-                    const meta = getMaturityMeta(row.skorTotal);
-                    return `
-                      <tr>
-                        <td><strong>${escapeHtml(row.userNama || "Pengguna")}</strong></td>
-                        <td>${escapeHtml(formatTimestamp(row.createdAt))}</td>
-                        <td class="mono"><strong>${escapeHtml(formatScore(row.skorTotal))}</strong></td>
-                        <td><span class="badge badge-${meta.tone}">${escapeHtml(meta.label)}</span></td>
-                        <td>
-                          <div class="actions-row">
-                            <button type="button" class="btn btn-outline btn-sm" data-action="open-admin-assessment" data-id="${escapeHtml(row.id)}">
-                              Detail
-                            </button>
-                            <button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-assessment" data-id="${escapeHtml(row.id)}">
-                              Hapus
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    `;
-                  })
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
+      tabBody = el(
+        "div",
+        { className: "stack-md" },
+        el(
+          "div",
+          { className: "stats-grid" },
+          el(
+            "div",
+            { className: "stat-card" },
+            el("div", { className: "stat-label" }, "Total Penilaian Masuk"),
+            el("div", { className: "stat-value" }, String(recapRows.length))
+          ),
+          el(
+            "div",
+            { className: "stat-card" },
+            el("div", { className: "stat-label" }, "Rata-rata Skor Seluruh Audit"),
+            el("div", { className: "stat-value" }, formatScore(avgAll))
+          )
+        ),
+        el(
+          "div",
+          { className: "table-wrap" },
+          el(
+            "table",
+            { className: "data-table" },
+            el(
+              "thead",
+              null,
+              el(
+                "tr",
+                null,
+                el("th", null, "Penilai"),
+                el("th", null, "Tanggal"),
+                el("th", null, "Skor"),
+                el("th", null, "Tingkat"),
+                el("th", null, "Aksi")
+              )
+            ),
+            el(
+              "tbody",
+              null,
+              recapRows.map((row) => {
+                const meta = getMaturityMeta(row.skorTotal);
+                return el(
+                  "tr",
+                  null,
+                  el("td", null, el("strong", null, row.userNama || "Pengguna")),
+                  el("td", null, formatTimestamp(row.createdAt)),
+                  el("td", { className: "mono" }, el("strong", null, formatScore(row.skorTotal))),
+                  el("td", null, el("span", { className: `badge badge-${meta.tone}` }, meta.label)),
+                  el(
+                    "td",
+                    null,
+                    el(
+                      "div",
+                      { className: "actions-row" },
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          className: "btn btn-outline btn-sm",
+                          dataset: { action: "open-admin-assessment", id: row.id }
+                        },
+                        "Detail"
+                      ),
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          className: "btn btn-danger-outline btn-sm",
+                          dataset: { action: "delete-assessment", id: row.id }
+                        },
+                        "Hapus"
+                      )
+                    )
+                  )
+                );
+              })
+            )
+          )
+        )
+      );
     }
   } else {
-    tabBody = `
-      <div class="stack-md">
-        <div class="section-header">
-          <div>
-            <strong>Manajemen Bank Pertanyaan (${questions.length} butir)</strong>
-            <div class="history-meta">Tambah, ubah, hapus soal, atau muat 20 soal standar ISO/IEC 27001.</div>
-          </div>
-          <div class="actions-row">
-            <button type="button" class="btn btn-outline-primary btn-sm" data-action="seed-default-questions" ${state.seedingQuestions ? "disabled" : ""}>
-              ${state.seedingQuestions ? "Memuat..." : "Muat 20 Soal Bawaan"}
-            </button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="open-add-question">
-              + Tambah Soal
-            </button>
-          </div>
-        </div>
-
-        ${state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : ""}
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Urutan</th>
-                <th>Domain</th>
-                <th>Pertanyaan & Rekomendasi</th>
-                <th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${questions
-                .map(
-                  (q) => `
-                  <tr>
-                    <td class="mono">#${q.urutan}</td>
-                    <td><strong>${escapeHtml(q.domainNama)}</strong></td>
-                    <td>
-                      <div style="font-weight:600;">${escapeHtml(q.teksPertanyaan)}</div>
-                      <div class="history-meta" style="margin-top:4px;">Rekomendasi: ${escapeHtml(q.rekomendasi)}</div>
-                    </td>
-                    <td>
-                      <div class="actions-row">
-                        ${
-                          state.usingStarterFallback
-                            ? `<span class="history-meta">Klik Muat 20 Soal terlebih dahulu</span>`
-                            : `
-                              <button type="button" class="btn btn-outline btn-sm" data-action="edit-question" data-id="${escapeHtml(q.id)}">Edit</button>
-                              <button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-question" data-id="${escapeHtml(q.id)}">Hapus</button>
-                            `
-                        }
-                      </div>
-                    </td>
-                  </tr>
-                `
+    tabBody = el(
+      "div",
+      { className: "stack-md" },
+      el(
+        "div",
+        { className: "section-header" },
+        el(
+          "div",
+          null,
+          el("strong", null, `Manajemen Bank Pertanyaan (${questions.length} butir)`),
+          el(
+            "div",
+            { className: "history-meta" },
+            "Tambah, ubah, hapus soal, atau muat 20 soal standar ISO/IEC 27001."
+          )
+        ),
+        el(
+          "div",
+          { className: "actions-row" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-outline-primary btn-sm",
+              dataset: { action: "seed-default-questions" },
+              disabled: state.seedingQuestions
+            },
+            state.seedingQuestions ? "Memuat..." : "Muat 20 Soal Bawaan"
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              dataset: { action: "open-add-question" }
+            },
+            "+ Tambah Soal"
+          )
+        )
+      ),
+      state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+      el(
+        "div",
+        { className: "table-wrap" },
+        el(
+          "table",
+          { className: "data-table" },
+          el(
+            "thead",
+            null,
+            el(
+              "tr",
+              null,
+              el("th", null, "Urutan"),
+              el("th", null, "Domain"),
+              el("th", null, "Pertanyaan & Rekomendasi"),
+              el("th", null, "Aksi")
+            )
+          ),
+          el(
+            "tbody",
+            null,
+            questions.map((q) =>
+              el(
+                "tr",
+                null,
+                el("td", { className: "mono" }, `#${q.urutan}`),
+                el("td", null, el("strong", null, q.domainNama)),
+                el(
+                  "td",
+                  null,
+                  el("div", { style: { fontWeight: "600" } }, q.teksPertanyaan),
+                  el(
+                    "div",
+                    { className: "history-meta", style: { marginTop: "4px" } },
+                    `Rekomendasi: ${q.rekomendasi}`
+                  )
+                ),
+                el(
+                  "td",
+                  null,
+                  el(
+                    "div",
+                    { className: "actions-row" },
+                    state.usingStarterFallback
+                      ? el("span", { className: "history-meta" }, "Klik Muat 20 Soal terlebih dahulu")
+                      : [
+                          el(
+                            "button",
+                            {
+                              type: "button",
+                              className: "btn btn-outline btn-sm",
+                              dataset: { action: "edit-question", id: q.id }
+                            },
+                            "Edit"
+                          ),
+                          el(
+                            "button",
+                            {
+                              type: "button",
+                              className: "btn btn-danger-outline btn-sm",
+                              dataset: { action: "delete-question", id: q.id }
+                            },
+                            "Hapus"
+                          )
+                        ]
+                  )
                 )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
+              )
+            )
+          )
+        )
+      )
+    );
   }
 
-  return `
-    <div class="stack-lg">
-      <div class="section-header">
-        <div>
-          <span class="eyebrow-badge">PANEL ADMINISTRATOR</span>
-          <h3 style="margin-top:4px;">Rekap Audit & Manajemen Bank Soal</h3>
-        </div>
-        <div class="segmented-tabs" style="margin:0;min-width:290px;" role="tablist">
-          <button
-            type="button"
-            class="seg-tab ${activeTab === "recap" ? "active" : ""}"
-            data-action="switch-admin-tab"
-            data-tab="recap"
-          >
-            Rekap Penilaian
-          </button>
-          <button
-            type="button"
-            class="seg-tab ${activeTab === "questions" ? "active" : ""}"
-            data-action="switch-admin-tab"
-            data-tab="questions"
-          >
-            Manajemen Soal
-          </button>
-        </div>
-      </div>
-      ${tabBody}
-    </div>
-  `;
+  return el(
+    "div",
+    { className: "stack-lg" },
+    el(
+      "div",
+      { className: "section-header" },
+      el(
+        "div",
+        null,
+        el("span", { className: "eyebrow-badge" }, "PANEL ADMINISTRATOR"),
+        el("h3", { style: { marginTop: "4px" } }, "Rekap Audit & Manajemen Bank Soal")
+      ),
+      el(
+        "div",
+        {
+          className: "segmented-tabs",
+          style: { margin: "0", minWidth: "290px" },
+          role: "tablist"
+        },
+        el(
+          "button",
+          {
+            type: "button",
+            className: `seg-tab ${activeTab === "recap" ? "active" : ""}`,
+            dataset: { action: "switch-admin-tab", tab: "recap" }
+          },
+          "Rekap Penilaian"
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: `seg-tab ${activeTab === "questions" ? "active" : ""}`,
+            dataset: { action: "switch-admin-tab", tab: "questions" }
+          },
+          "Manajemen Soal"
+        )
+      )
+    ),
+    tabBody
+  );
 }

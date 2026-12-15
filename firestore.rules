@@ -54,14 +54,49 @@ service cloud.firestore {
         && data.rekomendasi is string && data.rekomendasi.size() >= 5 && data.rekomendasi.size() <= 800;
     }
 
+    function isValidAnswerItem(item) {
+      return item is map
+        && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
+        && item.keys().hasOnly(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
+        && item.questionId is string && item.questionId.size() >= 1 && item.questionId.size() <= 128
+        && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
+        && item.domainNama is string && item.domainNama.size() >= 2 && item.domainNama.size() <= 100
+        && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
+        && item.teksPertanyaan is string && item.teksPertanyaan.size() >= 5 && item.teksPertanyaan.size() <= 500
+        && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800
+        && item.jawaban in ['YA', 'SEBAGIAN', 'TIDAK']
+        && item.skor in [0, 50, 100]
+        && (
+          (item.jawaban == 'YA' && item.skor == 100)
+          || (item.jawaban == 'SEBAGIAN' && item.skor == 50)
+          || (item.jawaban == 'TIDAK' && item.skor == 0)
+        );
+    }
+
     function isValidAssessment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100
         && (data.skorTotal is int || data.skorTotal is float) && data.skorTotal >= 0 && data.skorTotal <= 100
         && data.tingkat in ['Rendah', 'Sedang', 'Tinggi']
+        && (
+          (data.skorTotal < 40 && data.tingkat == 'Rendah')
+          || (data.skorTotal >= 40 && data.skorTotal < 70 && data.tingkat == 'Sedang')
+          || (data.skorTotal >= 70 && data.tingkat == 'Tinggi')
+        )
         && data.skorDomain is map && data.skorDomain.size() >= 1 && data.skorDomain.size() <= 10
+        && (data.skorDomain.values()[0] is int || data.skorDomain.values()[0] is float)
+        && data.skorDomain.values()[0] >= 0 && data.skorDomain.values()[0] <= 100
         && data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50
-        && data.answers[0] is map;
+        && isValidAnswerItem(data.answers[0])
+        && isValidAnswerItem(data.answers[data.answers.size() - 1])
+        && (data.answers.size() < 2 || isValidAnswerItem(data.answers[1]))
+        && (data.answers.size() < 3 || isValidAnswerItem(data.answers[2]))
+        && (data.answers.size() < 4 || isValidAnswerItem(data.answers[3]))
+        && (data.answers.size() < 5 || isValidAnswerItem(data.answers[4]))
+        && (data.answers.size() < 6 || isValidAnswerItem(data.answers[5]))
+        && (data.answers.size() < 10 || isValidAnswerItem(data.answers[9]))
+        && (data.answers.size() < 15 || isValidAnswerItem(data.answers[14]))
+        && (data.answers.size() < 20 || isValidAnswerItem(data.answers[19]));
     }
 
     // Profil pengguna: isolasi PII & pencegahan privilege escalation

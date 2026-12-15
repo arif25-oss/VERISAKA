@@ -44,3 +44,12 @@
 -keepnames class kotlinx.coroutines.android.AndroidExceptionPreHandler
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory
 -dontwarn kotlinx.coroutines.**
+
+# Hapus otomatis log debugging (v, d, i) pada build release R8
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+

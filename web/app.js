@@ -33,6 +33,8 @@ import {
   computeAssessment,
   getDomainById,
   groupRecommendations,
+  isValidDocId,
+  sanitizeText,
   translateFirebaseError
 } from "./data-scoring.js";
 import {
@@ -198,13 +200,14 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
   }
 
   const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna Audit";
-  const cleanName = (explicitName || firebaseUser.displayName || fallbackName).trim().slice(0, 100);
+  const cleanName = sanitizeText(explicitName || firebaseUser.displayName || fallbackName, 100) || "Pengguna Audit";
+  const safeEmail = sanitizeText(normalizedEmail || "user@audit.uas", 160);
   const assignedRole = isBootstrappedAdmin ? "admin" : "pengguna";
 
   const payload = {
     userId: firebaseUser.uid,
-    nama: cleanName || "Pengguna Audit",
-    email: normalizedEmail || "user@audit.uas",
+    nama: cleanName,
+    email: safeEmail,
     role: assignedRole,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
@@ -371,13 +374,26 @@ async function handleSubmitAssessment() {
   try {
     const computed = computeAssessment(appState.questions, appState.selectedAnswers);
     const newDocRef = doc(collection(db, "assessments"));
+    const cleanUserNama =
+      sanitizeText(appState.profile?.nama || appState.user.displayName || "Pengguna Audit", 100) ||
+      "Pengguna Audit";
+    const sanitizedAnswers = computed.answers.map((ans) => ({
+      questionId: sanitizeText(ans.questionId, 128),
+      domainId: Math.min(5, Math.max(1, Number(ans.domainId) || 1)),
+      domainNama: sanitizeText(ans.domainNama, 100),
+      urutan: Math.min(50, Math.max(1, Number(ans.urutan) || 1)),
+      teksPertanyaan: sanitizeText(ans.teksPertanyaan, 500),
+      jawaban: ["YA", "SEBAGIAN", "TIDAK"].includes(ans.jawaban) ? ans.jawaban : "TIDAK",
+      skor: [0, 50, 100].includes(Number(ans.skor)) ? Number(ans.skor) : 0,
+      rekomendasi: sanitizeText(ans.rekomendasi, 800)
+    }));
     const payload = {
       userId: appState.user.uid,
-      userNama: (appState.profile?.nama || appState.user.displayName || "Pengguna Audit").slice(0, 100),
+      userNama: cleanUserNama,
       skorTotal: computed.skorTotal,
       tingkat: computed.tingkat,
       skorDomain: computed.skorDomain,
-      answers: computed.answers,
+      answers: sanitizedAnswers,
       createdAt: serverTimestamp()
     };
 
@@ -493,18 +509,18 @@ function navigateTo(route) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-/** Merender konten hanya untuk halaman yang sedang aktif. */
+/** Merender konten hanya untuk halaman yang sedang aktif menggunakan DOM nodes aman (tanpa innerHTML). */
 function renderActivePage() {
   if (!appState.user) return;
   if (appState.route === "dashboard") {
-    dom.viewDashboard.innerHTML = renderDashboardView(appState);
+    dom.viewDashboard.replaceChildren(renderDashboardView(appState));
   } else if (appState.route === "questionnaire") {
-    dom.viewQuestionnaire.innerHTML = renderQuestionnaireView(appState);
+    dom.viewQuestionnaire.replaceChildren(renderQuestionnaireView(appState));
   } else if (appState.route === "result") {
     const grouped = groupRecommendations(appState.activeAssessment);
-    dom.viewResult.innerHTML = renderResultView(appState, grouped);
+    dom.viewResult.replaceChildren(renderResultView(appState, grouped));
   } else if (appState.route === "admin") {
-    dom.viewAdmin.innerHTML = renderAdminView(appState);
+    dom.viewAdmin.replaceChildren(renderAdminView(appState));
   }
 }
 
@@ -575,7 +591,7 @@ async function handleAppClick(event) {
     if (found) openQuestionModal(found);
   } else if (action === "delete-question") {
     const id = target.dataset.id;
-    if (!id || !window.confirm("Hapus pertanyaan audit ini dari Firestore?")) return;
+    if (!isValidDocId(id) || !window.confirm("Hapus pertanyaan audit ini dari Firestore?")) return;
     try {
       await deleteDoc(doc(db, "questions", id));
       showToast("Pertanyaan berhasil dihapus.");
@@ -585,7 +601,7 @@ async function handleAppClick(event) {
     }
   } else if (action === "delete-assessment") {
     const id = target.dataset.id;
-    if (!id || !window.confirm("Hapus catatan penilaian ini secara permanen?")) return;
+    if (!isValidDocId(id) || !window.confirm("Hapus catatan penilaian ini secara permanen?")) return;
     try {
       await deleteDoc(doc(db, "assessments", id));
       showToast("Riwayat penilaian berhasil dihapus.");
@@ -678,15 +694,30 @@ function bindStaticEvents() {
     e.preventDefault();
     dom.questionFormError.classList.add("hidden");
 
-    const id = dom.qId.value.trim();
+    const id = sanitizeText(dom.qId.value, 128);
     const domainId = Number(dom.qDomain.value);
-    const domainNama = getDomainById(domainId).nama;
+    const domainNama = sanitizeText(getDomainById(domainId).nama, 100);
     const urutan = Number(dom.qUrutan.value);
-    const teksPertanyaan = dom.qTeks.value.trim();
-    const rekomendasi = dom.qRekomendasi.value.trim();
+    const teksPertanyaan = sanitizeText(dom.qTeks.value, 500);
+    const rekomendasi = sanitizeText(dom.qRekomendasi.value, 800);
 
+    if (!Number.isInteger(domainId) || domainId < 1 || domainId > 5) {
+      dom.questionFormError.textContent = "Domain keamanan harus bernilai 1 sampai 5.";
+      dom.questionFormError.classList.remove("hidden");
+      return;
+    }
+    if (!Number.isInteger(urutan) || urutan < 1 || urutan > 50) {
+      dom.questionFormError.textContent = "Nomor urutan soal harus antara 1 sampai 50.";
+      dom.questionFormError.classList.remove("hidden");
+      return;
+    }
     if (teksPertanyaan.length < 5 || rekomendasi.length < 5) {
       dom.questionFormError.textContent = "Pertanyaan dan rekomendasi minimal 5 karakter.";
+      dom.questionFormError.classList.remove("hidden");
+      return;
+    }
+    if (id && !isValidDocId(id)) {
+      dom.questionFormError.textContent = "Format ID pertanyaan tidak valid.";
       dom.questionFormError.classList.remove("hidden");
       return;
     }
