@@ -53,6 +53,51 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Siapkan app/google-services.json bila tidak ada di repositori
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Menggunakan app/google-services.json dari repositori."
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "app/google-services.json dibuat dari GitHub Secret GOOGLE_SERVICES_JSON."
+          elif [ -f web/firebase-config.js ]; then
+            echo "app/google-services.json tidak ada di repositori; menyusun ulang dari web/firebase-config.js..."
+            node -e '
+              const fs = require("fs");
+              const src = fs.readFileSync("web/firebase-config.js", "utf8");
+              const pick = (k) => {
+                const m = src.match(new RegExp(k + "\\s*:\\s*\"([^\"]+)\""));
+                return m ? m[1] : "";
+              };
+              const gs = {
+                project_info: {
+                  project_number: pick("messagingSenderId"),
+                  project_id: pick("projectId"),
+                  storage_bucket: pick("storageBucket")
+                },
+                client: [
+                  {
+                    client_info: {
+                      mobilesdk_app_id: pick("appId"),
+                      android_client_info: {
+                        package_name: "com.aistudio.securityaudit.kmpqzv"
+                      }
+                    },
+                    api_key: [{ current_key: pick("apiKey") }]
+                  }
+                ],
+                configuration_version: "1"
+              };
+              fs.writeFileSync("app/google-services.json", JSON.stringify(gs, null, 2));
+              console.log("app/google-services.json berhasil disiapkan untuk project:", gs.project_info.project_id);
+            '
+          else
+            echo "ERROR: app/google-services.json tidak ditemukan dan tidak ada fallback konfigurasi."
+            exit 1
+          fi
+
       - name: Beri izin eksekusi Gradle Wrapper & bangun assembleRelease
         run: |
           chmod +x gradlew
