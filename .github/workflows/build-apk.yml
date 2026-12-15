@@ -17,6 +17,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Repositori GitHub menggunakan object format SHA-256 sehingga git lokal harus memakai sha256
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   build-release-apk:
     name: Bangun & Tanda Tangani APK Release

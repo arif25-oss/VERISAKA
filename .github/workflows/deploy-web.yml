@@ -19,6 +19,10 @@ concurrency:
   group: "pages"
   cancel-in-progress: false
 
+env:
+  # Repositori GitHub menggunakan object format SHA-256 sehingga git lokal harus memakai sha256
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   deploy-pages:
     name: Publikasikan Aplikasi Web ke GitHub Pages
