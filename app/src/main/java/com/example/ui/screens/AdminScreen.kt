@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,10 +65,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ScoringEngine
 import com.example.model.AuditQuestion
+import com.example.model.MaturityLevel
 import com.example.model.QuestionOption
 import com.example.model.SecurityAssessment
 import com.example.model.SecurityDomain
@@ -76,6 +81,7 @@ import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
+import com.example.ui.theme.TabularScoreStyle
 
 private data class EditableOptionDraft(
     val key: String,
@@ -86,9 +92,9 @@ private data class EditableOptionDraft(
 
 /**
  * Panel Admin khusus pengguna dengan role `admin` untuk memantau rekap penilaian seluruh pengguna
- * serta mengelola (tambah/ubah soal & opsi jawaban dinamis/hapus/seed) bank soal di Firestore `questions`.
+ * serta mengelola (tambah/ubah soal & opsi jawaban dinamis/hapus/muat standar) bank soal aktif.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdminScreen(
     adminAssessmentsState: UiState<List<SecurityAssessment>>,
@@ -157,7 +163,7 @@ fun AdminScreen(
     questionToDelete?.let { q ->
         ConfirmActionDialog(
             title = "Hapus Pertanyaan?",
-            message = "Pertanyaan No. ${q.urutan} (${q.domainNama}) akan dihapus dari bank soal Firestore.",
+            message = "Pertanyaan No. ${q.urutan} (${q.domainNama}) akan dihapus dari bank soal aktif.",
             confirmLabel = "Hapus",
             isDestructive = true,
             onConfirm = {
@@ -216,6 +222,12 @@ fun AdminScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (adminAssessmentsState is UiState.Success && adminAssessmentsState.data.isNotEmpty()) {
+                    item(key = "admin_recap_stats") {
+                        AdminRecapStatsCard(assessments = adminAssessmentsState.data)
+                    }
+                }
+
                 item {
                     OutlinedTextField(
                         value = searchQuery,
@@ -350,7 +362,7 @@ fun AdminScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Koleksi `questions` di Firestore masih kosong. Anda dapat langsung menekan ikon Edit pada soal di bawah untuk menyimpannya, atau tekan 'Muat $missingDefaultQuestionsCount Soal' untuk memuat seluruh soal standar.",
+                                text = "Bank soal tersimpan masih kosong. Anda dapat langsung menekan ikon Edit pada soal di bawah untuk menyimpannya, atau tekan 'Muat $missingDefaultQuestionsCount Soal' untuk memuat seluruh soal standar.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -467,6 +479,104 @@ fun AdminScreen(
             }
         }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminRecapStatsCard(assessments: List<SecurityAssessment>) {
+    val auditColors = LocalAuditColors.current
+    val total = assessments.size
+    val avgScore = remember(assessments) {
+        assessments.map { it.skorTotal }.average()
+    }
+    val tinggiCount = remember(assessments) {
+        assessments.count { MaturityLevel.fromString(it.tingkat) == MaturityLevel.TINGGI }
+    }
+    val sedangCount = remember(assessments) {
+        assessments.count { MaturityLevel.fromString(it.tingkat) == MaturityLevel.SEDANG }
+    }
+    val rendahCount = remember(assessments) {
+        assessments.count { MaturityLevel.fromString(it.tingkat) == MaturityLevel.RENDAH }
+    }
+    val avgColor = when (MaturityLevel.fromScore(avgScore)) {
+        MaturityLevel.TINGGI -> auditColors.tinggiText
+        MaturityLevel.SEDANG -> auditColors.sedangText
+        MaturityLevel.RENDAH -> auditColors.rendahText
+    }
+
+    EnterpriseCard {
+        Text(
+            text = "RINGKASAN STATISTIK ORGANISASI",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Total Penilaian",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = total.toString(),
+                    style = TabularScoreStyle.copy(
+                        fontSize = MaterialTheme.typography.headlineSmall.fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Rata-rata Skor",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${ScoringEngine.formatScore(avgScore)}%",
+                    style = TabularScoreStyle.copy(
+                        fontSize = MaterialTheme.typography.headlineSmall.fontSize,
+                        color = avgColor
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = auditColors.border)
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AdminTierPill("$tinggiCount Tinggi", auditColors.tinggiContainer, auditColors.tinggiText)
+            AdminTierPill("$sedangCount Sedang", auditColors.sedangContainer, auditColors.sedangText)
+            AdminTierPill("$rendahCount Rendah", auditColors.rendahContainer, auditColors.rendahText)
+        }
+    }
+}
+
+@Composable
+private fun AdminTierPill(
+    label: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }
 

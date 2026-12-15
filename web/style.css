@@ -453,14 +453,23 @@ body {
 
 .shield-emblem {
   position: relative;
-  width: 68px;
-  height: 68px;
-  border-radius: 20px;
-  display: grid;
-  place-items: center;
-  background: var(--primary-container);
-  color: var(--primary);
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.brand-hero-logo {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.about-trigger-btn {
+  margin-top: 8px;
 }
 
 @keyframes shieldAura {
@@ -566,23 +575,6 @@ body {
   background: var(--border);
 }
 
-.quick-login-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-@media (max-width: 440px) {
-  .quick-login-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.quick-btn {
-  font-size: 0.84rem;
-  padding: 10px 12px;
-}
-
 /* ==========================================================================
    Shell Aplikasi & Navigasi
    ========================================================================== */
@@ -621,15 +613,60 @@ body {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--primary-container);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.about-brand-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.about-logo-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.about-philosophy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.about-pillar-block {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.about-pillar-block:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.about-pillar-block h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 700;
   color: var(--primary);
 }
 
-.brand-icon svg {
-  width: 22px;
-  height: 22px;
+.about-pillar-block p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 .brand-title {
@@ -890,6 +927,105 @@ body {
   font-weight: 700;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.summary-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.summary-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-score-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.trend-note {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.summary-footer-row {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.compliance-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.compliance-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.five-pillars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.five-pillar-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.five-pillar-item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.pillar-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 700;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pillar-insights-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pillar-insight-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.pillar-insight-row:first-child {
+  padding-top: 0;
+  border-top: none;
 }
 
 .empty-state {
@@ -1658,9 +1794,23 @@ body {
     margin-bottom: 16px;
   }
 
+  .print-brand-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .print-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
   .print-only-header h1 {
     margin: 0;
-    font-size: 16pt;
+    font-size: 15pt;
     color: #0f172a;
   }
 

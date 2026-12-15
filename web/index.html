@@ -8,11 +8,12 @@
     content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src 'self' https://gen-lang-client-0241660854.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';"
   />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Audit Keamanan — Penilaian Keamanan Informasi</title>
+  <title>VERISAKA — Verifikasi 5 Pilar Keamanan Informasi</title>
   <meta
     name="description"
-    content="Aplikasi penilaian mandiri tingkat kematangan keamanan informasi berbasis 5 domain kontrol ISO/IEC 27001."
+    content="VERISAKA — Aplikasi penilaian dan verifikasi tingkat kematangan 5 pilar kontrol keamanan informasi berbasis ISO/IEC 27001."
   />
+  <link rel="icon" type="image/png" href="./verisaka-logo.png" />
   <!-- Tipografi Enterprise Security Audit: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -34,34 +35,28 @@
   <!-- Layar Autentikasi (Masuk / Daftar Email & Password + Masuk Cepat + Google Opsional) -->
   <main id="auth-view" class="auth-layout hidden" aria-label="Halaman Autentikasi">
     <section class="auth-container">
-      <!-- Header Vektor Perisai Dinamis Mengikuti Tema -->
+      <!-- Header Logo Resmi VERISAKA -->
       <header class="auth-hero">
-        <div class="shield-aura-wrap" aria-hidden="true">
-          <div class="shield-aura-ring"></div>
-          <div class="shield-emblem">
-            <svg viewBox="0 0 64 64" fill="none" class="shield-svg">
-              <path
-                d="M32 6L10 15.5V30.8C10 44.8 19.4 56.9 32 60C44.6 56.9 54 44.8 54 30.8V15.5L32 6Z"
-                class="shield-fill"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M23.5 32.5L29.2 38.2L41 26.4"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
+        <div class="shield-emblem">
+          <img
+            src="./verisaka-logo.png"
+            alt="Logo VERISAKA"
+            class="brand-hero-logo"
+          />
         </div>
-        <span class="eyebrow-pill">ISO/IEC 27001 · 5 DOMAIN · 20 KONTROL</span>
-        <h1>Audit Keamanan Informasi</h1>
+        <span class="eyebrow-pill">ISO/IEC 27001 · 5 PILAR SAKA</span>
+        <h1>VERISAKA</h1>
         <p class="auth-subtitle">
-          Evaluasi tingkat kematangan kontrol keamanan siber organisasi Anda pada 5 domain utama secara terstruktur.
+          Verifikasi objektif 5 pilar keamanan informasi—terukur, tervalidasi, dan siap terbit laporan audit PDF resmi.
         </p>
+        <button id="btn-auth-about" type="button" class="btn btn-ghost btn-sm about-trigger-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span>Tentang VERISAKA</span>
+        </button>
       </header>
 
       <!-- Kartu Form Masuk & Daftar -->
@@ -143,34 +138,7 @@
           </button>
         </form>
 
-        <div class="divider-label"><span>atau masuk cepat demo</span></div>
-
-        <!-- 2 Tombol Masuk Cepat Admin & Pengguna -->
-        <div class="quick-login-grid">
-          <button
-            id="btn-quick-admin"
-            type="button"
-            class="btn btn-outline-primary quick-btn"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
-            <span>Masuk Cepat: Admin</span>
-          </button>
-
-          <button
-            id="btn-quick-user"
-            type="button"
-            class="btn btn-outline quick-btn"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            <span>Masuk Cepat: Pengguna</span>
-          </button>
-        </div>
+        <div class="divider-label"><span>atau</span></div>
 
         <button
           id="btn-google-signin"
@@ -194,15 +162,16 @@
     <header class="topbar no-print">
       <div class="topbar-inner">
         <div class="brand-wrap">
-          <div class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
+          <div class="brand-icon">
+            <img
+              src="./verisaka-logo.png"
+              alt="Logo VERISAKA"
+              class="brand-logo-img"
+            />
           </div>
           <div>
-            <div class="brand-title">Audit Keamanan</div>
-            <div class="brand-sub">Enterprise Security Assessment</div>
+            <div class="brand-title">VERISAKA</div>
+            <div class="brand-sub">Verifikasi 5 Pilar Keamanan Informasi</div>
           </div>
         </div>
 
@@ -244,6 +213,14 @@
         </nav>
 
         <div class="user-menu">
+          <button id="btn-topbar-about" type="button" class="btn btn-ghost btn-sm" aria-label="Tentang VERISAKA">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+            <span class="hide-xs">Tentang</span>
+          </button>
           <div class="user-info">
             <span id="header-user-name" class="user-name">Pengguna</span>
             <span id="header-user-role" class="role-badge">Pengguna</span>
@@ -379,6 +356,47 @@
       <div class="modal-actions mt-md">
         <button id="btn-confirm-cancel" type="button" class="btn btn-outline">Batal</button>
         <button id="btn-confirm-ok" type="button" class="btn btn-danger">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Filosofi Tentang VERISAKA -->
+  <div id="about-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <div class="about-brand-head">
+          <img src="./verisaka-logo.png" alt="Logo VERISAKA" class="brand-logo-img about-logo-img" />
+          <div>
+            <h2 id="about-modal-title">Filosofi VERISAKA</h2>
+            <p class="brand-sub">Verifikasi Objektif 5 Pilar Keamanan Informasi</p>
+          </div>
+        </div>
+        <button id="btn-close-about-modal" type="button" class="icon-btn" aria-label="Tutup dialog Tentang VERISAKA">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="about-philosophy-list">
+        <section class="about-pillar-block">
+          <h3>VERI — Verification / Veritas</h3>
+          <p>
+            Diambil dari kata Verification atau Veritas (verifikasi, validasi, dan pembuktian objektivitas data).
+            Mewakili proses penilaian terukur, pembuktian kepatuhan kontrol, hingga penerbitan laporan audit resmi (PDF).
+          </p>
+        </section>
+        <section class="about-pillar-block">
+          <h3>SAKA — Saka Guru (5 Pilar Penyangga)</h3>
+          <p>
+            Diambil dari istilah arsitektur klasik Nusantara yang berarti tiang utama atau pilar penyangga bangunan
+            (seperti Saka Guru). Jika satu pilar rapuh, seluruh struktur bangunan akan goyah—sama seperti tata kelola
+            keamanan informasi organisasi yang bergantung pada kekuatan seluruh pilar kontrolnya.
+          </p>
+        </section>
+      </div>
+      <div class="modal-actions mt-md">
+        <button id="btn-about-ok" type="button" class="btn btn-primary">Tutup</button>
       </div>
     </div>
   </div>

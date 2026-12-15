@@ -161,38 +161,38 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  const demoAdminDb = testEnv
-    .authenticatedContext("demo_admin_uid", { email: "admin@audit.uas", email_verified: false })
+  const unverifiedAdminAttemptDb = testEnv
+    .authenticatedContext("unverified_admin_uid", { email: "wmuhammadarif25@gmail.com", email_verified: false })
     .firestore();
-  await assertSucceeds(
-    demoAdminDb.collection("users").doc("demo_admin_uid").set({
-      userId: "demo_admin_uid",
-      nama: "Admin Audit",
-      email: "admin@audit.uas",
+  await assertFails(
+    unverifiedAdminAttemptDb.collection("users").doc("unverified_admin_uid").set({
+      userId: "unverified_admin_uid",
+      nama: "Unverified Admin",
+      email: "wmuhammadarif25@gmail.com",
       role: "admin",
       createdAt: now,
       updatedAt: now,
     })
   );
 
-  const demoUserDb = testEnv
-    .authenticatedContext("demo_user_uid", { email: "user@audit.uas", email_verified: false })
+  const regularUserDb = testEnv
+    .authenticatedContext("regular_user_uid", { email: "pengguna@example.com", email_verified: false })
     .firestore();
   await assertFails(
-    demoUserDb.collection("users").doc("demo_user_uid").set({
-      userId: "demo_user_uid",
+    regularUserDb.collection("users").doc("regular_user_uid").set({
+      userId: "regular_user_uid",
       nama: "Pengguna Audit",
-      email: "user@audit.uas",
+      email: "pengguna@example.com",
       role: "admin",
       createdAt: now,
       updatedAt: now,
     })
   );
   await assertSucceeds(
-    demoUserDb.collection("users").doc("demo_user_uid").set({
-      userId: "demo_user_uid",
+    regularUserDb.collection("users").doc("regular_user_uid").set({
+      userId: "regular_user_uid",
       nama: "Pengguna Audit",
-      email: "user@audit.uas",
+      email: "pengguna@example.com",
       role: "pengguna",
       createdAt: now,
       updatedAt: now,

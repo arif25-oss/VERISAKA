@@ -33,6 +33,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -177,6 +178,7 @@ private fun AuthenticatedAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val profileSyncError by viewModel.profileSyncError.collectAsStateWithLifecycle()
     val questionsState by viewModel.questionsState.collectAsStateWithLifecycle()
     val remoteQuestionsCount by viewModel.remoteQuestionsCount.collectAsStateWithLifecycle()
     val missingDefaultQuestionsCount by viewModel.missingDefaultQuestionsCount.collectAsStateWithLifecycle()
@@ -187,6 +189,7 @@ private fun AuthenticatedAppShell(
     val isSubmitting by viewModel.isSubmittingAssessment.collectAsStateWithLifecycle()
     val isAdminMutating by viewModel.isAdminMutating.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val feedbackIsError by viewModel.feedbackIsError.collectAsStateWithLifecycle()
 
     LaunchedEffect(feedbackMessage) {
         feedbackMessage?.let { msg ->
@@ -202,7 +205,7 @@ private fun AuthenticatedAppShell(
         currentDest?.hasRoute<AdminRoute>() == true
     val showTopLevelChrome = isAdmin && isTopLevel
 
-    val questionCount = (questionsState as? UiState.Success)?.data?.size ?: 20
+    val questionCount = ((questionsState as? UiState.Success)?.data?.size ?: 20).coerceAtMost(50)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
@@ -210,7 +213,23 @@ private fun AuthenticatedAppShell(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = if (feedbackIsError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.inverseSurface
+                        },
+                        contentColor = if (feedbackIsError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.inverseOnSurface
+                        }
+                    )
+                }
+            },
             bottomBar = {
                 if (showTopLevelChrome && !useNavRail) {
                     NavigationBar(
@@ -345,6 +364,7 @@ private fun AuthenticatedAppShell(
                         composable<DashboardRoute> {
                             DashboardScreen(
                                 profileState = profileState,
+                                profileSyncError = profileSyncError,
                                 historyState = historyState,
                                 questionCount = questionCount,
                                 onRetryProfile = { viewModel.refreshProfile() },

@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,11 +62,14 @@ import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.MaturityBadge
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
+import kotlin.math.roundToInt
 
 /**
  * Halaman Hasil Penilaian menampilkan ringkasan skor total, badge tingkat kematangan,
- * grafik perbandingan antar-domain, rekomendasi perbaikan terkelompok, dan tombol Cetak PDF.
+ * analisis pilar SAKA (terlemah/terkuat & distribusi kepatuhan), grafik perbandingan antar-domain,
+ * rekomendasi perbaikan terkelompok, dan tombol Cetak PDF.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResultScreen(
     assessment: SecurityAssessment?,
@@ -132,6 +138,12 @@ fun ResultScreen(
 
         val maturity = MaturityLevel.fromString(assessment.tingkat)
         val groupedRecs = ScoringEngine.groupRecommendations(assessment)
+        val pillarInsights = remember(assessment.id, assessment.skorDomain) {
+            ScoringEngine.analyzePillars(assessment.skorDomain)
+        }
+        val complianceSummary = remember(assessment.id, assessment.answers) {
+            ScoringEngine.summarizeCompliance(assessment)
+        }
         val auditColors = LocalAuditColors.current
         val scoreColor = when (maturity) {
             MaturityLevel.TINGGI -> auditColors.tinggiText
@@ -215,7 +227,7 @@ fun ResultScreen(
                                 }
                             }
                             Text(
-                                text = "${animatedScore.toInt()}%",
+                                text = "${animatedScore.roundToInt()}%",
                                 style = TabularScoreStyle.copy(
                                     fontSize = MaterialTheme.typography.titleSmall.fontSize,
                                     color = scoreColor
@@ -271,6 +283,146 @@ fun ResultScreen(
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Dashboard")
+                    }
+                }
+            }
+
+            // Analisis Pilar SAKA & Distribusi Kepatuhan Kontrol
+            if (pillarInsights != null || assessment.answers.isNotEmpty()) {
+                item {
+                    EnterpriseCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Analisis Pilar SAKA",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (pillarInsights != null) {
+                            Spacer(Modifier.height(12.dp))
+                            val weakColor = when (MaturityLevel.fromScore(pillarInsights.weakest.score)) {
+                                MaturityLevel.TINGGI -> auditColors.tinggiText
+                                MaturityLevel.SEDANG -> auditColors.sedangText
+                                MaturityLevel.RENDAH -> auditColors.rendahText
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "PILAR PRIORITAS (SAKA TERLEMAH)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = pillarInsights.weakest.domainName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = "${ScoringEngine.formatScore(pillarInsights.weakest.score)}%",
+                                    style = TabularScoreStyle.copy(
+                                        fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                                        color = weakColor
+                                    )
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (pillarInsights.weakest.score < 100.0) {
+                                    "Prioritaskan pembenahan kontrol pada pilar ini agar struktur tata kelola tetap seimbang."
+                                } else {
+                                    "Seluruh pilar kontrol telah mencapai kepatuhan penuh."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (pillarInsights.strongest.domainName != pillarInsights.weakest.domainName) {
+                                val strongColor = when (MaturityLevel.fromScore(pillarInsights.strongest.score)) {
+                                    MaturityLevel.TINGGI -> auditColors.tinggiText
+                                    MaturityLevel.SEDANG -> auditColors.sedangText
+                                    MaturityLevel.RENDAH -> auditColors.rendahText
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = auditColors.border)
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "PILAR TERKUAT",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = pillarInsights.strongest.domainName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = "${ScoringEngine.formatScore(pillarInsights.strongest.score)}%",
+                                        style = TabularScoreStyle.copy(
+                                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                                            color = strongColor
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        if (assessment.answers.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(color = auditColors.border)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Distribusi Kepatuhan (${assessment.answers.size} kontrol)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CompliancePill(
+                                    label = "${complianceSummary.fulfilledCount} Terpenuhi",
+                                    containerColor = auditColors.tinggiContainer,
+                                    contentColor = auditColors.tinggiText
+                                )
+                                CompliancePill(
+                                    label = "${complianceSummary.partialCount} Sebagian",
+                                    containerColor = auditColors.sedangContainer,
+                                    contentColor = auditColors.sedangText
+                                )
+                                CompliancePill(
+                                    label = "${complianceSummary.unfulfilledCount} Belum",
+                                    containerColor = auditColors.rendahContainer,
+                                    contentColor = auditColors.rendahText
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -432,5 +584,25 @@ fun ResultScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompliancePill(
+    label: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }

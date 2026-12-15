@@ -164,11 +164,71 @@ function renderSectionError(message, retryAction) {
 }
 
 /**
- * Merender halaman Beranda (Ringkasan Kematangan + Tombol Mulai + Riwayat Snapshot).
+ * Mengidentifikasi pilar terlemah (Saka Terlemah) dan pilar terkuat dari peta skor domain.
+ */
+function analyzePillars(skorDomain) {
+  if (!skorDomain || typeof skorDomain !== "object") return null;
+  const ordered = SECURITY_DOMAINS.map((d) => [d.nama, skorDomain[d.nama]]).filter(
+    ([, v]) => v !== undefined && v !== null
+  );
+  for (const [k, v] of Object.entries(skorDomain)) {
+    if (!ordered.some(([name]) => name.toLowerCase() === k.toLowerCase())) {
+      ordered.push([k, v]);
+    }
+  }
+  if (ordered.length === 0) return null;
+  let weakest = { name: ordered[0][0], score: Number(ordered[0][1] || 0) };
+  let strongest = { name: ordered[0][0], score: Number(ordered[0][1] || 0) };
+  for (const [name, raw] of ordered) {
+    const score = Number(raw || 0);
+    if (score < weakest.score) weakest = { name, score };
+    if (score > strongest.score) strongest = { name, score };
+  }
+  return { weakest, strongest };
+}
+
+/**
+ * Menghitung distribusi kepatuhan butir jawaban (Terpenuhi >= 70, Sebagian 40..69, Belum < 40).
+ */
+function summarizeCompliance(assessment) {
+  let fulfilled = 0;
+  let partial = 0;
+  let unfulfilled = 0;
+  for (const ans of assessment?.answers ?? []) {
+    const score = Number(ans.skor ?? 0);
+    if (score >= 70) fulfilled++;
+    else if (score >= 40) partial++;
+    else unfulfilled++;
+  }
+  return { fulfilled, partial, unfulfilled };
+}
+
+/**
+ * Merender halaman Beranda (Ringkasan Kematangan + Tren + 5 Pilar SAKA + Riwayat).
  */
 export function renderDashboardView(state) {
   const latest = state.history?.[0] ?? null;
+  const previous = state.history?.[1] ?? null;
   const latestMaturity = latest ? getMaturityMeta(latest.skorTotal) : null;
+  const latestPillars = latest ? analyzePillars(latest.skorDomain) : null;
+  const activeQuestionCount = Math.min(state.questions?.length ?? 20, 50);
+
+  let trendText = null;
+  let trendTone = "";
+  if (latest && previous) {
+    const diff = Number(latest.skorTotal || 0) - Number(previous.skorTotal || 0);
+    const rounded = Math.round(diff * 10) / 10;
+    if (rounded > 0) {
+      trendText = `+${formatScore(rounded)} poin dibanding audit sebelumnya`;
+      trendTone = "tone-emerald";
+    } else if (rounded < 0) {
+      trendText = `-${formatScore(Math.abs(rounded))} poin dibanding audit sebelumnya`;
+      trendTone = "tone-rose";
+    } else {
+      trendText = "Stabil dibanding audit sebelumnya";
+      trendTone = "";
+    }
+  }
 
   let historyNode;
   if (state.historyLoading) {
@@ -235,6 +295,92 @@ export function renderDashboardView(state) {
     );
   }
 
+  const summaryCard = el(
+    "div",
+    { className: "card maturity-summary-card stack-md" },
+    el(
+      "div",
+      { className: "summary-metrics-row" },
+      el(
+        "div",
+        { className: "summary-metric" },
+        el("div", { className: "stat-label" }, "Skor Audit Terakhir"),
+        el(
+          "div",
+          { className: "summary-score-line" },
+          el(
+            "span",
+            {
+              className: `stat-value ${latestMaturity ? `tone-${latestMaturity.tone}` : ""}`.trim()
+            },
+            latest ? `${formatScore(latest.skorTotal)}%` : "—"
+          ),
+          latestMaturity
+            ? el("span", { className: `badge badge-${latestMaturity.tone}` }, latestMaturity.label)
+            : el("span", { className: "badge badge-neutral" }, "Belum Ada Data")
+        ),
+        trendText
+          ? el("div", { className: `trend-note ${trendTone}`.trim() }, trendText)
+          : null
+      ),
+      el(
+        "div",
+        { className: "summary-metric" },
+        el("div", { className: "stat-label" }, "Total Riwayat Audit"),
+        el("div", { className: "stat-value" }, String(state.history?.length ?? 0)),
+        el("div", { className: "history-meta" }, `${activeQuestionCount} pertanyaan aktif`)
+      )
+    ),
+    latestPillars
+      ? el(
+          "div",
+          { className: "summary-footer-row" },
+          el("span", { className: "history-meta" }, "Pilar Prioritas (Saka Terlemah): "),
+          el(
+            "strong",
+            { className: `tone-${getMaturityMeta(latestPillars.weakest.score).tone}` },
+            `${latestPillars.weakest.name} (${formatScore(latestPillars.weakest.score)}%)`
+          )
+        )
+      : null
+  );
+
+  const fivePillarsCard =
+    !state.historyLoading && !state.historyError && (!state.history || state.history.length === 0)
+      ? el(
+          "div",
+          { className: "card stack-md" },
+          el(
+            "div",
+            null,
+            el("span", { className: "eyebrow-badge" }, "5 PILAR KONTROL VERISAKA"),
+            el("h3", { style: { margin: "4px 0 4px" } }, "Cakupan Audit Keamanan Informasi"),
+            el(
+              "p",
+              { className: "history-meta", style: { margin: "0" } },
+              "Seperti tiang utama Saka Guru, kelima pilar berikut dinilai secara objektif untuk memastikan tata kelola keamanan organisasi tetap seimbang."
+            )
+          ),
+          el(
+            "div",
+            { className: "five-pillars-list" },
+            SECURITY_DOMAINS.map((d) =>
+              el(
+                "div",
+                { className: "five-pillar-item" },
+                el("span", { className: "pillar-num mono" }, String(d.id)),
+                el(
+                  "div",
+                  null,
+                  el("strong", null, d.nama),
+                  el("div", { className: "history-meta" }, d.subtitle)
+                )
+              )
+            )
+          )
+        )
+      : null;
+
   return el(
     "div",
     { className: "stack-lg" },
@@ -244,12 +390,12 @@ export function renderDashboardView(state) {
       el(
         "div",
         null,
-        el("span", { className: "eyebrow-badge" }, "DASHBOARD KEMATANGAN KEAMANAN"),
+        el("span", { className: "eyebrow-badge" }, "VERISAKA · 5 PILAR KEAMANAN INFORMASI"),
         el("h2", null, `Selamat datang, ${state.profile?.nama || "Pengguna Audit"}`),
         el(
           "p",
           null,
-          `Lakukan evaluasi kontrol keamanan informasi pada 5 domain utama (${state.questions?.length ?? 20} pertanyaan aktif) dan cetak laporan audit PDF A4.`
+          `Lakukan verifikasi objektif pada 5 pilar kontrol keamanan informasi (${activeQuestionCount} pertanyaan aktif) dan cetak laporan audit PDF A4 resmi.`
         )
       ),
       el(
@@ -263,40 +409,8 @@ export function renderDashboardView(state) {
         el("span", null, "Mulai Penilaian Baru")
       )
     ),
-    el(
-      "div",
-      { className: "stats-grid" },
-      el(
-        "div",
-        { className: "stat-card" },
-        el("div", { className: "stat-label" }, "Skor Audit Terakhir"),
-        el("div", { className: "stat-value" }, latest ? formatScore(latest.skorTotal) : "—")
-      ),
-      el(
-        "div",
-        { className: "stat-card" },
-        el("div", { className: "stat-label" }, "Status Kematangan Terakhir"),
-        el(
-          "div",
-          { className: "stat-value", style: { fontSize: "1.25rem" } },
-          latestMaturity
-            ? el("span", { className: `badge badge-${latestMaturity.tone}` }, latestMaturity.label)
-            : el("span", { className: "badge badge-neutral" }, "Belum Ada Data")
-        )
-      ),
-      el(
-        "div",
-        { className: "stat-card" },
-        el("div", { className: "stat-label" }, "Total Riwayat Audit"),
-        el("div", { className: "stat-value" }, String(state.history?.length ?? 0))
-      ),
-      el(
-        "div",
-        { className: "stat-card" },
-        el("div", { className: "stat-label" }, "Bank Pertanyaan Aktif"),
-        el("div", { className: "stat-value" }, String(state.questions?.length ?? 0))
-      )
-    ),
+    summaryCard,
+    fivePillarsCard,
     el(
       "div",
       { className: "stack-md" },
@@ -354,7 +468,7 @@ export function renderQuestionnaireView(state, { animateCards = true } = {}) {
       ? el(
           "div",
           { className: "alert alert-info" },
-          "Menampilkan 20 pertanyaan bawaan standar ISO/IEC 27001 karena bank soal Firestore masih kosong."
+          "Menampilkan 20 pertanyaan bawaan standar ISO/IEC 27001 karena bank soal tersimpan masih kosong."
         )
       : null,
     el(
@@ -550,6 +664,9 @@ export function renderResultView(state, groupedRecommendations) {
   }
 
   const maturity = getMaturityMeta(assessment.skorTotal);
+  const pillarInsights = analyzePillars(assessment.skorDomain);
+  const compliance = summarizeCompliance(assessment);
+  const totalAnswers = assessment.answers?.length ?? 0;
   const orderedDomainEntries = SECURITY_DOMAINS.map((d) => [
     d.nama,
     assessment.skorDomain?.[d.nama]
@@ -618,9 +735,18 @@ export function renderResultView(state, groupedRecommendations) {
       { className: "print-only-header" },
       el(
         "div",
-        null,
-        el("h1", null, "Laporan Hasil Penilaian Keamanan Informasi"),
-        el("p", null, "Kerangka Kerja 5 Domain Kontrol · ISO/IEC 27001 Self-Assessment")
+        { className: "print-brand-head" },
+        el("img", {
+          src: "./verisaka-logo.png",
+          alt: "Logo VERISAKA",
+          className: "print-logo"
+        }),
+        el(
+          "div",
+          null,
+          el("h1", null, "VERISAKA — Laporan Audit Keamanan Informasi"),
+          el("p", null, "Verifikasi Objektif 5 Pilar Kontrol Keamanan Informasi (ISO/IEC 27001)")
+        )
       ),
       el(
         "div",
@@ -703,6 +829,83 @@ export function renderResultView(state, groupedRecommendations) {
       ),
       buildScoreRingSvg(assessment.skorTotal, maturity.tone)
     ),
+    pillarInsights || totalAnswers > 0
+      ? el(
+          "div",
+          { className: "card stack-md" },
+          el(
+            "div",
+            { className: "section-header" },
+            el("h3", null, "Analisis Pilar SAKA"),
+            el("span", { className: "history-meta" }, "Evaluasi keseimbangan pilar penyangga kontrol")
+          ),
+          pillarInsights
+            ? el(
+                "div",
+                { className: "pillar-insights-list" },
+                el(
+                  "div",
+                  { className: "pillar-insight-row" },
+                  el(
+                    "div",
+                    null,
+                    el("div", { className: "stat-label" }, "PILAR PRIORITAS (SAKA TERLEMAH)"),
+                    el("strong", null, pillarInsights.weakest.name),
+                    el(
+                      "div",
+                      { className: "history-meta" },
+                      pillarInsights.weakest.score < 100
+                        ? "Prioritaskan pembenahan kontrol pada pilar ini agar struktur tata kelola tetap seimbang."
+                        : "Seluruh pilar kontrol telah mencapai kepatuhan penuh."
+                    )
+                  ),
+                  el(
+                    "span",
+                    {
+                      className: `mono tone-${getMaturityMeta(pillarInsights.weakest.score).tone}`,
+                      style: { fontSize: "1.15rem", fontWeight: "700" }
+                    },
+                    `${formatScore(pillarInsights.weakest.score)}%`
+                  )
+                ),
+                pillarInsights.strongest.name !== pillarInsights.weakest.name
+                  ? el(
+                      "div",
+                      { className: "pillar-insight-row" },
+                      el(
+                        "div",
+                        null,
+                        el("div", { className: "stat-label" }, "PILAR TERKUAT"),
+                        el("strong", null, pillarInsights.strongest.name)
+                      ),
+                      el(
+                        "span",
+                        {
+                          className: `mono tone-${getMaturityMeta(pillarInsights.strongest.score).tone}`,
+                          style: { fontSize: "1.15rem", fontWeight: "700" }
+                        },
+                        `${formatScore(pillarInsights.strongest.score)}%`
+                      )
+                    )
+                  : null
+              )
+            : null,
+          totalAnswers > 0
+            ? el(
+                "div",
+                { className: "summary-footer-row compliance-footer" },
+                el("div", { className: "stat-label" }, `Distribusi Kepatuhan (${totalAnswers} kontrol)`),
+                el(
+                  "div",
+                  { className: "compliance-pills" },
+                  el("span", { className: "badge badge-emerald" }, `${compliance.fulfilled} Terpenuhi`),
+                  el("span", { className: "badge badge-amber" }, `${compliance.partial} Sebagian`),
+                  el("span", { className: "badge badge-rose" }, `${compliance.unfulfilled} Belum`)
+                )
+              )
+            : null
+        )
+      : null,
     el(
       "div",
       { className: "card stack-md" },
@@ -786,23 +989,50 @@ export function renderAdminView(state) {
     } else {
       const avgAll =
         recapRows.reduce((s, r) => s + Number(r.skorTotal || 0), 0) / recapRows.length;
+      const avgMeta = getMaturityMeta(avgAll);
+      let tinggiCount = 0;
+      let sedangCount = 0;
+      let rendahCount = 0;
+      for (const row of recapRows) {
+        const label = getMaturityMeta(row.skorTotal).label;
+        if (label === "Tinggi") tinggiCount++;
+        else if (label === "Sedang") sedangCount++;
+        else rendahCount++;
+      }
       tabBody = el(
         "div",
         { className: "stack-md" },
         el(
           "div",
-          { className: "stats-grid" },
+          { className: "card maturity-summary-card stack-md" },
+          el("span", { className: "eyebrow-badge" }, "RINGKASAN STATISTIK ORGANISASI"),
           el(
             "div",
-            { className: "stat-card" },
-            el("div", { className: "stat-label" }, "Total Penilaian Masuk"),
-            el("div", { className: "stat-value" }, String(recapRows.length))
+            { className: "summary-metrics-row" },
+            el(
+              "div",
+              { className: "summary-metric" },
+              el("div", { className: "stat-label" }, "Total Penilaian Masuk"),
+              el("div", { className: "stat-value" }, String(recapRows.length))
+            ),
+            el(
+              "div",
+              { className: "summary-metric" },
+              el("div", { className: "stat-label" }, "Rata-rata Skor Seluruh Audit"),
+              el("div", { className: `stat-value tone-${avgMeta.tone}` }, `${formatScore(avgAll)}%`)
+            )
           ),
           el(
             "div",
-            { className: "stat-card" },
-            el("div", { className: "stat-label" }, "Rata-rata Skor Seluruh Audit"),
-            el("div", { className: "stat-value" }, formatScore(avgAll))
+            { className: "summary-footer-row compliance-footer" },
+            el("div", { className: "stat-label" }, "Distribusi Tingkat Kematangan"),
+            el(
+              "div",
+              { className: "compliance-pills" },
+              el("span", { className: "badge badge-emerald" }, `${tinggiCount} Tinggi`),
+              el("span", { className: "badge badge-amber" }, `${sedangCount} Sedang`),
+              el("span", { className: "badge badge-rose" }, `${rendahCount} Rendah`)
+            )
           )
         ),
         el(

@@ -128,23 +128,23 @@ jobs:
           echo "::add-mask::$KEYSTORE_PASS"
           keytool -genkeypair \
             -keystore release.keystore \
-            -alias auditkeamanan \
+            -alias verisaka \
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
             -storepass "$KEYSTORE_PASS" \
             -keypass "$KEYSTORE_PASS" \
-            -dname "CN=Audit Keamanan,OU=Security Audit,O=UAS,L=Jakarta,C=ID" >/dev/null 2>&1
+            -dname "CN=VERISAKA,OU=Information Security Audit,O=VERISAKA,L=Jakarta,C=ID" >/dev/null 2>&1
 
           # Lakukan zipalign terlebih dahulu sebelum penandatanganan v2/v3/v4
           ALIGNED_APK="app-release-aligned.apk"
-          FINAL_APK="AuditKeamanan-v1.0.${RUN_NUM}.apk"
+          FINAL_APK="VERISAKA-v1.0.${RUN_NUM}.apk"
           "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$SOURCE_APK" "$ALIGNED_APK"
 
           # Tanda tangani APK dengan apksigner menjadi berkas final bersih
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
-            --ks-key-alias auditkeamanan \
+            --ks-key-alias verisaka \
             --ks-pass "pass:$KEYSTORE_PASS" \
             --key-pass "pass:$KEYSTORE_PASS" \
             --out "$FINAL_APK" \
@@ -159,6 +159,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: "Audit Keamanan v1.0.${{ github.run_number }}"
-          body: "Rilis APK Android Native (Mode Release + R8 ProGuard) untuk aplikasi Penilaian Keamanan Informasi."
-          files: AuditKeamanan-v1.0.${{ github.run_number }}.apk
+          name: "VERISAKA v1.0.${{ github.run_number }}"
+          body: "Rilis APK Android Native (Mode Release + R8 ProGuard) untuk VERISAKA — Audit 5 Pilar Keamanan Informasi."
+          files: VERISAKA-v1.0.${{ github.run_number }}.apk

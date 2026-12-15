@@ -92,6 +92,79 @@ object ScoringEngine {
         )
     }
 
+    data class PillarHighlight(
+        val domainName: String,
+        val score: Double
+    )
+
+    data class PillarInsights(
+        val weakest: PillarHighlight,
+        val strongest: PillarHighlight
+    )
+
+    data class ComplianceSummary(
+        val fulfilledCount: Int,
+        val partialCount: Int,
+        val unfulfilledCount: Int
+    )
+
+    /**
+     * Mengurutkan peta skor domain mengikuti urutan kanonis 5 pilar SAKA (1→5),
+     * diikuti domain kustom tambahan jika ada, agar grafik Android dan PDF selalu konsisten.
+     */
+    fun orderDomainScores(domainScores: Map<String, Double>): LinkedHashMap<String, Double> {
+        val ordered = linkedMapOf<String, Double>()
+        for (domain in SecurityDomain.entries) {
+            val matchedEntry = domainScores.entries.firstOrNull {
+                it.key.equals(domain.nama, ignoreCase = true)
+            }
+            if (matchedEntry != null) {
+                ordered[domain.nama] = matchedEntry.value
+            }
+        }
+        domainScores.forEach { (name, score) ->
+            if (ordered.keys.none { it.equals(name, ignoreCase = true) }) {
+                ordered[name] = score
+            }
+        }
+        return ordered
+    }
+
+    /**
+     * Mengidentifikasi pilar terlemah (prioritas penguatan Saka Guru) dan pilar terkuat.
+     */
+    fun analyzePillars(domainScores: Map<String, Double>): PillarInsights? {
+        val ordered = orderDomainScores(domainScores)
+        if (ordered.isEmpty()) return null
+        val weakestEntry = ordered.entries.minByOrNull { it.value } ?: return null
+        val strongestEntry = ordered.entries.maxByOrNull { it.value } ?: return null
+        return PillarInsights(
+            weakest = PillarHighlight(weakestEntry.key, weakestEntry.value),
+            strongest = PillarHighlight(strongestEntry.key, strongestEntry.value)
+        )
+    }
+
+    /**
+     * Menghitung distribusi kepatuhan butir jawaban (Terpenuhi >= 70, Sebagian 40..69, Belum < 40).
+     */
+    fun summarizeCompliance(assessment: SecurityAssessment): ComplianceSummary {
+        var fulfilled = 0
+        var partial = 0
+        var unfulfilled = 0
+        assessment.answers.forEach { ans ->
+            when {
+                ans.skor >= 70L -> fulfilled++
+                ans.skor >= 40L -> partial++
+                else -> unfulfilled++
+            }
+        }
+        return ComplianceSummary(
+            fulfilledCount = fulfilled,
+            partialCount = partial,
+            unfulfilledCount = unfulfilled
+        )
+    }
+
     /**
      * Mengelompokkan rekomendasi perbaikan per domain untuk seluruh jawaban dengan skor di bawah 100.
      */

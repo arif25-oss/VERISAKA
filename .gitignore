@@ -24,3 +24,4 @@ release.keystore
 *service-account*.json
 *serviceAccount*.json
 *.apk
+public/assets/aistudio/

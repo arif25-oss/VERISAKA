@@ -1,7 +1,6 @@
 /**
- * Halaman autentikasi aplikasi Audit Keamanan Informasi.
- * Menyediakan tab Masuk dan Daftar menggunakan Email & Password, dua tombol Masuk Cepat
- * (Admin & Pengguna) untuk uji coba emulator/demo UAS, serta opsi tambahan Google Sign-In.
+ * Halaman autentikasi aplikasi VERISAKA.
+ * Menyediakan tab Masuk dan Daftar menggunakan Email & Kata Sandi serta opsi Google Sign-In.
  */
 package com.example.ui.screens
 
@@ -35,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -55,7 +53,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,19 +73,19 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
-import com.example.data.quickSignInOrRegister
 import com.example.data.registerWithEmail
 import com.example.data.signInWithEmail
 import com.example.ui.components.AuthHeroHeader
 import com.example.ui.components.EnterpriseCard
+import com.example.ui.components.InlineErrorBanner
 import com.example.ui.theme.LocalAuditColors
 
 private enum class AuthBusyAction {
-    NONE, EMAIL_SUBMIT, QUICK_ADMIN, QUICK_USER, GOOGLE
+    NONE, EMAIL_SUBMIT, GOOGLE
 }
 
 /**
- * Menampilkan antarmuka autentikasi lengkap (Masuk/Daftar Email, Masuk Cepat Demo, dan Google Sign-In).
+ * Menampilkan antarmuka autentikasi lengkap (Masuk/Daftar Email dan Google Sign-In).
  *
  * @param onAuthSuccess Callback yang dipanggil saat sesi pengguna berhasil terautentikasi.
  */
@@ -217,6 +214,7 @@ fun AuthScreen(
                             selected = selectedTab == 0,
                             onClick = {
                                 selectedTab = 0
+                                confirmPassword = ""
                                 errorMessage = null
                             },
                             text = { Text("Masuk") },
@@ -228,6 +226,7 @@ fun AuthScreen(
                             selected = selectedTab == 1,
                             onClick = {
                                 selectedTab = 1
+                                confirmPassword = ""
                                 errorMessage = null
                             },
                             text = { Text("Daftar") },
@@ -374,29 +373,19 @@ fun AuthScreen(
                     ) {
                         Column {
                             Spacer(Modifier.height(12.dp))
-                            val auditColors = LocalAuditColors.current
-                            EnterpriseCard(
-                                containerColor = auditColors.rendahContainer.copy(alpha = 0.4f),
-                                borderColor = auditColors.rendahText.copy(alpha = 0.5f)
-                            ) {
-                                Text(
-                                    text = errorMessage ?: "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = auditColors.rendahText
-                                )
-                                if (selectedTab == 0) {
-                                    Spacer(Modifier.height(4.dp))
-                                    TextButton(
-                                        onClick = {
-                                            selectedTab = 1
-                                            errorMessage = null
-                                        },
-                                        modifier = Modifier.heightIn(min = 48.dp)
-                                    ) {
-                                        Text("Belum punya akun? Daftar sekarang")
+                            InlineErrorBanner(
+                                message = errorMessage ?: "",
+                                actionLabel = if (selectedTab == 0) "Belum punya akun? Daftar sekarang" else null,
+                                onAction = if (selectedTab == 0) {
+                                    {
+                                        selectedTab = 1
+                                        confirmPassword = ""
+                                        errorMessage = null
                                     }
+                                } else {
+                                    null
                                 }
-                            }
+                            )
                         }
                     }
 
@@ -433,109 +422,6 @@ fun AuthScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(if (selectedTab == 0) "Masuk" else "Daftar Akun Baru")
-                        }
-                    }
-                }
-
-                // Bagian Tombol Masuk Cepat (Demo UAS & Emulator) + Opsi Google Sign-In
-                EnterpriseCard {
-                    Text(
-                        text = "Uji Cepat Emulator & Demo UAS",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Otomatis masuk atau mendaftarkan akun pengujian jika belum tersedia.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                errorMessage = null
-                                busyAction = AuthBusyAction.QUICK_ADMIN
-                                quickSignInOrRegister(
-                                    defaultName = "Admin Audit",
-                                    email = ADMIN_DEMO_EMAIL,
-                                    password = ADMIN_DEMO_PASS,
-                                    scope = scope,
-                                    onAuthSuccess = {
-                                        busyAction = AuthBusyAction.NONE
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        busyAction = AuthBusyAction.NONE
-                                        errorMessage = msg
-                                    }
-                                )
-                            },
-                            enabled = !isBusy,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("quick_login_admin_button")
-                        ) {
-                            if (busyAction == AuthBusyAction.QUICK_ADMIN) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.AdminPanelSettings,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text("Masuk Cepat: Admin")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                errorMessage = null
-                                busyAction = AuthBusyAction.QUICK_USER
-                                quickSignInOrRegister(
-                                    defaultName = "Pengguna Audit",
-                                    email = USER_DEMO_EMAIL,
-                                    password = USER_DEMO_PASS,
-                                    scope = scope,
-                                    onAuthSuccess = {
-                                        busyAction = AuthBusyAction.NONE
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        busyAction = AuthBusyAction.NONE
-                                        errorMessage = msg
-                                    }
-                                )
-                            },
-                            enabled = !isBusy,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("quick_login_user_button")
-                        ) {
-                            if (busyAction == AuthBusyAction.QUICK_USER) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text("Masuk Cepat: Pengguna")
                         }
                     }
 
@@ -604,8 +490,3 @@ fun AuthScreen(
         }
     }
 }
-
-private const val ADMIN_DEMO_EMAIL = "admin@audit.uas"
-private const val ADMIN_DEMO_PASS = "Admin12345"
-private const val USER_DEMO_EMAIL = "user@audit.uas"
-private const val USER_DEMO_PASS = "User12345"

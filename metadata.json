@@ -1,6 +1,6 @@
 {
-  "name": "Audit Keamanan",
-  "description": "Aplikasi penilaian tingkat kematangan keamanan informasi 5 domain dengan perhitungan skor, rekomendasi perbaikan, riwayat penilaian, ekspor PDF, dan panel admin.",
+  "name": "Verisaka",
+  "description": "VERISAKA — Aplikasi penilaian dan verifikasi kematangan keamanan informasi 5 pilar kontrol dengan perhitungan skor, rekomendasi perbaikan, riwayat penilaian, ekspor laporan PDF resmi, dan panel admin.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

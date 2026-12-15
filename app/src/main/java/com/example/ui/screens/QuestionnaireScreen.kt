@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,11 +68,13 @@ import com.example.model.AuditQuestion
 import com.example.model.QuestionOption
 import com.example.model.SecurityDomain
 import com.example.model.UiState
+import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
+import kotlinx.coroutines.launch
 
 /**
  * Halaman Kuesioner 5 Domain dengan kartu pilihan jawaban dinamis per pertanyaan,
@@ -85,12 +90,40 @@ fun QuestionnaireScreen(
     onSubmit: (List<AuditQuestion>) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     var selectedDomainFilter by remember { mutableIntStateOf(0) } // 0 = Semua domain
     var showValidationWarning by remember { mutableStateOf(false) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
     var pendingScrollQuestionId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val cappedQuestions = (questionsState as? UiState.Success)?.data?.take(50).orEmpty()
+    val totalCount = cappedQuestions.size
+    val answeredCount = cappedQuestions.count { selectedAnswers.containsKey(it.id) }
+
+    val handleBackRequest: () -> Unit = {
+        if (answeredCount > 0 && !isSubmitting) {
+            showExitConfirmDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(onBack = handleBackRequest)
+
+    if (showExitConfirmDialog) {
+        ConfirmActionDialog(
+            title = "Keluar dari Kuesioner?",
+            message = "Anda sudah menjawab $answeredCount dari $totalCount pertanyaan. Progres yang belum dikirim akan hilang jika kembali ke Dashboard.",
+            confirmLabel = "Keluar",
+            isDestructive = true,
+            onConfirm = {
+                showExitConfirmDialog = false
+                onBack()
+            },
+            onDismiss = { showExitConfirmDialog = false }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -108,8 +141,10 @@ fun QuestionnaireScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp)
+                        onClick = handleBackRequest,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("questionnaire_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -122,12 +157,8 @@ fun QuestionnaireScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        val total = (questionsState as? UiState.Success)?.data?.size ?: 0
-                        val answered = (questionsState as? UiState.Success)?.data?.count {
-                            selectedAnswers.containsKey(it.id)
-                        } ?: 0
                         Text(
-                            text = "$answered dari $total pertanyaan terjawab",
+                            text = "$answeredCount dari $totalCount pertanyaan terjawab",
                             style = TabularScoreStyle.copy(
                                 fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontWeight = FontWeight.Medium,
@@ -137,10 +168,8 @@ fun QuestionnaireScreen(
                     }
                 }
 
-                if (questionsState is UiState.Success && questionsState.data.isNotEmpty()) {
-                    val total = questionsState.data.size
-                    val answered = questionsState.data.count { selectedAnswers.containsKey(it.id) }
-                    val targetProgress = answered.toFloat() / total.toFloat()
+                if (questionsState is UiState.Success && cappedQuestions.isNotEmpty()) {
+                    val targetProgress = answeredCount.toFloat() / totalCount.toFloat()
                     val animatedProgress by animateFloatAsState(
                         targetValue = targetProgress,
                         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
@@ -164,11 +193,11 @@ fun QuestionnaireScreen(
                         FilterChip(
                             selected = selectedDomainFilter == 0,
                             onClick = { selectedDomainFilter = 0 },
-                            label = { Text("Semua ($total)") },
+                            label = { Text("Semua ($totalCount)") },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
                         SecurityDomain.entries.forEach { domain ->
-                            val domainQs = questionsState.data.filter { it.domainId.toInt() == domain.id }
+                            val domainQs = cappedQuestions.filter { it.domainId.toInt() == domain.id }
                             if (domainQs.isNotEmpty()) {
                                 val done = domainQs.count { selectedAnswers.containsKey(it.id) }
                                 FilterChip(
@@ -200,7 +229,7 @@ fun QuestionnaireScreen(
                 }
             }
             is UiState.Success -> {
-                val allQuestions = questionsState.data.take(50)
+                val allQuestions = cappedQuestions
                 val visibleQuestions = if (selectedDomainFilter == 0) {
                     allQuestions
                 } else {
@@ -270,7 +299,38 @@ fun QuestionnaireScreen(
                     }
 
                     item {
+                        val domainsWithQuestions = SecurityDomain.entries.filter { dom ->
+                            allQuestions.any { it.domainId.toInt() == dom.id }
+                        }
+                        val currentDomainIndex = domainsWithQuestions.indexOfFirst { it.id == selectedDomainFilter }
+                        val nextDomain = if (selectedDomainFilter != 0 && currentDomainIndex in 0 until domainsWithQuestions.lastIndex) {
+                            domainsWithQuestions[currentDomainIndex + 1]
+                        } else {
+                            null
+                        }
+
                         Spacer(Modifier.height(8.dp))
+                        if (nextDomain != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    selectedDomainFilter = nextDomain.id
+                                    coroutineScope.launch { listState.animateScrollToItem(0) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("next_pillar_button")
+                            ) {
+                                Text("Lanjut ke Pilar ${nextDomain.id}: ${nextDomain.nama}")
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         Button(
                             onClick = {
                                 val firstMissingQuestion = allQuestions.firstOrNull {

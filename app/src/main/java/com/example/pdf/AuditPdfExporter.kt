@@ -1,9 +1,11 @@
 package com.example.pdf
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -20,6 +22,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import com.example.R
 import com.example.data.ScoringEngine
 import com.example.data.findActivity
 import com.example.model.MaturityLevel
@@ -41,7 +44,7 @@ object AuditPdfExporter {
     fun printOrSavePdf(context: Context, assessment: SecurityAssessment): Boolean {
         val activity = context.findActivity() ?: return false
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
-        val jobName = "Laporan_Audit_Keamanan_${assessment.id.ifBlank { "Baru" }}"
+        val jobName = "Laporan_VERISAKA_${assessment.id.ifBlank { "Baru" }}"
 
         val adapter = object : PrintDocumentAdapter() {
             private var pdfDocument: PrintedPdfDocument? = null
@@ -78,7 +81,7 @@ object AuditPdfExporter {
                         .build()
                 )
                 try {
-                    renderAssessmentIntoPdf(doc, assessment)
+                    renderAssessmentIntoPdf(activity, doc, assessment)
                     doc.writeTo(FileOutputStream(destination.fileDescriptor))
                     callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                 } catch (e: IOException) {
@@ -100,7 +103,11 @@ object AuditPdfExporter {
         return true
     }
 
-    private fun renderAssessmentIntoPdf(pdf: PdfDocument, assessment: SecurityAssessment) {
+    private fun renderAssessmentIntoPdf(
+        context: Context,
+        pdf: PdfDocument,
+        assessment: SecurityAssessment
+    ) {
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0F172A")
             textSize = 18f
@@ -136,6 +143,12 @@ object AuditPdfExporter {
             style = Paint.Style.FILL
         }
 
+        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#64748B")
+            textSize = 8.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+
         val maturity = MaturityLevel.fromString(assessment.tingkat)
         val statusColor = when (maturity) {
             MaturityLevel.TINGGI -> Color.parseColor("#059669")
@@ -148,8 +161,19 @@ object AuditPdfExporter {
         var canvas = currentPage.canvas
         var y = MARGIN
 
+        fun drawPageFooter(targetCanvas: Canvas, pageNum: Int) {
+            val lineY = PAGE_HEIGHT - 34f
+            targetCanvas.drawLine(MARGIN, lineY, PAGE_WIDTH - MARGIN, lineY, borderPaint)
+            val footerLeft = "VERISAKA  •  Laporan Audit Keamanan Informasi Resmi"
+            val footerRight = "Halaman $pageNum"
+            targetCanvas.drawText(footerLeft, MARGIN, PAGE_HEIGHT - 20f, footerPaint)
+            val rightW = footerPaint.measureText(footerRight)
+            targetCanvas.drawText(footerRight, PAGE_WIDTH - MARGIN - rightW, PAGE_HEIGHT - 20f, footerPaint)
+        }
+
         fun ensureSpace(neededHeight: Float) {
-            if (y + neededHeight > PAGE_HEIGHT - MARGIN) {
+            if (y + neededHeight > PAGE_HEIGHT - MARGIN - 16f) {
+                drawPageFooter(canvas, pageNumber)
                 pdf.finishPage(currentPage)
                 pageNumber++
                 currentPage = pdf.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
@@ -158,9 +182,50 @@ object AuditPdfExporter {
             }
         }
 
-        // Header Laporan
-        canvas.drawText("LAPORAN PENILAIAN KEAMANAN INFORMASI", MARGIN, y + 16f, titlePaint)
-        y += 24f
+        // Header Laporan Resmi VERISAKA dengan Logo
+        val logoSize = 40f
+        val logoGap = 12f
+        val logoBitmap = BitmapFactory.decodeResource(
+            context.resources,
+            R.drawable.ic_launcher_art,
+            BitmapFactory.Options().apply { inSampleSize = 4 }
+        )
+        val headerTextX = if (logoBitmap != null) MARGIN + logoSize + logoGap else MARGIN
+        val headerTextWidth = (PAGE_WIDTH - MARGIN - headerTextX).toInt().coerceAtLeast(180)
+
+        if (logoBitmap != null) {
+            val logoRect = RectF(MARGIN, y, MARGIN + logoSize, y + logoSize)
+            val clipPath = Path().apply { addRoundRect(logoRect, 8f, 8f, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawBitmap(logoBitmap, null, logoRect, Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.restore()
+            logoBitmap.recycle()
+        }
+
+        val titleLayout = createStaticLayout(
+            context.getString(R.string.pdf_report_title),
+            titlePaint,
+            headerTextWidth
+        )
+        canvas.save()
+        canvas.translate(headerTextX, y)
+        titleLayout.draw(canvas)
+        canvas.restore()
+
+        val brandSubLayout = createStaticLayout(
+            context.getString(R.string.pdf_report_subtitle),
+            subtitlePaint,
+            headerTextWidth
+        )
+        canvas.save()
+        canvas.translate(headerTextX, y + titleLayout.height + 2f)
+        brandSubLayout.draw(canvas)
+        canvas.restore()
+
+        val headerBlockHeight = maxOf(logoSize, (titleLayout.height + brandSubLayout.height + 4).toFloat())
+        y += headerBlockHeight + 8f
+
         val subtitleLayout = createStaticLayout(
             "Auditor / Pengguna: ${assessment.userNama}   •   Tanggal: ${ScoringEngine.formatTimestamp(assessment.createdAt)}",
             subtitlePaint,
@@ -170,10 +235,16 @@ object AuditPdfExporter {
         canvas.translate(MARGIN, y)
         subtitleLayout.draw(canvas)
         canvas.restore()
-        y += subtitleLayout.height + 10f
+        y += subtitleLayout.height + 8f
+
+        canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, borderPaint)
+        y += 12f
+
+        val pillarInsights = ScoringEngine.analyzePillars(assessment.skorDomain)
+        val summaryHeight = if (pillarInsights != null) 92f else 74f
 
         // Kartu Ringkasan Skor
-        val summaryRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 74f)
+        val summaryRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + summaryHeight)
         canvas.drawRoundRect(summaryRect, 8f, 8f, fillLightPaint)
         canvas.drawRoundRect(summaryRect, 8f, 8f, borderPaint)
 
@@ -184,10 +255,20 @@ object AuditPdfExporter {
         }
         canvas.drawText("${ScoringEngine.formatScore(assessment.skorTotal)} / 100", MARGIN + 16f, y + 36f, scorePaint)
         canvas.drawText("Tingkat Kematangan: ${maturity.label.uppercase()}", MARGIN + 16f, y + 56f, bodyBoldPaint)
-        y += 92f
+        if (pillarInsights != null) {
+            val priorityRaw = "Pilar Prioritas (Saka Terlemah): ${pillarInsights.weakest.domainName} (${ScoringEngine.formatScore(pillarInsights.weakest.score)}%)"
+            val priorityText = TextUtils.ellipsize(
+                priorityRaw,
+                subtitlePaint,
+                (CONTENT_WIDTH - 32f).coerceAtLeast(120f),
+                TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(priorityText, MARGIN + 16f, y + 76f, subtitlePaint)
+        }
+        y += summaryHeight + 18f
 
-        // Grafik & Skor Per Domain
-        canvas.drawText("SKOR PER DOMAIN KEAMANAN", MARGIN, y + 12f, sectionPaint)
+        // Grafik & Skor Per Domain (Urutan Kanonis 5 Pilar SAKA)
+        canvas.drawText("SKOR PER PILAR KEAMANAN (5 PILAR SAKA)", MARGIN, y + 12f, sectionPaint)
         y += 22f
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -198,7 +279,7 @@ object AuditPdfExporter {
             style = Paint.Style.FILL
         }
 
-        assessment.skorDomain.forEach { (domainName, score) ->
+        ScoringEngine.orderDomainScores(assessment.skorDomain).forEach { (domainName, score) ->
             ensureSpace(34f)
             val domainLevel = MaturityLevel.fromScore(score)
             barPaint.color = when (domainLevel) {
@@ -255,6 +336,7 @@ object AuditPdfExporter {
             }
         }
 
+        drawPageFooter(canvas, pageNumber)
         pdf.finishPage(currentPage)
     }
 

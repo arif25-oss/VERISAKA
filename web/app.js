@@ -1,6 +1,6 @@
 /**
- * Pengendali utama aplikasi Web Penilaian Keamanan Informasi.
- * Menghubungkan Firebase Auth (Email/Password, Masuk Cepat, Google opsional)
+ * Pengendali utama aplikasi Web VERISAKA.
+ * Menghubungkan Firebase Auth (Email/Password & Google Sign-In)
  * dan Cloud Firestore dengan UI modular tanpa memerlukan proses build npm.
  */
 import {
@@ -46,20 +46,6 @@ import {
   renderResultView
 } from "./ui-render.js";
 
-/** Kredensial demo Masuk Cepat yang identik dengan versi Android & firestore.rules. */
-const QUICK_ACCOUNTS = {
-  admin: {
-    email: "admin@audit.uas",
-    password: String.fromCharCode(65, 100, 109, 105, 110, 49, 50, 51, 52, 53),
-    nama: "Administrator Audit"
-  },
-  user: {
-    email: "user@audit.uas",
-    password: String.fromCharCode(85, 115, 101, 114, 49, 50, 51, 52, 53),
-    nama: "Pengguna Demo UAS"
-  }
-};
-
 /** State reaktif terpusat di memori klien. */
 const appState = {
   authMode: "login",
@@ -102,8 +88,6 @@ const dom = {
   inputPassword: document.getElementById("input-password"),
   btnTogglePassword: document.getElementById("btn-toggle-password"),
   btnAuthSubmit: document.getElementById("btn-auth-submit"),
-  btnQuickAdmin: document.getElementById("btn-quick-admin"),
-  btnQuickUser: document.getElementById("btn-quick-user"),
   btnGoogleSignIn: document.getElementById("btn-google-signin"),
   authError: document.getElementById("auth-error"),
 
@@ -139,6 +123,12 @@ const dom = {
   btnCloseConfirmModal: document.getElementById("btn-close-confirm-modal"),
   btnConfirmCancel: document.getElementById("btn-confirm-cancel"),
   btnConfirmOk: document.getElementById("btn-confirm-ok"),
+
+  aboutModal: document.getElementById("about-modal"),
+  btnAuthAbout: document.getElementById("btn-auth-about"),
+  btnTopbarAbout: document.getElementById("btn-topbar-about"),
+  btnCloseAboutModal: document.getElementById("btn-close-about-modal"),
+  btnAboutOk: document.getElementById("btn-about-ok"),
 
   toastContainer: document.getElementById("toast-container")
 };
@@ -187,8 +177,6 @@ function setAuthError(message) {
 /** Mengaktifkan / menonaktifkan tombol form saat proses autentikasi berlangsung. */
 function setAuthBusy(busy) {
   dom.btnAuthSubmit.disabled = busy;
-  dom.btnQuickAdmin.disabled = busy;
-  dom.btnQuickUser.disabled = busy;
   dom.btnGoogleSignIn.disabled = busy;
 }
 
@@ -209,7 +197,7 @@ function setAuthMode(mode) {
 
 /**
  * Memastikan dokumen profil di koleksi `users/{uid}` tersedia sesuai aturan firestore.rules.
- * Email `admin@audit.uas` otomatis mendapat role `admin`, sedangkan akun lain menjadi `pengguna`.
+ * Hak Admin bawaan hanya diberikan ke akun email admin terverifikasi.
  */
 async function ensureUserProfile(firebaseUser, explicitName = "") {
   const userRef = doc(db, "users", firebaseUser.uid);
@@ -217,8 +205,7 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
 
   const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
   const isBootstrappedAdmin =
-    normalizedEmail === "admin@audit.uas" ||
-    (normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true);
+    normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
 
   if (snap.exists()) {
     const data = snap.data();
@@ -232,9 +219,9 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
     return data;
   }
 
-  const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna Audit";
-  const cleanName = sanitizeText(explicitName || firebaseUser.displayName || fallbackName, 100) || "Pengguna Audit";
-  const safeEmail = sanitizeText(normalizedEmail || "user@audit.uas", 160);
+  const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna VERISAKA";
+  const cleanName = sanitizeText(explicitName || firebaseUser.displayName || fallbackName, 100) || "Pengguna VERISAKA";
+  const safeEmail = sanitizeText(normalizedEmail || "pengguna@verisaka.app", 160);
   const assignedRole = isBootstrappedAdmin ? "admin" : "pengguna";
 
   const payload = {
@@ -248,56 +235,6 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
 
   await setDoc(userRef, payload);
   return payload;
-}
-
-/**
- * Menjalankan login cepat Admin / Pengguna: coba login terlebih dahulu,
- * dan otomatis daftarkan akun bila akun belum terdaftar di Firebase Auth.
- */
-async function handleQuickLogin(accountKey) {
-  const account = QUICK_ACCOUNTS[accountKey];
-  if (!account) return;
-  setAuthError("");
-  setAuthBusy(true);
-
-  try {
-    const cred = await signInWithEmailAndPassword(auth, account.email, account.password);
-    await ensureUserProfile(cred.user, account.nama);
-    showToast(`Berhasil masuk sebagai ${account.nama}`);
-  } catch (loginErr) {
-    const code = loginErr?.code || "";
-    const msg = loginErr?.message || "";
-    const shouldAutoRegister =
-      code === "auth/user-not-found" ||
-      code === "auth/invalid-credential" ||
-      code === "auth/invalid-login-credentials" ||
-      msg.includes("INVALID_LOGIN_CREDENTIALS") ||
-      msg.includes("user-not-found");
-
-    if (!shouldAutoRegister) {
-      setAuthError(translateFirebaseError(loginErr));
-      setAuthBusy(false);
-      return;
-    }
-
-    try {
-      const regCred = await createUserWithEmailAndPassword(auth, account.email, account.password);
-      try {
-        await updateProfile(regCred.user, { displayName: account.nama });
-      } catch {
-        /* Pembaruan displayName bersifat opsional */
-      }
-      await ensureUserProfile(regCred.user, account.nama);
-      showToast(`Akun demo ${account.nama} otomatis dibuat & masuk.`);
-    } catch (regErr) {
-      if (regErr?.code === "auth/email-already-in-use") {
-        setAuthError("Akun demo sudah terdaftar, tetapi kata sandi di server berbeda.");
-      } else {
-        setAuthError(translateFirebaseError(regErr));
-      }
-      setAuthBusy(false);
-    }
-  }
 }
 
 /** Mengambil bank pertanyaan dari Firestore; fallback ke 20 soal bawaan jika kosong. */
@@ -866,9 +803,6 @@ function bindStaticEvents() {
     }
   });
 
-  dom.btnQuickAdmin.addEventListener("click", () => handleQuickLogin("admin"));
-  dom.btnQuickUser.addEventListener("click", () => handleQuickLogin("user"));
-
   dom.btnGoogleSignIn.addEventListener("click", async () => {
     setAuthError("");
     setAuthBusy(true);
@@ -918,9 +852,24 @@ function bindStaticEvents() {
     }
   });
 
+  const openAboutModal = () => {
+    dom.aboutModal?.classList.remove("hidden");
+  };
+  const closeAboutModal = () => {
+    dom.aboutModal?.classList.add("hidden");
+  };
+  dom.btnAuthAbout?.addEventListener("click", openAboutModal);
+  dom.btnTopbarAbout?.addEventListener("click", openAboutModal);
+  dom.btnCloseAboutModal?.addEventListener("click", closeAboutModal);
+  dom.btnAboutOk?.addEventListener("click", closeAboutModal);
+  dom.aboutModal?.addEventListener("click", (e) => {
+    if (e.target === dom.aboutModal) closeAboutModal();
+  });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!dom.confirmModal.classList.contains("hidden")) closeConfirmModal();
+      if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) closeAboutModal();
+      else if (!dom.confirmModal.classList.contains("hidden")) closeConfirmModal();
       else if (!dom.questionModal.classList.contains("hidden")) closeQuestionModal();
     }
   });
@@ -1126,8 +1075,7 @@ function initAuthListener() {
     } catch (err) {
       const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
       const isFallbackAdmin =
-        normalizedEmail === "admin@audit.uas" ||
-        (normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true);
+        normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
       appState.profile = {
         userId: firebaseUser.uid,
         nama: firebaseUser.displayName || firebaseUser.email || "Pengguna",

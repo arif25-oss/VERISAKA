@@ -553,13 +553,10 @@ class AuditRepository(
 
     companion object {
         const val BOOTSTRAPPED_ADMIN_EMAIL = "wmuhammadarif25@gmail.com"
-        const val DEMO_ADMIN_EMAIL = "admin@audit.uas"
-        const val DEMO_USER_EMAIL = "user@audit.uas"
 
         fun isBootstrappedAdmin(email: String?, isEmailVerified: Boolean): Boolean {
             val cleanEmail = email?.trim().orEmpty()
-            return cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true) ||
-                (cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified)
+            return cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified
         }
 
         /**
@@ -575,12 +572,8 @@ class AuditRepository(
             val cleanName = displayName?.trim()?.take(100)?.takeIf { it.isNotBlank() }
             if (cleanName != null) return cleanName
             val cleanEmail = email?.trim().orEmpty()
-            return when {
-                cleanEmail.equals(DEMO_ADMIN_EMAIL, ignoreCase = true) -> "Admin Audit"
-                cleanEmail.equals(DEMO_USER_EMAIL, ignoreCase = true) -> "Pengguna Audit"
-                else -> cleanEmail.substringBefore('@').take(100).takeIf { it.isNotBlank() }
-                    ?: "Pengguna Audit"
-            }
+            return cleanEmail.substringBefore('@').take(100).takeIf { it.isNotBlank() }
+                ?: "Pengguna VERISAKA"
         }
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -268,9 +270,10 @@ fun SectionLoadingCard(
 }
 
 /**
- * Grafik perbandingan skor antar-domain menggunakan Compose Canvas dengan animasi bertahap
- * serta garis ambang batas 40% dan 70%.
+ * Grafik perbandingan skor antar-domain menggunakan Compose Canvas dengan animasi bertahap,
+ * urutan kanonis 5 pilar SAKA, serta garis ambang batas 40% dan 70%.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DomainBarChart(
     domainScores: Map<String, Double>,
@@ -279,12 +282,13 @@ fun DomainBarChart(
     val auditColors = LocalAuditColors.current
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val guideColor = MaterialTheme.colorScheme.outline
+    val orderedScores = remember(domainScores) { ScoringEngine.orderDomainScores(domainScores) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        domainScores.entries.forEachIndexed { index, (domainName, score) ->
+        orderedScores.entries.forEachIndexed { index, (domainName, score) ->
             val level = MaturityLevel.fromScore(score)
             val barColor = when (level) {
                 MaturityLevel.TINGGI -> auditColors.tinggiText
@@ -375,13 +379,13 @@ fun DomainBarChart(
             }
         }
 
-        // Legenda ambang kematangan
-        Row(
+        // Legenda ambang kematangan yang membungkus otomatis pada layar sempit dan skala teks besar
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             LegendDot(color = auditColors.rendahText, text = "0–39 Rendah")
             LegendDot(color = auditColors.sedangText, text = "40–69 Sedang")
@@ -453,4 +457,55 @@ fun ConfirmActionDialog(
             }
         }
     )
+}
+
+/**
+ * Banner peringatan inline datar tanpa kartu bersarang untuk menampilkan error validasi atau sinkronisasi.
+ */
+@Composable
+fun InlineErrorBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val auditColors = LocalAuditColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                color = auditColors.rendahContainer.copy(alpha = 0.42f),
+                shape = MaterialTheme.shapes.small
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = auditColors.rendahText,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = auditColors.rendahText,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (actionLabel != null && onAction != null) {
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(actionLabel)
+            }
+        }
+    }
 }

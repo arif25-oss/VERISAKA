@@ -1,6 +1,6 @@
 /**
  * Layanan autentikasi Email & Password berbasis Firebase Authentication.
- * Menyediakan fungsi masuk, pendaftaran akun baru, login cepat demo UAS,
+ * Menyediakan fungsi masuk, pendaftaran akun baru,
  * serta penerjemah pesan error Firebase Auth ke Bahasa Indonesia.
  */
 package com.example.data
@@ -121,88 +121,6 @@ fun registerWithEmail(
             onAuthError(toIndonesianAuthMessage(e))
         }
     }
-}
-
-/**
- * Masuk cepat untuk akun pengujian emulator/demo UAS.
- * Mencoba login terlebih dahulu; jika gagal karena akun belum terdaftar
- * (`ERROR_USER_NOT_FOUND` maupun `ERROR_INVALID_CREDENTIAL`), otomatis
- * mendaftarkan akun tersebut lalu langsung masuk ke Dashboard.
- *
- * @param defaultName Nama tampilan bawaan saat akun dibuat otomatis.
- * @param email Email akun demo.
- * @param password Kata sandi akun demo.
- * @param scope CoroutineScope untuk menjalankan tugas asinkron.
- * @param onAuthSuccess Callback ketika masuk atau registrasi otomatis berhasil.
- * @param onAuthError Callback ketika proses gagal beserta pesan berbahasa Indonesia.
- */
-fun quickSignInOrRegister(
-    defaultName: String,
-    email: String,
-    password: String,
-    scope: CoroutineScope,
-    onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit
-) {
-    val cleanEmail = email.trim()
-    scope.launch {
-        try {
-            Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
-            onAuthSuccess()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (loginError: Exception) {
-            if (!isAccountMissingOrInvalidCredential(loginError)) {
-                Log.w("EmailAuth", "Login cepat gagal sebelum fallback daftar", loginError)
-                onAuthError(toIndonesianAuthMessage(loginError))
-                return@launch
-            }
-            // Fallback otomatis: daftarkan akun demo jika belum tersedia di Firebase Auth
-            try {
-                PendingDisplayNameStore.put(cleanEmail, defaultName)
-                val regResult = Firebase.auth
-                    .createUserWithEmailAndPassword(cleanEmail, password)
-                    .await()
-                regResult.user?.updateProfile(
-                    userProfileChangeRequest { displayName = defaultName }
-                )?.await()
-                onAuthSuccess()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (regError: Exception) {
-                PendingDisplayNameStore.consume(cleanEmail)
-                Log.w("EmailAuth", "Registrasi otomatis akun cepat gagal", regError)
-                val msg = if (regError is FirebaseAuthUserCollisionException) {
-                    "Akun $cleanEmail sudah terdaftar dengan kata sandi berbeda."
-                } else {
-                    toIndonesianAuthMessage(regError)
-                }
-                onAuthError(msg)
-            }
-        }
-    }
-}
-
-/**
- * Memeriksa apakah error login berasal dari akun yang belum terdaftar atau kredensial invalid
- * (termasuk Email Enumeration Protection di Firebase Auth terbaru).
- *
- * @param error Exception yang dilempar oleh FirebaseAuth.
- * @return True jika layak dicoba pendaftaran otomatis.
- */
-private fun isAccountMissingOrInvalidCredential(error: Throwable): Boolean {
-    if (error is FirebaseAuthInvalidUserException || error is FirebaseAuthInvalidCredentialsException) {
-        return true
-    }
-    val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
-    val msg = error.message.orEmpty()
-    return code in setOf(
-        "ERROR_USER_NOT_FOUND",
-        "ERROR_INVALID_CREDENTIAL",
-        "ERROR_WRONG_PASSWORD",
-        "INVALID_LOGIN_CREDENTIALS"
-    ) || msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
-        msg.contains("incorrect, malformed", ignoreCase = true)
 }
 
 /**
