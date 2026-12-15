@@ -446,6 +446,130 @@ export function formatTimestamp(ts) {
 }
 
 /**
+ * Header protokol kanonis integritas laporan VERISAKA (identik byte-per-byte dengan Android).
+ */
+const INTEGRITY_PROTOCOL_HEADER = "VERISAKA-SHA256-V1";
+const HEX_64_REGEX = /^[a-f0-9]{64}$/;
+
+function compareCodePoint(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function formatFixedOne(value) {
+  const numeric = Number(value) || 0;
+  const roundedTenths = Math.round(numeric * 10) / 10;
+  return roundedTenths.toFixed(1);
+}
+
+/**
+ * Memformat 12 karakter pertama digest SHA-256 menjadi kode verifikasi ringkas VSK-XXXX-XXXX-XXXX.
+ */
+export function formatVerificationCode(hash) {
+  const clean = String(hash || "").trim().toUpperCase();
+  if (clean.length < 12) return "VSK-UNVERIFIED";
+  return `VSK-${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
+}
+
+/**
+ * Menyusun payload kanonis deterministik (VERISAKA-SHA256-V1) yang identik dengan implementasi Kotlin Android.
+ */
+export function buildCanonicalIntegrityPayload(data) {
+  const userId = String(data?.userId ?? "").trim();
+  const userNama = String(data?.userNama ?? "").trim();
+  const skor = formatFixedOne(data?.skorTotal);
+  const tingkat = String(data?.tingkat ?? "").trim();
+
+  const domainsPart = Object.entries(data?.skorDomain ?? {})
+    .map(([k, v]) => [String(k).trim(), v])
+    .sort((a, b) => compareCodePoint(a[0], b[0]))
+    .map(([k, v]) => `${k}=${formatFixedOne(v)}`)
+    .join(",");
+
+  const answersPart = [...(data?.answers ?? [])]
+    .sort((a, b) => {
+      const dDiff = (Number(a?.domainId) || 0) - (Number(b?.domainId) || 0);
+      if (dDiff !== 0) return dDiff;
+      const uDiff = (Number(a?.urutan) || 0) - (Number(b?.urutan) || 0);
+      if (uDiff !== 0) return uDiff;
+      return compareCodePoint(
+        String(a?.questionId ?? "").trim(),
+        String(b?.questionId ?? "").trim()
+      );
+    })
+    .map((ans) => {
+      const qId = String(ans?.questionId ?? "").trim();
+      const domId = Number(ans?.domainId) || 0;
+      const urutan = Number(ans?.urutan) || 0;
+      const jawaban = String(ans?.jawaban ?? "").trim();
+      const score = Math.round(Number(ans?.skor) || 0);
+      return `${qId}|${domId}|${urutan}|${jawaban}|${score}`;
+    })
+    .join(";");
+
+  return [
+    INTEGRITY_PROTOCOL_HEADER,
+    `uid=${userId}`,
+    `nama=${userNama}`,
+    `skor=${skor}`,
+    `tingkat=${tingkat}`,
+    `domains=${domainsPart}`,
+    `answers=${answersPart}`
+  ].join("\n");
+}
+
+/**
+ * Menghitung digest SHA-256 (64 karakter hex huruf kecil) menggunakan Web Crypto API.
+ */
+export async function computeAssessmentIntegrityHash(data) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    throw new Error("Web Crypto API tidak tersedia pada konteks peramban ini.");
+  }
+  const payload = buildCanonicalIntegrityPayload(data);
+  const bytes = new TextEncoder().encode(payload);
+  const digestBuffer = await subtle.digest("SHA-256", bytes);
+  const hashArray = Array.from(new Uint8Array(digestBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function constantTimeHexEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Memverifikasi keutuhan laporan penilaian dengan menghitung ulang SHA-256 dan membandingkannya
+ * secara constant-time terhadap `integrityHash` yang tersimpan di Firestore.
+ */
+export async function verifyAssessmentIntegrity(assessment) {
+  const computedHash = await computeAssessmentIntegrityHash(assessment);
+  const storedHash = String(assessment?.integrityHash ?? "").trim().toLowerCase();
+
+  if (!storedHash) {
+    return {
+      status: "LEGACY",
+      storedHash: "",
+      computedHash,
+      shortCode: formatVerificationCode(computedHash)
+    };
+  }
+
+  const isMatch = HEX_64_REGEX.test(storedHash) && constantTimeHexEqual(storedHash, computedHash);
+  return {
+    status: isMatch ? "VERIFIED" : "TAMPERED",
+    storedHash,
+    computedHash,
+    shortCode: formatVerificationCode(isMatch ? storedHash : computedHash)
+  };
+}
+
+/**
  * Menerjemahkan kode error Firebase Auth & Firestore ke pesan Bahasa Indonesia yang jelas.
  */
 export function translateFirebaseError(err) {
@@ -459,18 +583,21 @@ export function translateFirebaseError(err) {
   }
   if (code === "auth/email-already-in-use") return "Alamat email tersebut sudah terdaftar. Silakan masuk.";
   if (code === "auth/weak-password") return "Kata sandi minimal 6 karakter.";
+  if (code === "auth/too-many-requests") {
+    return "Terlalu banyak permintaan. Silakan tunggu beberapa saat sebelum mencoba lagi.";
+  }
   if (code === "auth/operation-not-allowed") {
-    return "Penyedia login Email/Password belum diaktifkan di Firebase Console proyek ini.";
+    return "Penyedia login Email/Password belum diaktifkan pada proyek ini.";
   }
   if (code === "auth/unauthorized-domain") {
-    return "Domain halaman ini belum didaftarkan di Authorized Domains pada Firebase Authentication Console.";
+    return "Domain halaman ini belum didaftarkan di Authorized Domains pada konsol autentikasi.";
   }
   if (code === "auth/popup-closed-by-user") return "Proses login Google dibatalkan.";
   if (code === "auth/network-request-failed" || code === "unavailable") {
-    return "Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.";
+    return "Gagal terhubung ke server. Periksa koneksi internet Anda.";
   }
   if (code === "permission-denied" || msg.includes("Missing or insufficient permissions")) {
-    return "Akses ditolak oleh aturan keamanan Firestore. Pastikan sesi login dan izin peran Anda sesuai.";
+    return "Akses ditolak oleh aturan keamanan server. Pastikan email Anda terverifikasi dan izin peran sesuai.";
   }
   return msg || "Terjadi kesalahan yang tidak terduga.";
 }

@@ -108,6 +108,10 @@ jobs:
       - name: Optimalkan (zipalign) & tanda tangani APK Release otomatis
         env:
           RUN_NUM: ${{ github.run_number }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           # Cari APK release hasil kompilasi Gradle
           SOURCE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name "*.apk" | head -n 1)
@@ -122,19 +126,33 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_SDK_DIR/build-tools"/* | sort -V | tail -n 1)
           echo "Menggunakan build-tools: $BUILD_TOOLS_DIR"
 
-          # Buat keystore rilis otomatis menggunakan kata sandi acak per-run (tanpa tercetak ke log)
+          # Gunakan keystore permanen dari GitHub Secrets bila tersedia; fallback ke keystore sementara acak per-run
           set +x
-          KEYSTORE_PASS="$(openssl rand -base64 24 | tr -d '/+=')"
-          echo "::add-mask::$KEYSTORE_PASS"
-          keytool -genkeypair \
-            -keystore release.keystore \
-            -alias verisaka \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "$KEYSTORE_PASS" \
-            -keypass "$KEYSTORE_PASS" \
-            -dname "CN=VERISAKA,OU=Information Security Audit,O=VERISAKA,L=Jakarta,C=ID" >/dev/null 2>&1
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::add-mask::$RELEASE_KEYSTORE_PASSWORD"
+            echo "::add-mask::$RELEASE_KEY_PASSWORD"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release.keystore
+            SIGN_ALIAS="$RELEASE_KEY_ALIAS"
+            SIGN_STORE_PASS="$RELEASE_KEYSTORE_PASSWORD"
+            SIGN_KEY_PASS="$RELEASE_KEY_PASSWORD"
+            echo "Menggunakan keystore rilis permanen dari GitHub Secrets."
+          else
+            KEYSTORE_PASS="$(openssl rand -base64 24 | tr -d '/+=')"
+            echo "::add-mask::$KEYSTORE_PASS"
+            keytool -genkeypair \
+              -keystore release.keystore \
+              -alias verisaka \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KEYSTORE_PASS" \
+              -keypass "$KEYSTORE_PASS" \
+              -dname "CN=VERISAKA,OU=Information Security Audit,O=VERISAKA,L=Jakarta,C=ID" >/dev/null 2>&1
+            SIGN_ALIAS="verisaka"
+            SIGN_STORE_PASS="$KEYSTORE_PASS"
+            SIGN_KEY_PASS="$KEYSTORE_PASS"
+            echo "GitHub Secrets keystore permanen belum dikonfigurasi; menggunakan keystore rilis sementara per-run."
+          fi
 
           # Lakukan zipalign terlebih dahulu sebelum penandatanganan v2/v3/v4
           ALIGNED_APK="app-release-aligned.apk"
@@ -144,9 +162,9 @@ jobs:
           # Tanda tangani APK dengan apksigner menjadi berkas final bersih
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
-            --ks-key-alias verisaka \
-            --ks-pass "pass:$KEYSTORE_PASS" \
-            --key-pass "pass:$KEYSTORE_PASS" \
+            --ks-key-alias "$SIGN_ALIAS" \
+            --ks-pass "pass:$SIGN_STORE_PASS" \
+            --key-pass "pass:$SIGN_KEY_PASS" \
             --out "$FINAL_APK" \
             "$ALIGNED_APK"
 

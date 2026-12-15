@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,17 +63,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.AuditRepository
+import com.example.data.isUserEmailVerified
 import com.example.data.signOutUser
 import com.example.model.UiState
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.EmailVerificationScreen
 import com.example.ui.screens.QuestionnaireScreen
 import com.example.ui.screens.ResultScreen
 import com.example.ui.theme.AuditKeamananTheme
 import com.example.viewmodel.AuditViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -105,62 +109,125 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private sealed interface AuthGateState {
+    data object Unauthenticated : AuthGateState
+    data class Unverified(val user: FirebaseUser) : AuthGateState
+    data class Verified(val user: FirebaseUser) : AuthGateState
+}
+
 @Composable
 fun AppContent() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isEmailVerified by remember { mutableStateOf(isUserEmailVerified(Firebase.auth.currentUser)) }
     var hasExplicitlySignedOut by remember { mutableStateOf(false) }
+    var verificationInitialCooldown by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            val user = auth.currentUser
+            currentUser = user
+            isEmailVerified = isUserEmailVerified(user)
+            if (user == null) {
+                verificationInitialCooldown = 0
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    val gateState = when {
+        currentUser == null -> AuthGateState.Unauthenticated
+        !isEmailVerified -> AuthGateState.Unverified(requireNotNull(currentUser))
+        else -> AuthGateState.Verified(requireNotNull(currentUser))
+    }
+
     AnimatedContent(
-        targetState = currentUser,
+        targetState = gateState,
         transitionSpec = {
             (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
                 scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing)))
                 .togetherWith(fadeOut(tween(180)))
         },
-        contentKey = { it?.uid ?: "unauthenticated" },
+        contentKey = { state ->
+            when (state) {
+                AuthGateState.Unauthenticated -> "unauthenticated"
+                is AuthGateState.Unverified -> "unverified:${state.user.uid}"
+                is AuthGateState.Verified -> "verified:${state.user.uid}"
+            }
+        },
         label = "authShellTransition"
-    ) { user ->
-        if (user == null) {
-            AuthScreen(
-                skipAutoSignIn = hasExplicitlySignedOut,
-                onAuthSuccess = {
-                    hasExplicitlySignedOut = false
-                    currentUser = Firebase.auth.currentUser
-                }
-            )
-        } else {
-            key(user.uid) {
-                val viewModel: AuditViewModel = viewModel(
-                    key = user.uid,
-                    factory = viewModelFactory {
-                        initializer {
-                            val app = checkNotNull(this[APPLICATION_KEY]) {
-                                "APPLICATION_KEY missing from CreationExtras"
-                            }
-                            val databaseId = app.getString(R.string.firestore_database_id)
-                            val db = FirebaseFirestore.getInstance(databaseId)
-                            AuditViewModel(
-                                repository = AuditRepository(db),
-                                currentUserId = user.uid,
-                                userDisplayName = user.displayName,
-                                userEmail = user.email,
-                                isEmailVerified = user.isEmailVerified
-                            )
-                        }
+    ) { state ->
+        when (state) {
+            AuthGateState.Unauthenticated -> {
+                AuthScreen(
+                    skipAutoSignIn = hasExplicitlySignedOut,
+                    onAuthSuccess = {
+                        hasExplicitlySignedOut = false
+                        val user = Firebase.auth.currentUser
+                        currentUser = user
+                        isEmailVerified = isUserEmailVerified(user)
+                    },
+                    onRegisteredUnverified = { verificationSent ->
+                        hasExplicitlySignedOut = false
+                        verificationInitialCooldown = if (verificationSent) 60 else 0
+                        val user = Firebase.auth.currentUser
+                        currentUser = user
+                        isEmailVerified = isUserEmailVerified(user)
                     }
                 )
-                AuthenticatedAppShell(
-                    viewModel = viewModel,
-                    onSignedOut = { hasExplicitlySignedOut = true }
+            }
+
+            is AuthGateState.Unverified -> {
+                EmailVerificationScreen(
+                    userEmail = state.user.email.orEmpty(),
+                    initialCooldownSeconds = verificationInitialCooldown,
+                    onVerified = {
+                        verificationInitialCooldown = 0
+                        currentUser = Firebase.auth.currentUser
+                        isEmailVerified = true
+                    },
+                    onSignOut = {
+                        hasExplicitlySignedOut = true
+                        verificationInitialCooldown = 0
+                        signOutUser(
+                            credentialManager = credentialManager,
+                            scope = scope
+                        )
+                    }
                 )
+            }
+
+            is AuthGateState.Verified -> {
+                val user = state.user
+                key(user.uid) {
+                    val viewModel: AuditViewModel = viewModel(
+                        key = user.uid,
+                        factory = viewModelFactory {
+                            initializer {
+                                val app = checkNotNull(this[APPLICATION_KEY]) {
+                                    "APPLICATION_KEY missing from CreationExtras"
+                                }
+                                val databaseId = app.getString(R.string.firestore_database_id)
+                                val db = FirebaseFirestore.getInstance(databaseId)
+                                AuditViewModel(
+                                    repository = AuditRepository(db),
+                                    currentUserId = user.uid,
+                                    userDisplayName = user.displayName,
+                                    userEmail = user.email,
+                                    isEmailVerified = true
+                                )
+                            }
+                        }
+                    )
+                    AuthenticatedAppShell(
+                        viewModel = viewModel,
+                        onSignedOut = { hasExplicitlySignedOut = true }
+                    )
+                }
             }
         }
     }

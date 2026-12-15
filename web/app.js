@@ -6,6 +6,8 @@
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -32,12 +34,14 @@ import {
   DEFAULT_QUESTIONS,
   DEFAULT_QUESTION_OPTIONS,
   computeAssessment,
+  computeAssessmentIntegrityHash,
   getDomainById,
   groupRecommendations,
   isValidDocId,
   resolveQuestionOptions,
   sanitizeText,
-  translateFirebaseError
+  translateFirebaseError,
+  verifyAssessmentIntegrity
 } from "./data-scoring.js";
 import {
   renderAdminView,
@@ -45,6 +49,9 @@ import {
   renderQuestionnaireView,
   renderResultView
 } from "./ui-render.js";
+
+const NEUTRAL_PASSWORD_RESET_MESSAGE =
+  "Jika alamat email terdaftar, tautan pengaturan ulang kata sandi telah dikirim ke kotak masuk Anda.";
 
 /** State reaktif terpusat di memori klien. */
 const appState = {
@@ -63,6 +70,7 @@ const appState = {
   selectedAnswers: {},
   submittingAssessment: false,
   activeAssessment: null,
+  activeAssessmentIntegrity: null,
 
   history: [],
   historyLoading: false,
@@ -78,11 +86,19 @@ const appState = {
 const dom = {
   bootScreen: document.getElementById("boot-screen"),
   authView: document.getElementById("auth-view"),
+  verifyEmailView: document.getElementById("verify-email-view"),
+  verifyEmailTarget: document.getElementById("verify-email-target"),
+  verifyEmailFeedback: document.getElementById("verify-email-feedback"),
+  btnVerifyCheck: document.getElementById("btn-verify-check"),
+  btnVerifyResend: document.getElementById("btn-verify-resend"),
+  btnVerifyLogout: document.getElementById("btn-verify-logout"),
   appShell: document.getElementById("app-shell"),
   tabLogin: document.getElementById("tab-login"),
   tabRegister: document.getElementById("tab-register"),
   authForm: document.getElementById("auth-form"),
   fieldNameWrap: document.getElementById("field-name-wrap"),
+  forgotPasswordWrap: document.getElementById("forgot-password-wrap"),
+  btnForgotPassword: document.getElementById("btn-forgot-password"),
   inputName: document.getElementById("input-name"),
   inputEmail: document.getElementById("input-email"),
   inputPassword: document.getElementById("input-password"),
@@ -90,6 +106,14 @@ const dom = {
   btnAuthSubmit: document.getElementById("btn-auth-submit"),
   btnGoogleSignIn: document.getElementById("btn-google-signin"),
   authError: document.getElementById("auth-error"),
+
+  resetPasswordModal: document.getElementById("reset-password-modal"),
+  resetPasswordForm: document.getElementById("reset-password-form"),
+  inputResetEmail: document.getElementById("input-reset-email"),
+  resetPasswordFeedback: document.getElementById("reset-password-feedback"),
+  btnCloseResetModal: document.getElementById("btn-close-reset-modal"),
+  btnCancelReset: document.getElementById("btn-cancel-reset"),
+  btnSendReset: document.getElementById("btn-send-reset"),
 
   headerUserName: document.getElementById("header-user-name"),
   headerUserRole: document.getElementById("header-user-role"),
@@ -135,6 +159,117 @@ const dom = {
 
 let pendingConfirmAction = null;
 let modalOptionsDraft = [];
+let pendingRegisterName = "";
+let verifyResendCooldown = 0;
+let verifyResendTimer = null;
+let resetPasswordCooldown = 0;
+let resetPasswordTimer = null;
+let isSendingReset = false;
+let integrityCheckSeq = 0;
+
+/** Menentukan apakah akun Firebase telah terverifikasi emailnya (Google OAuth otomatis terverifikasi). */
+function isUserEmailVerified(firebaseUser) {
+  if (!firebaseUser) return false;
+  const isGoogleProvider = Boolean(
+    firebaseUser.providerData?.some((provider) => provider?.providerId === "google.com")
+  );
+  return firebaseUser.emailVerified === true || isGoogleProvider;
+}
+
+/** Mengatur banner feedback pada layar Verifikasi Email Diperlukan. */
+function setVerifyFeedback(message, tone = "info") {
+  if (!dom.verifyEmailFeedback) return;
+  if (!message) {
+    dom.verifyEmailFeedback.textContent = "";
+    dom.verifyEmailFeedback.className = "alert hidden";
+    return;
+  }
+  const toneClass =
+    tone === "error" ? "alert-error" : tone === "success" ? "alert-success" : "alert-info";
+  dom.verifyEmailFeedback.textContent = message;
+  dom.verifyEmailFeedback.className = `alert ${toneClass}`;
+}
+
+/** Memperbarui label & status tombol Kirim Ulang Tautan Verifikasi. */
+function updateVerifyResendButton() {
+  if (!dom.btnVerifyResend) return;
+  if (verifyResendCooldown > 0) {
+    dom.btnVerifyResend.disabled = true;
+    dom.btnVerifyResend.textContent = `Kirim Ulang Tautan (${verifyResendCooldown}d)`;
+  } else {
+    dom.btnVerifyResend.disabled = false;
+    dom.btnVerifyResend.textContent = "Kirim Ulang Tautan";
+  }
+}
+
+/** Memulai timer anti-spam 60 detik untuk kirim ulang verifikasi email. */
+function startVerifyResendCooldown(seconds = 60) {
+  if (verifyResendTimer) {
+    clearInterval(verifyResendTimer);
+    verifyResendTimer = null;
+  }
+  verifyResendCooldown = Math.max(0, Math.round(seconds));
+  updateVerifyResendButton();
+  if (verifyResendCooldown > 0) {
+    verifyResendTimer = setInterval(() => {
+      verifyResendCooldown = Math.max(0, verifyResendCooldown - 1);
+      updateVerifyResendButton();
+      if (verifyResendCooldown === 0 && verifyResendTimer) {
+        clearInterval(verifyResendTimer);
+        verifyResendTimer = null;
+      }
+    }, 1000);
+  }
+}
+
+/** Mengatur banner feedback pada modal Lupa Kata Sandi. */
+function setResetFeedback(message, tone = "info") {
+  if (!dom.resetPasswordFeedback) return;
+  if (!message) {
+    dom.resetPasswordFeedback.textContent = "";
+    dom.resetPasswordFeedback.className = "alert hidden";
+    return;
+  }
+  const toneClass =
+    tone === "error" ? "alert-error" : tone === "success" ? "alert-success" : "alert-info";
+  dom.resetPasswordFeedback.textContent = message;
+  dom.resetPasswordFeedback.className = `alert ${toneClass}`;
+}
+
+/** Memperbarui tombol Kirim Tautan pada modal Lupa Kata Sandi. */
+function updateResetSubmitButton() {
+  if (!dom.btnSendReset) return;
+  if (isSendingReset) {
+    dom.btnSendReset.disabled = true;
+    dom.btnSendReset.textContent = "Mengirim...";
+  } else if (resetPasswordCooldown > 0) {
+    dom.btnSendReset.disabled = true;
+    dom.btnSendReset.textContent = `Kirim Ulang (${resetPasswordCooldown}d)`;
+  } else {
+    dom.btnSendReset.disabled = false;
+    dom.btnSendReset.textContent = "Kirim Tautan";
+  }
+}
+
+/** Memulai timer anti-spam 60 detik untuk permintaan reset kata sandi. */
+function startResetPasswordCooldown(seconds = 60) {
+  if (resetPasswordTimer) {
+    clearInterval(resetPasswordTimer);
+    resetPasswordTimer = null;
+  }
+  resetPasswordCooldown = Math.max(0, Math.round(seconds));
+  updateResetSubmitButton();
+  if (resetPasswordCooldown > 0) {
+    resetPasswordTimer = setInterval(() => {
+      resetPasswordCooldown = Math.max(0, resetPasswordCooldown - 1);
+      updateResetSubmitButton();
+      if (resetPasswordCooldown === 0 && resetPasswordTimer) {
+        clearInterval(resetPasswordTimer);
+        resetPasswordTimer = null;
+      }
+    }, 1000);
+  }
+}
 
 /** Menampilkan pesan toast singkat dengan animasi keluar halus di pojok layar. */
 function showToast(message) {
@@ -189,9 +324,10 @@ function setAuthMode(mode) {
   dom.tabLogin.setAttribute("aria-selected", String(!isRegister));
   dom.tabRegister.setAttribute("aria-selected", String(isRegister));
   dom.fieldNameWrap.classList.toggle("hidden", !isRegister);
+  dom.forgotPasswordWrap?.classList.toggle("hidden", isRegister);
   dom.inputName.required = isRegister;
   dom.inputPassword.autocomplete = isRegister ? "new-password" : "current-password";
-  dom.btnAuthSubmit.textContent = isRegister ? "Daftar & Masuk" : "Masuk ke Sistem";
+  dom.btnAuthSubmit.textContent = isRegister ? "Daftar Akun Baru" : "Masuk ke Sistem";
   setAuthError("");
 }
 
@@ -357,13 +493,18 @@ async function handleSubmitAssessment() {
       skor: Math.min(100, Math.max(0, Math.round(Number(ans.skor) || 0))),
       rekomendasi: sanitizeText(ans.rekomendasi, 800)
     }));
-    const payload = {
+    const baseAssessmentData = {
       userId: appState.user.uid,
       userNama: cleanUserNama,
       skorTotal: computed.skorTotal,
       tingkat: computed.tingkat,
       skorDomain: computed.skorDomain,
-      answers: sanitizedAnswers,
+      answers: sanitizedAnswers
+    };
+    const integrityHash = await computeAssessmentIntegrityHash(baseAssessmentData);
+    const payload = {
+      ...baseAssessmentData,
+      integrityHash,
       createdAt: serverTimestamp()
     };
 
@@ -374,9 +515,10 @@ async function handleSubmitAssessment() {
       ...payload,
       createdAt: new Date()
     };
+    appState.activeAssessmentIntegrity = null;
     appState.selectedAnswers = {};
     appState.activeDomainId = 1;
-    showToast("Penilaian berhasil disimpan ke Firestore.");
+    showToast("Penilaian berhasil disimpan dengan segel SHA-256.");
     navigateTo("result");
 
     await loadUserHistory();
@@ -616,9 +758,37 @@ function navigateTo(route) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+/** Memverifikasi hash SHA-256 laporan yang sedang dibuka secara asinkron. */
+async function ensureActiveAssessmentIntegrity() {
+  const assessment = appState.activeAssessment;
+  if (!assessment) {
+    appState.activeAssessmentIntegrity = null;
+    return;
+  }
+  if (appState.activeAssessmentIntegrity?.assessmentRef === assessment) {
+    return;
+  }
+  const seq = ++integrityCheckSeq;
+  try {
+    const result = await verifyAssessmentIntegrity(assessment);
+    if (seq !== integrityCheckSeq || appState.activeAssessment !== assessment) return;
+    appState.activeAssessmentIntegrity = {
+      assessmentRef: assessment,
+      result
+    };
+    if (appState.route === "result") {
+      const grouped = groupRecommendations(appState.activeAssessment);
+      dom.viewResult.replaceChildren(renderResultView(appState, grouped, result));
+      animateResultVisuals();
+    }
+  } catch {
+    /* Jika Web Crypto tidak tersedia pada konteks HTTP non-localhost */
+  }
+}
+
 /** Merender konten hanya untuk halaman yang sedang aktif menggunakan DOM nodes aman (tanpa innerHTML). */
 function renderActivePage(options = {}) {
-  if (!appState.user) return;
+  if (!appState.user || !isUserEmailVerified(appState.user)) return;
   if (appState.route === "dashboard") {
     dom.viewDashboard.replaceChildren(renderDashboardView(appState));
   } else if (appState.route === "questionnaire") {
@@ -627,8 +797,15 @@ function renderActivePage(options = {}) {
     );
   } else if (appState.route === "result") {
     const grouped = groupRecommendations(appState.activeAssessment);
-    dom.viewResult.replaceChildren(renderResultView(appState, grouped));
+    const cachedIntegrity =
+      appState.activeAssessmentIntegrity?.assessmentRef === appState.activeAssessment
+        ? appState.activeAssessmentIntegrity.result
+        : null;
+    dom.viewResult.replaceChildren(renderResultView(appState, grouped, cachedIntegrity));
     animateResultVisuals();
+    if (!cachedIntegrity && appState.activeAssessment) {
+      ensureActiveAssessmentIntegrity();
+    }
   } else if (appState.route === "admin") {
     dom.viewAdmin.replaceChildren(renderAdminView(appState));
   }
@@ -666,13 +843,25 @@ async function handleAppClick(event) {
     const found = appState.history.find((h) => h.id === target.dataset.id);
     if (found) {
       appState.activeAssessment = found;
+      appState.activeAssessmentIntegrity = null;
       navigateTo("result");
     }
   } else if (action === "open-admin-assessment") {
     const found = appState.adminAssessments.find((h) => h.id === target.dataset.id);
     if (found) {
       appState.activeAssessment = found;
+      appState.activeAssessmentIntegrity = null;
       navigateTo("result");
+    }
+  } else if (action === "copy-sha256") {
+    const hash = target.dataset.hash || "";
+    if (hash && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(hash);
+        showToast("Sidik jari SHA-256 berhasil disalin.");
+      } catch {
+        showToast("Gagal menyalin ke papan klip.");
+      }
     }
   } else if (action === "select-domain") {
     appState.activeDomainId = Number(target.dataset.domainId || 1);
@@ -784,20 +973,40 @@ function bindStaticEvents() {
     setAuthBusy(true);
     try {
       if (appState.authMode === "register") {
+        pendingRegisterName = nama;
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         try {
           await updateProfile(cred.user, { displayName: nama });
         } catch {
           /* Opsional */
         }
-        await ensureUserProfile(cred.user, nama);
-        showToast("Pendaftaran berhasil! Selamat datang.");
+        try {
+          await sendEmailVerification(cred.user);
+          startVerifyResendCooldown(60);
+          setVerifyFeedback(
+            "Tautan verifikasi telah dikirim ke kotak masuk Anda. Periksa juga folder spam jika belum muncul.",
+            "success"
+          );
+        } catch (verifyErr) {
+          setVerifyFeedback(
+            `Akun dibuat, namun pengiriman awal tautan terkendala: ${translateFirebaseError(verifyErr)}`,
+            "error"
+          );
+        }
+        showToast("Pendaftaran berhasil! Silakan verifikasi email Anda.");
       } else {
         const cred = await signInWithEmailAndPassword(auth, email, password);
-        await ensureUserProfile(cred.user);
-        showToast("Berhasil masuk.");
+        if (isUserEmailVerified(cred.user)) {
+          showToast("Berhasil masuk.");
+        } else {
+          setVerifyFeedback(
+            "Email akun Anda belum terverifikasi. Buka tautan verifikasi atau kirim ulang tautan baru.",
+            "info"
+          );
+        }
       }
     } catch (err) {
+      pendingRegisterName = "";
       setAuthError(translateFirebaseError(err));
       setAuthBusy(false);
     }
@@ -807,8 +1016,7 @@ function bindStaticEvents() {
     setAuthError("");
     setAuthBusy(true);
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      await ensureUserProfile(cred.user);
+      await signInWithPopup(auth, googleProvider);
       showToast("Berhasil masuk dengan akun Google.");
     } catch (err) {
       setAuthError(translateFirebaseError(err));
@@ -816,7 +1024,119 @@ function bindStaticEvents() {
     }
   });
 
+  // Tombol Lupa Kata Sandi & Modal Reset Password (cooldown 60 detik + pesan netral anti-enumerasi)
+  const openResetModal = () => {
+    if (dom.inputResetEmail) {
+      dom.inputResetEmail.value = dom.inputEmail.value.trim();
+    }
+    setResetFeedback("");
+    updateResetSubmitButton();
+    dom.resetPasswordModal?.classList.remove("hidden");
+  };
+  const closeResetModal = () => {
+    if (isSendingReset) return;
+    dom.resetPasswordModal?.classList.add("hidden");
+  };
+  dom.btnForgotPassword?.addEventListener("click", openResetModal);
+  dom.btnCloseResetModal?.addEventListener("click", closeResetModal);
+  dom.btnCancelReset?.addEventListener("click", closeResetModal);
+  dom.resetPasswordModal?.addEventListener("click", (e) => {
+    if (e.target === dom.resetPasswordModal) closeResetModal();
+  });
+  dom.resetPasswordForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (isSendingReset || resetPasswordCooldown > 0) return;
+    const targetEmail = (dom.inputResetEmail?.value || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setResetFeedback("Masukkan alamat email yang valid.", "error");
+      return;
+    }
+
+    isSendingReset = true;
+    setResetFeedback("");
+    updateResetSubmitButton();
+    try {
+      await sendPasswordResetEmail(auth, targetEmail);
+      setResetFeedback(NEUTRAL_PASSWORD_RESET_MESSAGE, "success");
+      startResetPasswordCooldown(60);
+    } catch (err) {
+      const code = err?.code || "";
+      if (
+        code === "auth/user-not-found" ||
+        code === "auth/invalid-credential" ||
+        code === "auth/invalid-login-credentials"
+      ) {
+        setResetFeedback(NEUTRAL_PASSWORD_RESET_MESSAGE, "success");
+        startResetPasswordCooldown(60);
+      } else {
+        setResetFeedback(translateFirebaseError(err), "error");
+      }
+    } finally {
+      isSendingReset = false;
+      updateResetSubmitButton();
+    }
+  });
+
+  // Tombol pada layar Verifikasi Email Diperlukan
+  dom.btnVerifyCheck?.addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setVerifyFeedback("Sesi login tidak ditemukan. Silakan masuk kembali.", "error");
+      return;
+    }
+    dom.btnVerifyCheck.disabled = true;
+    dom.btnVerifyCheck.textContent = "Memeriksa status verifikasi...";
+    setVerifyFeedback("");
+    try {
+      await user.reload();
+      const refreshed = auth.currentUser;
+      if (isUserEmailVerified(refreshed)) {
+        await refreshed.getIdToken(true);
+        showToast("Email berhasil diverifikasi! Membuka Dashboard...");
+        await enterVerifiedApp(refreshed);
+      } else {
+        setVerifyFeedback(
+          "Email Anda belum terverifikasi. Silakan buka tautan di kotak masuk atau folder spam lalu coba lagi.",
+          "error"
+        );
+      }
+    } catch (err) {
+      setVerifyFeedback(translateFirebaseError(err), "error");
+    } finally {
+      dom.btnVerifyCheck.disabled = false;
+      dom.btnVerifyCheck.textContent = "Saya Sudah Verifikasi";
+    }
+  });
+
+  dom.btnVerifyResend?.addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!user || verifyResendCooldown > 0) return;
+    dom.btnVerifyResend.disabled = true;
+    dom.btnVerifyResend.textContent = "Mengirim ulang tautan...";
+    setVerifyFeedback("");
+    try {
+      await sendEmailVerification(user);
+      startVerifyResendCooldown(60);
+      setVerifyFeedback(
+        `Tautan verifikasi baru telah dikirim ke ${user.email || "email Anda"}.`,
+        "success"
+      );
+    } catch (err) {
+      setVerifyFeedback(translateFirebaseError(err), "error");
+      updateVerifyResendButton();
+    }
+  });
+
+  dom.btnVerifyLogout?.addEventListener("click", async () => {
+    pendingRegisterName = "";
+    startVerifyResendCooldown(0);
+    setVerifyFeedback("");
+    await signOut(auth);
+    showToast("Anda telah keluar.");
+  });
+
   dom.btnLogout.addEventListener("click", async () => {
+    pendingRegisterName = "";
     await signOut(auth);
     showToast("Anda telah keluar.");
   });
@@ -868,9 +1188,15 @@ function bindStaticEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) closeAboutModal();
-      else if (!dom.confirmModal.classList.contains("hidden")) closeConfirmModal();
-      else if (!dom.questionModal.classList.contains("hidden")) closeQuestionModal();
+      if (dom.resetPasswordModal && !dom.resetPasswordModal.classList.contains("hidden") && !isSendingReset) {
+        dom.resetPasswordModal.classList.add("hidden");
+      } else if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) {
+        closeAboutModal();
+      } else if (!dom.confirmModal.classList.contains("hidden")) {
+        closeConfirmModal();
+      } else if (!dom.questionModal.classList.contains("hidden")) {
+        closeQuestionModal();
+      }
     }
   });
 
@@ -1051,7 +1377,42 @@ function bindStaticEvents() {
   });
 }
 
-/** Pemantau sesi autentikasi Firebase utama. */
+/** Membuka shell utama aplikasi setelah pengguna dipastikan login & email terverifikasi. */
+async function enterVerifiedApp(firebaseUser) {
+  appState.user = firebaseUser;
+  const explicitName = pendingRegisterName;
+  pendingRegisterName = "";
+
+  try {
+    appState.profile = await ensureUserProfile(firebaseUser, explicitName);
+  } catch (err) {
+    const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
+    const isFallbackAdmin =
+      normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
+    appState.profile = {
+      userId: firebaseUser.uid,
+      nama: explicitName || firebaseUser.displayName || firebaseUser.email || "Pengguna",
+      email: firebaseUser.email || "",
+      role: isFallbackAdmin ? "admin" : "pengguna"
+    };
+    showToast(translateFirebaseError(err));
+  }
+
+  syncHeaderUi();
+  dom.authView.classList.add("hidden");
+  dom.verifyEmailView?.classList.add("hidden");
+  dom.appShell.classList.remove("hidden");
+  navigateTo("dashboard");
+
+  // Jalankan pemuatan data per bagian secara paralel & terisolasi
+  loadQuestions();
+  loadUserHistory();
+  if (appState.profile?.role === "admin") {
+    loadAdminRecap();
+  }
+}
+
+/** Pemantau sesi autentikasi Firebase utama dengan penahanan verifikasi email. */
 function initAuthListener() {
   onAuthStateChanged(auth, async (firebaseUser) => {
     dom.bootScreen.classList.add("hidden");
@@ -1063,39 +1424,28 @@ function initAuthListener() {
       appState.history = [];
       appState.adminAssessments = [];
       appState.activeAssessment = null;
+      appState.activeAssessmentIntegrity = null;
       appState.selectedAnswers = {};
       dom.appShell.classList.add("hidden");
+      dom.verifyEmailView?.classList.add("hidden");
       dom.authView.classList.remove("hidden");
       return;
     }
 
-    appState.user = firebaseUser;
-    try {
-      appState.profile = await ensureUserProfile(firebaseUser);
-    } catch (err) {
-      const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
-      const isFallbackAdmin =
-        normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
-      appState.profile = {
-        userId: firebaseUser.uid,
-        nama: firebaseUser.displayName || firebaseUser.email || "Pengguna",
-        email: firebaseUser.email || "",
-        role: isFallbackAdmin ? "admin" : "pengguna"
-      };
-      showToast(translateFirebaseError(err));
+    if (!isUserEmailVerified(firebaseUser)) {
+      appState.user = firebaseUser;
+      appState.profile = null;
+      if (dom.verifyEmailTarget) {
+        dom.verifyEmailTarget.textContent = firebaseUser.email || "-";
+      }
+      updateVerifyResendButton();
+      dom.appShell.classList.add("hidden");
+      dom.authView.classList.add("hidden");
+      dom.verifyEmailView?.classList.remove("hidden");
+      return;
     }
 
-    syncHeaderUi();
-    dom.authView.classList.add("hidden");
-    dom.appShell.classList.remove("hidden");
-    navigateTo("dashboard");
-
-    // Jalankan pemuatan data per bagian secara paralel & terisolasi
-    loadQuestions();
-    loadUserHistory();
-    if (appState.profile?.role === "admin") {
-      loadAdminRecap();
-    }
+    await enterVerifiedApp(firebaseUser);
   });
 }
 

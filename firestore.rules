@@ -16,7 +16,7 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -96,6 +96,10 @@ service cloud.firestore {
         && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
     }
 
+    function isValidIntegrityHash(hash) {
+      return hash is string && hash.matches('^[a-f0-9]{64}$');
+    }
+
     function isValidAssessment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100
@@ -115,7 +119,8 @@ service cloud.firestore {
         && (data.answers.size() < 5 || isValidAnswerScore(data.answers[4]))
         && (data.answers.size() < 10 || isValidAnswerScore(data.answers[9]))
         && (data.answers.size() < 15 || isValidAnswerScore(data.answers[14]))
-        && (data.answers.size() < 20 || isValidAnswerScore(data.answers[19]));
+        && (data.answers.size() < 20 || isValidAnswerScore(data.answers[19]))
+        && (!('integrityHash' in data) || isValidIntegrityHash(data.integrityHash));
     }
 
     // Profil pengguna: isolasi PII & pencegahan privilege escalation
@@ -185,7 +190,7 @@ service cloud.firestore {
         && isValidId(assessmentId)
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'integrityHash', 'createdAt'])
         && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
         && isValidAssessment(request.resource.data);
 
@@ -195,6 +200,7 @@ service cloud.firestore {
         && isAdmin()
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.createdAt == resource.data.createdAt
+        && (!('integrityHash' in resource.data) || request.resource.data.integrityHash == resource.data.integrityHash)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers']);
 
       allow delete: if isSignedIn() && isValidId(assessmentId) && isAdmin();

@@ -635,7 +635,7 @@ export function renderQuestionnaireView(state, { animateCards = true } = {}) {
  * Merender halaman Hasil Penilaian: Skor Total, Status Kematangan, Grafik Batang,
  * Rekomendasi Terkelompok, dan tombol Cetak / Simpan PDF.
  */
-export function renderResultView(state, groupedRecommendations) {
+export function renderResultView(state, groupedRecommendations, integrityResult = null) {
   const assessment = state.activeAssessment;
   if (!assessment) {
     return el(
@@ -958,7 +958,93 @@ export function renderResultView(state, groupedRecommendations) {
         el("span", { className: "legend-item" }, el("span", { className: "legend-dot dot-emerald" }), "70–100 Tinggi")
       )
     ),
-    el("div", { className: "stack-md" }, el("h3", null, "Rekomendasi Perbaikan Terkelompok"), recsNode)
+    el("div", { className: "stack-md" }, el("h3", null, "Rekomendasi Perbaikan Terkelompok"), recsNode),
+    renderIntegritySealCard(integrityResult)
+  );
+}
+
+/**
+ * Merender kartu Verifikasi Integritas Kriptografi SHA-256 pada layar hasil dan cetakan PDF.
+ */
+function renderIntegritySealCard(integrityResult) {
+  if (!integrityResult) {
+    return el(
+      "div",
+      { className: "card integrity-card stack-sm" },
+      el("span", { className: "eyebrow-badge" }, "VERIFIKASI INTEGRITAS KRIPTOGRAFI"),
+      el("div", { className: "history-meta" }, "Menghitung dan memverifikasi digest SHA-256 laporan...")
+    );
+  }
+
+  let badgeClass = "badge-neutral";
+  let badgeLabel = "Dokumen Pra-Segel";
+  let description =
+    "Laporan ini diterbitkan sebelum fitur segel integritas SHA-256 diaktifkan. Digest referensi dihitung ulang secara lokal dari isi laporan saat ini.";
+
+  if (integrityResult.status === "VERIFIED") {
+    badgeClass = "badge-emerald";
+    badgeLabel = "Terverifikasi Utuh (SHA-256)";
+    description =
+      "Seluruh skor, domain, dan rincian jawaban cocok dengan sidik jari kriptografi SHA-256 saat laporan diterbitkan.";
+  } else if (integrityResult.status === "TAMPERED") {
+    badgeClass = "badge-rose";
+    badgeLabel = "Terdeteksi Perubahan Data";
+    description =
+      "Peringatan: digest SHA-256 hasil hitung ulang tidak cocok dengan segel tersimpan. Isi laporan kemungkinan telah diubah setelah penerbitan.";
+  }
+
+  const displayHash = integrityResult.storedHash || integrityResult.computedHash || "";
+
+  return el(
+    "div",
+    { className: "card integrity-card stack-md" },
+    el(
+      "div",
+      { className: "section-header" },
+      el(
+        "div",
+        null,
+        el("span", { className: "eyebrow-badge" }, "SEGEL INTEGRITAS VERISAKA-SHA256-V1"),
+        el("h3", { style: { marginTop: "4px" } }, "Integritas Dokumen Audit")
+      ),
+      el("span", { className: `badge ${badgeClass}` }, badgeLabel)
+    ),
+    el("p", { className: "history-meta", style: { margin: "0" } }, description),
+    el(
+      "div",
+      { className: "integrity-code-row" },
+      el(
+        "div",
+        null,
+        el("div", { className: "stat-label" }, "Kode Verifikasi Ringkas"),
+        el("div", { className: "mono integrity-short-code" }, integrityResult.shortCode || "VSK-UNVERIFIED")
+      ),
+      displayHash
+        ? el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-outline btn-sm no-print",
+              dataset: { action: "copy-sha256", hash: displayHash }
+            },
+            "Salin SHA-256"
+          )
+        : null
+    ),
+    el(
+      "div",
+      { className: "integrity-hash-box" },
+      el("div", { className: "stat-label" }, "SHA-256 Digest (64-hex)"),
+      el("code", { className: "mono integrity-hash-value" }, displayHash || "-"),
+      integrityResult.status === "TAMPERED" && integrityResult.computedHash
+        ? el(
+            "div",
+            { className: "mt-sm" },
+            el("div", { className: "stat-label" }, "SHA-256 Hasil Hitung Ulang"),
+            el("code", { className: "mono integrity-hash-value tone-rose" }, integrityResult.computedHash)
+          )
+        : null
+    )
   );
 }
 

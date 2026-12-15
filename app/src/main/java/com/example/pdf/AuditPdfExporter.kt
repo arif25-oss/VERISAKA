@@ -23,6 +23,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.example.R
+import com.example.data.AuditIntegrityCrypto
+import com.example.data.IntegrityStatus
 import com.example.data.ScoringEngine
 import com.example.data.findActivity
 import com.example.model.MaturityLevel
@@ -335,6 +337,50 @@ object AuditPdfExporter {
                 y += 6f
             }
         }
+
+        // Blok Verifikasi Integritas Kriptografi (SHA-256)
+        val integrity = AuditIntegrityCrypto.verify(assessment)
+        val sealStatusText = when (integrity.status) {
+            IntegrityStatus.VERIFIED -> "TERVERIFIKASI UTUH (SHA-256)"
+            IntegrityStatus.TAMPERED -> "PERINGATAN: TERDETEKSI PERUBAHAN DATA"
+            IntegrityStatus.LEGACY -> "DOKUMEN PRA-SEGEL (SIDIK JARI DIHITUNG ULANG)"
+        }
+        val sealColor = when (integrity.status) {
+            IntegrityStatus.VERIFIED -> Color.parseColor("#059669")
+            IntegrityStatus.TAMPERED -> Color.parseColor("#E11D48")
+            IntegrityStatus.LEGACY -> Color.parseColor("#475569")
+        }
+        val monoPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#334155")
+            textSize = 8.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
+        val sealBadgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = sealColor
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+
+        val displayHash = integrity.storedHash.ifBlank { integrity.computedHash }
+        val hashLayout = createStaticLayout(
+            "SHA-256: $displayHash",
+            monoPaint,
+            (CONTENT_WIDTH - 28f).toInt()
+        )
+        val sealBoxHeight = 56f + hashLayout.height
+        y += 10f
+        ensureSpace(sealBoxHeight + 12f)
+
+        val sealRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + sealBoxHeight)
+        canvas.drawRoundRect(sealRect, 8f, 8f, fillLightPaint)
+        canvas.drawRoundRect(sealRect, 8f, 8f, borderPaint)
+
+        canvas.drawText("VERIFIKASI INTEGRITAS KRIPTOGRAFI (VERISAKA-SHA256-V1)", MARGIN + 14f, y + 18f, bodyBoldPaint)
+        canvas.drawText("Status: $sealStatusText   •   Kode: ${integrity.shortCode}", MARGIN + 14f, y + 35f, sealBadgePaint)
+        canvas.save()
+        canvas.translate(MARGIN + 14f, y + 44f)
+        hashLayout.draw(canvas)
+        canvas.restore()
 
         drawPageFooter(canvas, pageNumber)
         pdf.finishPage(currentPage)

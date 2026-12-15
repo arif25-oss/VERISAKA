@@ -133,6 +133,12 @@
             </div>
           </div>
 
+          <div id="forgot-password-wrap" class="auth-forgot-row">
+            <button id="btn-forgot-password" type="button" class="btn-link">
+              Lupa Kata Sandi?
+            </button>
+          </div>
+
           <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-block">
             Masuk ke Sistem
           </button>
@@ -152,6 +158,64 @@
           </svg>
           <span>Masuk dengan Google (Opsional)</span>
         </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Layar Penahanan Verifikasi Email Diperlukan -->
+  <main id="verify-email-view" class="auth-layout hidden" aria-label="Verifikasi Email Diperlukan">
+    <section class="auth-container">
+      <header class="auth-hero">
+        <div class="shield-emblem">
+          <img
+            src="./verisaka-logo.png"
+            alt="Logo VERISAKA"
+            class="brand-hero-logo"
+          />
+        </div>
+        <span class="eyebrow-pill">AKTIVASI AKUN AMAN</span>
+        <h1>VERISAKA</h1>
+      </header>
+
+      <div class="card auth-card verify-email-card">
+        <div class="verify-email-head">
+          <div class="verify-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+              <polyline points="22,6 12,13 2,6" />
+            </svg>
+          </div>
+          <div>
+            <h2 style="margin: 0; font-size: 1.12rem;">Verifikasi Email Diperlukan</h2>
+            <p class="history-meta" style="margin: 2px 0 0;">
+              Verifikasi email wajib diselesaikan sebelum mengakses Dashboard dan kuesioner.
+            </p>
+          </div>
+        </div>
+
+        <div class="verify-email-box">
+          <span class="stat-label">Tautan verifikasi dikirim ke</span>
+          <strong id="verify-email-target" class="verify-email-address">-</strong>
+        </div>
+
+        <p class="history-meta" style="margin: 0;">
+          Buka tautan verifikasi di kotak masuk atau folder spam Anda, lalu klik tombol
+          <strong>Saya Sudah Verifikasi</strong> di bawah ini.
+        </p>
+
+        <div id="verify-email-feedback" class="alert hidden" role="status"></div>
+
+        <div class="stack-sm">
+          <button id="btn-verify-check" type="button" class="btn btn-primary btn-block">
+            Saya Sudah Verifikasi
+          </button>
+          <button id="btn-verify-resend" type="button" class="btn btn-outline btn-block">
+            Kirim Ulang Tautan
+          </button>
+          <button id="btn-verify-logout" type="button" class="btn btn-ghost btn-block">
+            Keluar / Ganti Akun
+          </button>
+        </div>
       </div>
     </section>
   </main>
@@ -398,6 +462,42 @@
       <div class="modal-actions mt-md">
         <button id="btn-about-ok" type="button" class="btn btn-primary">Tutup</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Lupa Kata Sandi (Reset Password) -->
+  <div id="reset-password-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="reset-modal-title">Atur Ulang Kata Sandi</h2>
+        <button id="btn-close-reset-modal" type="button" class="icon-btn" aria-label="Tutup dialog atur ulang kata sandi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="reset-password-form" class="stack-md" novalidate>
+        <p class="confirm-message">
+          Masukkan alamat email akun Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.
+        </p>
+        <div class="form-field">
+          <label for="input-reset-email">Alamat Email</label>
+          <input
+            id="input-reset-email"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="nama@organisasi.id"
+            maxlength="160"
+          />
+        </div>
+        <div id="reset-password-feedback" class="alert hidden" role="status"></div>
+        <div class="modal-actions">
+          <button id="btn-cancel-reset" type="button" class="btn btn-outline">Tutup</button>
+          <button id="btn-send-reset" type="submit" class="btn btn-primary">Kirim Tautan</button>
+        </div>
+      </form>
     </div>
   </div>
 

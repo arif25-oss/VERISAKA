@@ -292,6 +292,15 @@ class AuditRepository(
                 )
             }
 
+            val integrityHash = AuditIntegrityCrypto.computeHash(
+                userId = uid,
+                userNama = safeUserName,
+                skorTotal = computed.skorTotal,
+                tingkat = computed.tingkat.label,
+                skorDomain = computed.skorDomain,
+                answers = computed.answers
+            )
+
             val payload = mapOf(
                 "userId" to uid,
                 "userNama" to safeUserName,
@@ -299,6 +308,7 @@ class AuditRepository(
                 "tingkat" to computed.tingkat.label,
                 "skorDomain" to computed.skorDomain,
                 "answers" to answersPayload,
+                "integrityHash" to integrityHash,
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
@@ -313,6 +323,7 @@ class AuditRepository(
                     tingkat = computed.tingkat.label,
                     skorDomain = computed.skorDomain,
                     answers = computed.answers,
+                    integrityHash = integrityHash,
                     createdAt = Timestamp.now()
                 )
             )

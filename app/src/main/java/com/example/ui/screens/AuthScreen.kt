@@ -40,6 +40,11 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +58,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +69,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -74,11 +81,13 @@ import androidx.credentials.CredentialManager
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 import com.example.data.registerWithEmail
+import com.example.data.sendPasswordReset
 import com.example.data.signInWithEmail
 import com.example.ui.components.AuthHeroHeader
 import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.InlineErrorBanner
 import com.example.ui.theme.LocalAuditColors
+import kotlinx.coroutines.delay
 
 private enum class AuthBusyAction {
     NONE, EMAIL_SUBMIT, GOOGLE
@@ -93,7 +102,8 @@ private enum class AuthBusyAction {
 @Composable
 fun AuthScreen(
     skipAutoSignIn: Boolean = false,
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onRegisteredUnverified: (verificationEmailSent: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -108,6 +118,20 @@ fun AuthScreen(
 
     var busyAction by remember { mutableStateOf(AuthBusyAction.NONE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var showResetDialog by remember { mutableStateOf(false) }
+    var resetEmail by remember { mutableStateOf("") }
+    var resetCooldownSeconds by remember { mutableIntStateOf(0) }
+    var isSendingReset by remember { mutableStateOf(false) }
+    var resetError by remember { mutableStateOf<String?>(null) }
+    var resetSuccessMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(resetCooldownSeconds) {
+        if (resetCooldownSeconds > 0) {
+            delay(1000L)
+            resetCooldownSeconds -= 1
+        }
+    }
 
     LaunchedEffect(skipAutoSignIn) {
         if (!skipAutoSignIn) {
@@ -170,9 +194,9 @@ fun AuthScreen(
                 email = cleanEmail,
                 password = password,
                 scope = scope,
-                onAuthSuccess = {
+                onAuthSuccess = { verificationSent ->
                     busyAction = AuthBusyAction.NONE
-                    onAuthSuccess()
+                    onRegisteredUnverified(verificationSent)
                 },
                 onAuthError = { msg ->
                     busyAction = AuthBusyAction.NONE
@@ -333,6 +357,31 @@ fun AuthScreen(
                     )
 
                     AnimatedVisibility(
+                        visible = selectedTab == 0,
+                        enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(140)) + fadeOut(tween(120))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    resetEmail = email.trim()
+                                    resetError = null
+                                    showResetDialog = true
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("forgot_password_button")
+                            ) {
+                                Text("Lupa Kata Sandi?")
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
                         visible = selectedTab == 1,
                         enter = expandVertically(tween(220)) + fadeIn(tween(220)),
                         exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
@@ -488,5 +537,132 @@ fun AuthScreen(
                 }
             }
         }
+    }
+
+    if (showResetDialog) {
+        val auditColors = LocalAuditColors.current
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSendingReset) {
+                    showResetDialog = false
+                }
+            },
+            title = { Text("Atur Ulang Kata Sandi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Masukkan alamat email akun Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = {
+                            resetEmail = it
+                            if (resetError != null) resetError = null
+                        },
+                        label = { Text("Email") },
+                        leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
+                        singleLine = true,
+                        enabled = !isSendingReset,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reset_password_email_input")
+                    )
+
+                    if (resetSuccessMessage != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(auditColors.tinggiContainer)
+                                .border(1.dp, auditColors.tinggiText.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = auditColors.tinggiText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = resetSuccessMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = auditColors.tinggiText
+                            )
+                        }
+                    }
+
+                    if (resetError != null) {
+                        InlineErrorBanner(message = resetError.orEmpty())
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = resetEmail.trim()
+                        resetError = null
+                        if (!Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
+                            resetError = "Masukkan alamat email yang valid."
+                            return@Button
+                        }
+                        isSendingReset = true
+                        sendPasswordReset(
+                            email = clean,
+                            scope = scope,
+                            onNeutralSent = { msg ->
+                                isSendingReset = false
+                                resetSuccessMessage = msg
+                                resetCooldownSeconds = 60
+                            },
+                            onError = { msg ->
+                                isSendingReset = false
+                                resetError = msg
+                            }
+                        )
+                    },
+                    enabled = !isSendingReset && resetCooldownSeconds == 0,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("send_reset_password_button")
+                ) {
+                    if (isSendingReset) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Mengirim...")
+                    } else {
+                        Text(
+                            if (resetCooldownSeconds > 0) {
+                                "Kirim Ulang (${resetCooldownSeconds}d)"
+                            } else {
+                                "Kirim Tautan"
+                            }
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showResetDialog = false },
+                    enabled = !isSendingReset,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("close_reset_password_button")
+                ) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 }

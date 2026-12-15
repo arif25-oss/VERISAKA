@@ -12,6 +12,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.CancellationException
@@ -19,6 +20,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Pesan netral anti-enumerasi untuk permintaan pengaturan ulang kata sandi.
+ */
+const val NEUTRAL_PASSWORD_RESET_MESSAGE =
+    "Jika alamat email terdaftar, tautan pengaturan ulang kata sandi telah dikirim ke kotak masuk Anda."
+
+/**
+ * Menentukan apakah akun Firebase telah terverifikasi emailnya.
+ * Akun yang masuk melalui Google OAuth otomatis dianggap terverifikasi.
+ *
+ * @param user Objek FirebaseUser aktif saat ini.
+ * @return true jika email terverifikasi atau menggunakan provider Google.
+ */
+fun isUserEmailVerified(user: FirebaseUser?): Boolean {
+    if (user == null) return false
+    val isGoogleProvider = user.providerData.any { it.providerId == "google.com" }
+    return user.isEmailVerified || isGoogleProvider
+}
 
 /**
  * Penyimpan sementara nama tampilan saat registrasi email berlangsung agar
@@ -84,13 +104,14 @@ fun signInWithEmail(
 }
 
 /**
- * Mendaftarkan akun baru menggunakan nama lengkap, email, dan kata sandi.
+ * Mendaftarkan akun baru menggunakan nama lengkap, email, dan kata sandi,
+ * lalu mengirim tautan verifikasi email secara otomatis.
  *
  * @param nama Nama lengkap pengguna yang akan disimpan ke profil.
  * @param email Alamat email baru.
  * @param password Kata sandi minimal 6 karakter.
  * @param scope CoroutineScope untuk menjalankan tugas asinkron.
- * @param onAuthSuccess Callback ketika registrasi berhasil.
+ * @param onAuthSuccess Callback ketika registrasi berhasil; parameter Boolean menandakan tautan verifikasi terkirim.
  * @param onAuthError Callback ketika registrasi gagal dengan pesan berbahasa Indonesia.
  */
 fun registerWithEmail(
@@ -98,7 +119,7 @@ fun registerWithEmail(
     email: String,
     password: String,
     scope: CoroutineScope,
-    onAuthSuccess: () -> Unit,
+    onAuthSuccess: (verificationEmailSent: Boolean) -> Unit,
     onAuthError: (String) -> Unit
 ) {
     val cleanName = nama.trim()
@@ -112,13 +133,128 @@ fun registerWithEmail(
             result.user?.updateProfile(
                 userProfileChangeRequest { displayName = cleanName }
             )?.await()
-            onAuthSuccess()
+            val verificationSent = try {
+                result.user?.sendEmailVerification()?.await()
+                true
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (verifyError: Exception) {
+                Log.w("EmailAuth", "Pengiriman awal tautan verifikasi gagal", verifyError)
+                false
+            }
+            onAuthSuccess(verificationSent)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             PendingDisplayNameStore.consume(cleanEmail)
             Log.w("EmailAuth", "Registrasi email gagal", e)
             onAuthError(toIndonesianAuthMessage(e))
+        }
+    }
+}
+
+/**
+ * Mengirim ulang tautan verifikasi email untuk pengguna aktif saat ini.
+ *
+ * @param scope CoroutineScope untuk menjalankan tugas asinkron.
+ * @param onSuccess Callback ketika tautan verifikasi berhasil dikirim.
+ * @param onError Callback ketika pengiriman gagal.
+ */
+fun sendVerificationEmail(
+    scope: CoroutineScope,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    scope.launch {
+        try {
+            val user = Firebase.auth.currentUser
+            if (user == null) {
+                onError("Sesi login tidak ditemukan. Silakan masuk kembali.")
+                return@launch
+            }
+            user.sendEmailVerification().await()
+            onSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("EmailAuth", "Kirim ulang verifikasi email gagal", e)
+            onError(toIndonesianAuthMessage(e))
+        }
+    }
+}
+
+/**
+ * Memuat ulang profil pengguna dari server untuk memeriksa status verifikasi email.
+ * Jika sudah terverifikasi, ID token akan disegarkan agar aturan Firestore menerima klaim terbaru.
+ *
+ * @param scope CoroutineScope untuk menjalankan tugas asinkron.
+ * @param onVerified Callback ketika email sudah terverifikasi dan token diperbarui.
+ * @param onNotVerified Callback ketika email masih belum terverifikasi.
+ * @param onError Callback ketika terjadi kesalahan jaringan atau autentikasi.
+ */
+fun reloadAndCheckEmailVerified(
+    scope: CoroutineScope,
+    onVerified: () -> Unit,
+    onNotVerified: () -> Unit,
+    onError: (String) -> Unit
+) {
+    scope.launch {
+        try {
+            val user = Firebase.auth.currentUser
+            if (user == null) {
+                onError("Sesi login tidak ditemukan. Silakan masuk kembali.")
+                return@launch
+            }
+            user.reload().await()
+            val refreshedUser = Firebase.auth.currentUser
+            if (isUserEmailVerified(refreshedUser)) {
+                refreshedUser?.getIdToken(true)?.await()
+                onVerified()
+            } else {
+                onNotVerified()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("EmailAuth", "Pemeriksaan status verifikasi gagal", e)
+            onError(toIndonesianAuthMessage(e))
+        }
+    }
+}
+
+/**
+ * Mengirim email pengaturan ulang kata sandi dengan perlindungan anti-enumerasi akun.
+ *
+ * @param email Alamat email tujuan pengaturan ulang kata sandi.
+ * @param scope CoroutineScope untuk menjalankan tugas asinkron.
+ * @param onNeutralSent Callback sukses dengan pesan netral anti-enumerasi.
+ * @param onError Callback untuk kesalahan format email, rate-limit, atau jaringan.
+ */
+fun sendPasswordReset(
+    email: String,
+    scope: CoroutineScope,
+    onNeutralSent: (String) -> Unit,
+    onError: (String) -> Unit
+) {
+    val cleanEmail = email.trim()
+    scope.launch {
+        try {
+            Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
+            onNeutralSent(NEUTRAL_PASSWORD_RESET_MESSAGE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            onNeutralSent(NEUTRAL_PASSWORD_RESET_MESSAGE)
+        } catch (e: FirebaseAuthException) {
+            if (e.errorCode == "ERROR_USER_NOT_FOUND" || e.errorCode == "ERROR_INVALID_CREDENTIAL") {
+                onNeutralSent(NEUTRAL_PASSWORD_RESET_MESSAGE)
+            } else {
+                Log.w("EmailAuth", "Reset kata sandi gagal", e)
+                onError(toIndonesianAuthMessage(e))
+            }
+        } catch (e: Exception) {
+            Log.w("EmailAuth", "Reset kata sandi gagal", e)
+            onError(toIndonesianAuthMessage(e))
         }
     }
 }
@@ -136,7 +272,7 @@ fun toIndonesianAuthMessage(error: Throwable): String {
 
     return when {
         code == "ERROR_OPERATION_NOT_ALLOWED" || rawMsg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ->
-            "Metode login Email & Password belum diaktifkan di Firebase Console proyek ini."
+            "Metode login Email & Password belum diaktifkan di proyek ini."
         error is FirebaseAuthWeakPasswordException || code == "ERROR_WEAK_PASSWORD" ->
             "Kata sandi terlalu lemah. Gunakan minimal 6 karakter."
         error is FirebaseAuthUserCollisionException || code == "ERROR_EMAIL_ALREADY_IN_USE" ->
@@ -151,9 +287,9 @@ fun toIndonesianAuthMessage(error: Throwable): String {
         code == "ERROR_INVALID_EMAIL" ->
             "Format alamat email tidak valid."
         code == "ERROR_TOO_MANY_REQUESTS" ->
-            "Terlalu banyak percobaan login. Silakan tunggu beberapa saat lalu coba lagi."
+            "Terlalu banyak permintaan. Silakan tunggu beberapa saat sebelum mencoba lagi."
         code == "ERROR_NETWORK_REQUEST_FAILED" ->
-            "Koneksi internet bermasalah. Periksa jaringan emulator atau perangkat Anda."
+            "Koneksi internet bermasalah. Periksa jaringan perangkat Anda."
         else -> rawMsg.ifBlank { "Terjadi kendala saat proses autentikasi. Silakan coba lagi." }
     }
 }

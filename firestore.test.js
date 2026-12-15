@@ -92,13 +92,32 @@ function sampleAssessmentPayload(userId, now = new Date(Date.now() - 2000)) {
   };
 }
 
-test("Unauthenticated user: denied across users, questions, and assessments", async () => {
+test("Unauthenticated and unverified users: denied across users, questions, and assessments", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
   await assertFails(unauthDb.collection("questions").get());
   await assertFails(unauthDb.collection("assessments").get());
   await assertFails(
     unauthDb.collection("assessments").doc("a_1").set(sampleAssessmentPayload(ALICE_UID))
+  );
+
+  const unverifiedDb = testEnv
+    .authenticatedContext("unverified_user", { email: "belum@example.com", email_verified: false })
+    .firestore();
+  await assertFails(
+    unverifiedDb.collection("users").doc("unverified_user").set({
+      userId: "unverified_user",
+      nama: "Belum Verifikasi",
+      email: "belum@example.com",
+      role: "pengguna",
+      createdAt: new Date(Date.now() - 2000),
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+  await assertFails(unverifiedDb.collection("questions").get());
+  await assertFails(unverifiedDb.collection("assessments").where("userId", "==", "unverified_user").get());
+  await assertFails(
+    unverifiedDb.collection("assessments").doc("a_unverified").set(sampleAssessmentPayload("unverified_user"))
   );
 });
 
@@ -176,7 +195,7 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
   );
 
   const regularUserDb = testEnv
-    .authenticatedContext("regular_user_uid", { email: "pengguna@example.com", email_verified: false })
+    .authenticatedContext("regular_user_uid", { email: "pengguna@example.com", email_verified: true })
     .firestore();
   await assertFails(
     regularUserDb.collection("users").doc("regular_user_uid").set({
@@ -388,6 +407,25 @@ test("Assessments collection: owner-scoped create with custom scores (0-100), cr
     aliceDb.collection("assessments").doc("ass_future").set(
       sampleAssessmentPayload(ALICE_UID, new Date(Date.now() + 60000))
     )
+  );
+
+  const validSha256 = "a".repeat(64);
+  await assertSucceeds(
+    aliceDb.collection("assessments").doc("ass_sealed").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      integrityHash: validSha256,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_hash").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      integrityHash: "not-a-valid-sha256",
+    })
+  );
+  await assertFails(
+    adminDb.collection("assessments").doc("ass_sealed").update({
+      integrityHash: "b".repeat(64),
+    })
   );
 
   await assertSucceeds(

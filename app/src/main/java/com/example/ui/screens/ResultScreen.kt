@@ -29,8 +29,11 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,10 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.AuditIntegrityCrypto
+import com.example.data.IntegrityStatus
 import com.example.data.ScoringEngine
 import com.example.model.MaturityLevel
 import com.example.model.SecurityAssessment
@@ -144,6 +151,15 @@ fun ResultScreen(
         val complianceSummary = remember(assessment.id, assessment.answers) {
             ScoringEngine.summarizeCompliance(assessment)
         }
+        val integrity = remember(
+            assessment.id,
+            assessment.integrityHash,
+            assessment.skorTotal,
+            assessment.answers
+        ) {
+            AuditIntegrityCrypto.verify(assessment)
+        }
+        val clipboardManager = LocalClipboardManager.current
         val auditColors = LocalAuditColors.current
         val scoreColor = when (maturity) {
             MaturityLevel.TINGGI -> auditColors.tinggiText
@@ -284,6 +300,119 @@ fun ResultScreen(
                     ) {
                         Text("Dashboard")
                     }
+                }
+            }
+
+            // Segel Integritas Kriptografi (SHA-256)
+            item {
+                val (badgeBg, badgeFg, statusLabel, statusDesc, statusIcon) = when (integrity.status) {
+                    IntegrityStatus.VERIFIED -> Quintuple(
+                        auditColors.tinggiContainer,
+                        auditColors.tinggiText,
+                        "Terverifikasi Utuh (SHA-256)",
+                        "Sidik jari kriptografi cocok dengan seluruh rincian jawaban dan skor laporan.",
+                        Icons.Outlined.VerifiedUser
+                    )
+                    IntegrityStatus.TAMPERED -> Quintuple(
+                        auditColors.rendahContainer,
+                        auditColors.rendahText,
+                        "Terdeteksi Perubahan Data",
+                        "Sidik jari SHA-256 tidak cocok dengan segel awal — data mungkin telah dimodifikasi.",
+                        Icons.Outlined.WarningAmber
+                    )
+                    IntegrityStatus.LEGACY -> Quintuple(
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        "Dokumen Pra-Segel",
+                        "Laporan diterbitkan sebelum segel SHA-256 diaktifkan; sidik jari dihitung langsung dari isi laporan.",
+                        Icons.Outlined.Shield
+                    )
+                }
+
+                EnterpriseCard(
+                    borderColor = if (integrity.status == IntegrityStatus.TAMPERED) {
+                        auditColors.rendahText.copy(alpha = 0.6f)
+                    } else {
+                        auditColors.border
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = badgeFg,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Integritas Dokumen",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val hashToCopy = integrity.storedHash.ifBlank { integrity.computedHash }
+                                clipboardManager.setText(AnnotatedString(hashToCopy))
+                                onExportFeedback("Sidik jari SHA-256 disalin ke papan klip.")
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("copy_sha256_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Salin sidik jari SHA-256",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = statusDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = auditColors.border)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Kode Verifikasi: ${integrity.shortCode}",
+                        style = TabularScoreStyle.copy(
+                            fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "SHA-256: ${integrity.storedHash.ifBlank { integrity.computedHash }}",
+                        style = TabularScoreStyle.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                 }
             }
 
@@ -606,3 +735,11 @@ private fun CompliancePill(
         )
     }
 }
+
+private data class Quintuple<A, B, C, D, E>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+    val fifth: E
+)

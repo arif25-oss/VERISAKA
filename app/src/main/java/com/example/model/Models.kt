@@ -100,6 +100,7 @@ data class SecurityAssessment(
     val tingkat: String = MaturityLevel.RENDAH.label,
     val skorDomain: Map<String, Double> = emptyMap(),
     val answers: List<AnswerSnapshot> = emptyList(),
+    val integrityHash: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

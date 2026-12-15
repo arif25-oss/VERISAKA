@@ -1747,6 +1747,113 @@ body {
   }
 }
 
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+.alert-success {
+  background: var(--emerald-bg);
+  color: var(--emerald-text);
+  border: 1px solid color-mix(in srgb, var(--emerald) 30%, transparent);
+}
+
+.verify-email-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.verify-email-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.verify-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.verify-icon-badge svg {
+  width: 22px;
+  height: 22px;
+}
+
+.verify-email-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verify-email-address {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.integrity-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.integrity-short-code {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-top: 2px;
+}
+
+.integrity-hash-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+}
+
+.integrity-hash-value {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
 .print-only-header {
   display: none;
 }
@@ -1826,6 +1933,11 @@ body {
     border: 1px solid #cbd5e1 !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .integrity-hash-box {
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
   }
 
   .bar-fill {
