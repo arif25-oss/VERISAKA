@@ -1,0 +1,13 @@
+{
+  "name": "verisaka-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VERISAKA — Aplikasi web penilaian dan verifikasi tingkat kematangan 5 pilar kontrol keamanan informasi berbasis ISO/IEC 27001.",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "lint": "node -e \"const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');const files=['server.mjs',...fs.readdirSync('web',{recursive:true}).filter(f=>f.endsWith('.js')).map(f=>path.join('web',f))];for(const f of files){execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('Syntax OK:',files.length,'files');\"",
+    "build": "npm run lint && node -e \"const fs=require('node:fs');for(const f of ['server.mjs','web/index.html','web/app.js','web/style.css','web/manifest.json']){if(!fs.existsSync(f)){console.error('Missing required file:',f);process.exit(1);}}console.log('Build verification passed.');\"",
+    "test": "node --test web/data-scoring.test.js"
+  }
+}
