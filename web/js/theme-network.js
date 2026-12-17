@@ -48,7 +48,7 @@ export function applyThemeMode(mode) {
   const effectiveDark = safeMode === "dark" || (safeMode === "system" && prefersDark);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", effectiveDark ? "#09090b" : "#1d4ed8");
+    metaTheme.setAttribute("content", effectiveDark ? "#12151c" : "#ffffff");
   }
   return safeMode;
 }
@@ -61,10 +61,12 @@ function iconForTheme(mode) {
 }
 
 /**
- * Menginisialisasi tombol pengalih tema (Terang / Gelap / Sistem) di header & layar masuk.
+ * Menginisialisasi tombol pengalih tema (Terang / Gelap / Sistem) di header, layar masuk,
+ * serta pilihan 3-mode di Mobile Account Bottom Sheet.
  */
-export function initThemeManager(toggleButtons = []) {
+export function initThemeManager(toggleButtons = [], choiceButtons = []) {
   const buttons = toggleButtons.filter(Boolean);
+  const choices = choiceButtons.filter(Boolean);
   let currentMode = applyThemeMode(readStoredTheme());
 
   const syncButtons = () => {
@@ -78,6 +80,12 @@ export function initThemeManager(toggleButtons = []) {
       btn.setAttribute("title", `Tema: ${meta.label} (klik untuk ubah)`);
       btn.dataset.themeMode = currentMode;
     }
+    for (const choiceBtn of choices) {
+      const targetMode = choiceBtn.dataset.themeChoice;
+      const isSelected = targetMode === currentMode;
+      choiceBtn.classList.toggle("active", isSelected);
+      choiceBtn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+    }
   };
 
   syncButtons();
@@ -86,6 +94,15 @@ export function initThemeManager(toggleButtons = []) {
     btn.addEventListener("click", () => {
       const idx = THEME_CYCLE.indexOf(currentMode);
       const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
+      currentMode = applyThemeMode(next);
+      syncButtons();
+    });
+  }
+
+  for (const choiceBtn of choices) {
+    choiceBtn.addEventListener("click", () => {
+      const next = choiceBtn.dataset.themeChoice;
+      if (!THEME_CYCLE.includes(next)) return;
       currentMode = applyThemeMode(next);
       syncButtons();
     });

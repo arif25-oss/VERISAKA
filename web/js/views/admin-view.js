@@ -14,6 +14,8 @@ import {
   resolveQuestionOptions
 } from "../../data-scoring.js";
 import {
+  checkIcon,
+  closeIcon,
   editIcon,
   el,
   filterIcon,
@@ -119,7 +121,7 @@ export function renderAdminView(state) {
     const statsCard = el(
       "div",
       { className: "card card-compact stack-sm admin-recap-stats-slot" },
-      el("span", { className: "eyebrow-badge" }, "RINGKASAN ORGANISASI"),
+      el("span", { className: "eyebrow-badge" }, "Ringkasan Organisasi"),
       el(
         "div",
         { className: "admin-kpi-row" },
@@ -145,15 +147,17 @@ export function renderAdminView(state) {
           "div",
           { className: "admin-kpi-item" },
           el("span", { className: "stat-label" }, "Akun Aktif"),
-          el("strong", { className: "admin-kpi-value mono", style: { color: "var(--primary)" } }, String(allUsers.length))
+          el("strong", { className: "admin-kpi-value mono" }, String(allUsers.length))
         )
       ),
       el(
         "div",
-        { className: "compliance-pills" },
-        el("span", { className: "badge badge-emerald" }, `${tinggiCount} Tinggi`),
-        el("span", { className: "badge badge-amber" }, `${sedangCount} Sedang`),
-        el("span", { className: "badge badge-rose" }, `${rendahCount} Rendah`)
+        { className: "compliance-summary mono" },
+        el("span", { className: "tone-emerald" }, `${tinggiCount} Tinggi`),
+        el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"),
+        el("span", { className: "tone-amber" }, `${sedangCount} Sedang`),
+        el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"),
+        el("span", { className: "tone-rose" }, `${rendahCount} Rendah`)
       )
     );
 
@@ -165,7 +169,7 @@ export function renderAdminView(state) {
     } else if (filteredUsers.length === 0) {
       usersListContent = el(
         "p",
-        { className: "history-meta", style: { margin: "0" } },
+        { className: "history-meta meta-zero" },
         "Tidak ada akun yang cocok dengan filter atau pencarian saat ini."
       );
     } else {
@@ -206,6 +210,7 @@ export function renderAdminView(state) {
                 "span",
                 { className: "admin-user-name-line" },
                 el("strong", { className: "admin-user-name" }, u.nama || "Pengguna"),
+                el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"),
                 el("span", { className: `role-badge ${isAdmin ? "admin" : ""}`.trim() }, isAdmin ? "Admin" : "Pengguna")
               ),
               el("span", { className: "admin-user-meta" }, `${u.email || "-"} · ${shortUid}`)
@@ -225,7 +230,7 @@ export function renderAdminView(state) {
         el(
           "div",
           null,
-          el("strong", { style: { display: "block", fontSize: "0.94rem" } }, "Akun Terdaftar & Aktif"),
+          el("strong", { className: "meta-block-title" }, "Akun Terdaftar & Aktif"),
           el(
             "div",
             { className: "history-meta" },
@@ -248,8 +253,8 @@ export function renderAdminView(state) {
             { className: "stack-sm" },
             el(
               "div",
-              { className: "history-meta", style: { fontSize: "0.78rem" } },
-              "Klik salah satu akun untuk menyaring rekap penilaiannya secara langsung."
+              { className: "history-meta" },
+              "Klik salah satu akun untuk menyaring rekap penilaiannya."
             ),
             usersListContent
           )
@@ -284,7 +289,7 @@ export function renderAdminView(state) {
                   "aria-label": "Bersihkan pencarian",
                   dataset: { action: "clear-admin-search" }
                 },
-                "×"
+                closeIcon()
               )
             : null
         ),
@@ -319,7 +324,7 @@ export function renderAdminView(state) {
                       dataset: { action: "set-admin-maturity", value: tier }
                     },
                     el("span", null, tier),
-                    maturityFilter === tier ? el("span", { className: "mono" }, "✓") : null
+                    maturityFilter === tier ? checkIcon() : null
                   )
                 ),
                 el("div", { className: "admin-filter-divider" }),
@@ -333,7 +338,7 @@ export function renderAdminView(state) {
                       dataset: { action: "set-admin-role", value: roleOpt }
                     },
                     el("span", null, roleOpt),
-                    roleFilter === roleOpt ? el("span", { className: "mono" }, "✓") : null
+                    roleFilter === roleOpt ? checkIcon() : null
                   )
                 ),
                 hasAnyActiveFilter ? el("div", { className: "admin-filter-divider" }) : null,
@@ -364,7 +369,8 @@ export function renderAdminView(state) {
                     className: "admin-active-pill",
                     dataset: { action: "set-admin-maturity", value: "Semua" }
                   },
-                  `Tingkat: ${maturityFilter} ×`
+                  el("span", null, `Tingkat: ${maturityFilter}`),
+                  closeIcon()
                 )
               : null,
             roleFilter !== "Semua"
@@ -375,7 +381,8 @@ export function renderAdminView(state) {
                     className: "admin-active-pill",
                     dataset: { action: "set-admin-role", value: "Semua" }
                   },
-                  `Peran: ${roleFilter} ×`
+                  el("span", null, `Peran: ${roleFilter}`),
+                  closeIcon()
                 )
               : null,
             selectedUserObj
@@ -386,15 +393,15 @@ export function renderAdminView(state) {
                     className: "admin-active-pill",
                     dataset: { action: "clear-admin-selected-user" }
                   },
-                  `Akun: ${selectedUserObj.nama} ×`
+                  el("span", null, `Akun: ${selectedUserObj.nama}`),
+                  closeIcon()
                 )
               : null,
             el(
               "button",
               {
                 type: "button",
-                className: "btn-link",
-                style: { minHeight: "30px", fontSize: "0.8rem" },
+                className: "btn-link reset-link-inline",
                 dataset: { action: "reset-admin-filters" }
               },
               "Reset"
@@ -414,7 +421,7 @@ export function renderAdminView(state) {
         { className: "card card-compact" },
         el(
           "strong",
-          { style: { display: "block", marginBottom: "2px" } },
+          { className: "meta-block-title" },
           recapRows.length === 0 ? "Belum Ada Data Penilaian" : "Tidak Ada Hasil Cocok"
         ),
         el(
@@ -447,11 +454,12 @@ export function renderAdminView(state) {
                 "div",
                 { className: "admin-recap-identity" },
                 el("strong", { className: "admin-recap-name" }, row.userNama || "Pengguna"),
+                profile ? el("span", { className: "meta-sep", "aria-hidden": "true" }, "·") : null,
                 profile
                   ? el("span", { className: `role-badge ${isAdmin ? "admin" : ""}`.trim() }, isAdmin ? "Admin" : "Pengguna")
                   : null
               ),
-              row.integrityHash ? el("span", { className: "admin-sha-pill mono" }, "SHA-256") : null
+              row.integrityHash ? el("span", { className: "admin-sha-tag mono" }, "SHA-256") : null
             ),
             el("div", { className: "admin-recap-meta" }, metaParts.join(" · ")),
             el(
@@ -514,7 +522,7 @@ export function renderAdminView(state) {
       el(
         "div",
         { className: "section-header" },
-        el("strong", { style: { fontSize: "0.96rem" } }, "Hasil Penilaian"),
+        el("strong", { className: "section-heading-sm" }, "Hasil Penilaian"),
         el(
           "span",
           { className: "history-meta" },
@@ -577,30 +585,38 @@ export function renderAdminView(state) {
           ? el(
               "div",
               { className: "alert alert-info" },
-              `Mode Starter Bank aktif. Anda dapat langsung mengedit soal di bawah, atau tekan 'Muat ${missingDefaultCount} Soal' untuk menyimpan 20 soal standar ke Firestore.`
+              `Menampilkan 20 pertanyaan standar ISO/IEC 27001. Anda dapat langsung mengedit soal di bawah atau tekan 'Muat ${missingDefaultCount} Soal' untuk menyimpannya ke bank soal aktif.`
             )
           : null,
         el(
           "div",
-          { className: "mq-chip-row", role: "tablist", "aria-label": "Filter Domain Bank Soal" },
+          { className: "mq-chip-scroller" },
           el(
-            "button",
-            {
-              type: "button",
-              className: `mq-chip ${domainFilter === 0 ? "active" : ""}`.trim(),
-              dataset: { action: "select-admin-question-domain", domainId: 0 }
-            },
-            "Semua Domain"
-          ),
-          SECURITY_DOMAINS.map((dom) =>
+            "div",
+            { className: "mq-chip-row", role: "tablist", "aria-label": "Filter Domain Bank Soal" },
             el(
               "button",
               {
                 type: "button",
-                className: `mq-chip ${domainFilter === dom.id ? "active" : ""}`.trim(),
-                dataset: { action: "select-admin-question-domain", domainId: dom.id }
+                className: `mq-chip ${domainFilter === 0 ? "active" : ""}`.trim(),
+                dataset: { action: "select-admin-question-domain", domainId: 0 },
+                role: "tab",
+                "aria-selected": domainFilter === 0 ? "true" : "false"
               },
-              `${dom.id}. ${dom.nama}`
+              "Semua Domain"
+            ),
+            SECURITY_DOMAINS.map((dom) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: `mq-chip ${domainFilter === dom.id ? "active" : ""}`.trim(),
+                  dataset: { action: "select-admin-question-domain", domainId: dom.id },
+                  role: "tab",
+                  "aria-selected": domainFilter === dom.id ? "true" : "false"
+                },
+                `${dom.id}. ${dom.nama}`
+              )
             )
           )
         ),
@@ -663,6 +679,11 @@ export function renderAdminView(state) {
             )
       );
     } else {
+      const domainFilter = Number(state.adminQuestionDomainFilter ?? 0);
+      const filteredDesktopQuestions = questions.filter(
+        (q) => domainFilter === 0 || Number(q.domainId) === domainFilter
+      );
+
       tabBody = el(
         "div",
         { className: "stack-md" },
@@ -672,7 +693,13 @@ export function renderAdminView(state) {
           el(
             "div",
             null,
-            el("strong", null, `Manajemen Bank Pertanyaan (${questions.length} butir)`),
+            el(
+              "strong",
+              null,
+              domainFilter === 0
+                ? `Manajemen Bank Pertanyaan (${questions.length} butir)`
+                : `Manajemen Bank Pertanyaan (${filteredDesktopQuestions.length} dari ${questions.length} butir)`
+            ),
             el(
               "div",
               { className: "history-meta" },
@@ -705,84 +732,126 @@ export function renderAdminView(state) {
             )
           )
         ),
-        state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+        state.usingStarterFallback
+          ? el(
+              "div",
+              { className: "alert alert-info" },
+              `Menampilkan 20 pertanyaan standar ISO/IEC 27001. Anda dapat langsung mengedit soal atau tekan 'Muat ${missingDefaultCount} Soal Bawaan' untuk menyimpannya ke bank soal aktif.`
+            )
+          : null,
         el(
           "div",
-          { className: "table-wrap" },
+          { className: "admin-desktop-filter-row", role: "tablist", "aria-label": "Filter Domain Bank Soal" },
           el(
-            "table",
-            { className: "data-table" },
-            el(
-              "thead",
-              null,
+            "button",
+            {
+              type: "button",
+              className: `mq-chip ${domainFilter === 0 ? "active" : ""}`.trim(),
+              dataset: { action: "select-admin-question-domain", domainId: 0 },
+              role: "tab",
+              "aria-selected": domainFilter === 0 ? "true" : "false"
+            },
+            `Semua Domain (${questions.length})`
+          ),
+          SECURITY_DOMAINS.map((dom) => {
+            const count = questions.filter((q) => Number(q.domainId) === dom.id).length;
+            return el(
+              "button",
+              {
+                type: "button",
+                className: `mq-chip ${domainFilter === dom.id ? "active" : ""}`.trim(),
+                dataset: { action: "select-admin-question-domain", domainId: dom.id },
+                role: "tab",
+                "aria-selected": domainFilter === dom.id ? "true" : "false"
+              },
+              `${dom.id}. ${dom.nama} (${count})`
+            );
+          })
+        ),
+        state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+        filteredDesktopQuestions.length === 0
+          ? el(
+              "div",
+              { className: "card card-compact" },
+              el("span", { className: "history-meta" }, "Belum ada soal pada domain ini.")
+            )
+          : el(
+              "div",
+              { className: "table-wrap" },
               el(
-                "tr",
-                null,
-                el("th", null, "Urutan"),
-                el("th", null, "Domain"),
-                el("th", null, "Pertanyaan, Opsi & Rekomendasi"),
-                el("th", null, "Aksi")
-              )
-            ),
-            el(
-              "tbody",
-              null,
-              questions.map((q) => {
-                const qOptions = resolveQuestionOptions(q);
-                const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
-                return el(
-                  "tr",
+                "table",
+                { className: "data-table" },
+                el(
+                  "thead",
                   null,
-                  el("td", { className: "mono" }, `#${q.urutan}`),
-                  el("td", null, el("strong", null, q.domainNama)),
                   el(
-                    "td",
+                    "tr",
                     null,
-                    el("div", { style: { fontWeight: "600" } }, q.teksPertanyaan),
-                    el(
-                      "div",
-                      { className: "history-meta", style: { marginTop: "4px", color: "var(--primary)" } },
-                      `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
-                    ),
-                    el(
-                      "div",
-                      { className: "history-meta", style: { marginTop: "4px" } },
-                      `Rekomendasi: ${q.rekomendasi}`
-                    )
-                  ),
-                  el(
-                    "td",
-                    null,
-                    el(
-                      "div",
-                      { className: "actions-row" },
+                    el("th", null, "No."),
+                    el("th", null, "Domain"),
+                    el("th", null, "Pertanyaan, Opsi & Rekomendasi"),
+                    el("th", null, "Aksi")
+                  )
+                ),
+                el(
+                  "tbody",
+                  null,
+                  filteredDesktopQuestions.map((q) => {
+                    const qOptions = resolveQuestionOptions(q);
+                    const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
+                    return el(
+                      "tr",
+                      null,
+                      el("td", { className: "mono" }, `#${q.urutan}`),
+                      el("td", null, el("strong", null, q.domainNama)),
                       el(
-                        "button",
-                        {
-                          type: "button",
-                          className: "btn btn-outline btn-sm",
-                          dataset: { action: "edit-question", id: q.id }
-                        },
-                        "Edit"
+                        "td",
+                        null,
+                        el("div", { className: "table-q-title" }, q.teksPertanyaan),
+                        el(
+                          "div",
+                          { className: "history-meta table-q-options" },
+                          `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
+                        ),
+                        el(
+                          "div",
+                          { className: "history-meta table-q-rec" },
+                          `Rekomendasi: ${q.rekomendasi}`
+                        )
                       ),
-                      !isStarterOnly
-                        ? el(
+                      el(
+                        "td",
+                        null,
+                        el(
+                          "div",
+                          { className: "actions-row" },
+                          el(
                             "button",
                             {
                               type: "button",
-                              className: "btn btn-danger-outline btn-sm",
-                              dataset: { action: "delete-question", id: q.id }
+                              className: "btn btn-outline btn-sm",
+                              dataset: { action: "edit-question", id: q.id }
                             },
-                            "Hapus"
-                          )
-                        : null
-                    )
-                  )
-                );
-              })
+                            "Edit"
+                          ),
+                          !isStarterOnly
+                            ? el(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "btn btn-danger-outline btn-sm",
+                                  dataset: { action: "delete-question", id: q.id }
+                                },
+                                "Hapus"
+                              )
+                            : null
+                        )
+                      )
+                    );
+                  })
+                )
+              )
             )
-          )
-        )
       );
     }
   }
@@ -796,7 +865,7 @@ export function renderAdminView(state) {
       el(
         "div",
         null,
-        el("span", { className: "eyebrow-badge" }, "PANEL ADMINISTRATOR"),
+        el("span", { className: "eyebrow-badge" }, "Panel Administrator"),
         el("h2", { className: "page-title" }, "Rekap Audit & Manajemen Bank Soal")
       ),
       el(

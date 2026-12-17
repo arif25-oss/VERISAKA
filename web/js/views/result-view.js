@@ -1,6 +1,6 @@
 /**
- * Renderer halaman Hasil Penilaian, Grafik Batang 5 Domain, Analisis Pilar SAKA,
- * Rekomendasi Perbaikan Terkelompok, dan Kartu Segel Integritas SHA-256.
+ * Renderer halaman Hasil Penilaian, Grafik Batang 5 Domain (GPU scaleX),
+ * Analisis Pilar SAKA terpadu, Rekomendasi Perbaikan Terkelompok, dan Segel Integritas SHA-256.
  */
 import {
   SECURITY_DOMAINS,
@@ -15,6 +15,7 @@ import {
   copyIcon,
   el,
   printerIcon,
+  shieldCheckIcon,
   summarizeCompliance
 } from "../dom-utils.js";
 
@@ -69,42 +70,44 @@ function buildScoreRingSvg(scoreVal, tone) {
   );
 }
 
-/** Merender kartu Verifikasi Integritas Kriptografi SHA-256 (V2 / V1). */
+/** Merender blok Verifikasi Integritas Kriptografi SHA-256 (V2 / V1) tanpa kotak berlapis. */
 function renderIntegritySealCard(assessment, integrityResult) {
   const protocolLabel =
-    Number(assessment?.sealedAtMillis) > 0 ? "SEGEL INTEGRITAS VERISAKA-SHA256-V2" : "SEGEL INTEGRITAS VERISAKA-SHA256-V1";
+    Number(assessment?.sealedAtMillis) > 0
+      ? "Segel Integritas SHA-256 (V2)"
+      : "Segel Integritas SHA-256 (V1)";
 
   if (!integrityResult) {
     return el(
-      "div",
-      { className: "card stack-sm" },
+      "section",
+      { id: "result-integrity-card", className: "card stack-sm", "aria-label": "Verifikasi Integritas Dokumen" },
       el("span", { className: "eyebrow-badge" }, protocolLabel),
-      el("div", { className: "history-meta" }, "Memverifikasi digest SHA-256 laporan secara lokal...")
+      el("div", { className: "history-meta" }, "Memverifikasi keutuhan sidik jari dokumen secara lokal...")
     );
   }
 
   let badgeClass = "badge-neutral";
   let badgeLabel = "Dokumen Pra-Segel";
   let description =
-    "Laporan ini diterbitkan sebelum fitur segel integritas SHA-256 aktif. Digest referensi dihitung ulang secara lokal dari isi laporan saat ini.";
+    "Laporan ini diterbitkan sebelum segel integritas SHA-256 aktif. Sidik jari referensi dihitung ulang secara lokal dari isi laporan saat ini.";
 
   if (integrityResult.status === "VERIFIED") {
     badgeClass = "badge-emerald";
-    badgeLabel = "Terverifikasi Utuh (SHA-256)";
+    badgeLabel = "Terverifikasi Utuh";
     description =
-      "Seluruh skor, 5 domain, dan rincian jawaban cocok secara kriptografis dengan sidik jari SHA-256 saat laporan disegel.";
+      "Seluruh skor, 5 domain, dan rincian jawaban cocok dengan sidik jari SHA-256 saat laporan diterbitkan.";
   } else if (integrityResult.status === "TAMPERED") {
     badgeClass = "badge-rose";
     badgeLabel = "Terdeteksi Perubahan Data";
     description =
-      "Peringatan: digest SHA-256 hasil hitung ulang tidak cocok dengan segel tersimpan. Isi laporan kemungkinan telah berubah.";
+      "Peringatan: sidik jari SHA-256 hasil hitung ulang tidak cocok dengan segel tersimpan. Isi laporan kemungkinan telah berubah.";
   }
 
   const displayHash = integrityResult.storedHash || integrityResult.computedHash || "";
 
   return el(
     "section",
-    { className: "card stack-md", "aria-label": "Verifikasi Integritas Dokumen" },
+    { id: "result-integrity-card", className: "card stack-md", "aria-label": "Verifikasi Integritas Dokumen" },
     el(
       "div",
       { className: "section-header" },
@@ -112,11 +115,11 @@ function renderIntegritySealCard(assessment, integrityResult) {
         "div",
         null,
         el("span", { className: "eyebrow-badge" }, protocolLabel),
-        el("h3", { className: "section-title", style: { marginTop: "4px" } }, "Integritas Dokumen Audit")
+        el("h3", { className: "section-title meta-sub-tight" }, "Integritas Dokumen Audit")
       ),
       el("span", { className: `badge ${badgeClass}` }, badgeLabel)
     ),
-    el("p", { className: "history-meta", style: { margin: "0" } }, description),
+    el("p", { className: "history-meta meta-zero" }, description),
     el(
       "div",
       { className: "section-header" },
@@ -124,7 +127,7 @@ function renderIntegritySealCard(assessment, integrityResult) {
         "div",
         null,
         el("div", { className: "stat-label" }, "Kode Verifikasi Ringkas"),
-        el("strong", { className: "mono", style: { fontSize: "1.02rem" } }, integrityResult.shortCode || "VSK-UNVERIFIED")
+        el("strong", { className: "mono integrity-short-code" }, integrityResult.shortCode || "Belum Disegel")
       ),
       displayHash
         ? el(
@@ -142,13 +145,13 @@ function renderIntegritySealCard(assessment, integrityResult) {
     el(
       "div",
       { className: "integrity-hash-box" },
-      el("div", { className: "stat-label" }, "SHA-256 Digest (64-hex)"),
+      el("div", { className: "stat-label" }, "Sidik Jari Digital (SHA-256)"),
       el("code", { className: "mono integrity-digest" }, displayHash || "-"),
       integrityResult.status === "TAMPERED" && integrityResult.computedHash
         ? el(
             "div",
             { className: "mt-sm" },
-            el("div", { className: "stat-label" }, "SHA-256 Hasil Hitung Ulang"),
+            el("div", { className: "stat-label" }, "Sidik Jari Hasil Hitung Ulang"),
             el("code", { className: "mono integrity-digest tone-rose" }, integrityResult.computedHash)
           )
         : null
@@ -166,7 +169,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
       el("h3", { className: "section-title" }, "Belum Ada Hasil Penilaian Dipilih"),
       el(
         "p",
-        { className: "history-meta", style: { margin: "0" } },
+        { className: "history-meta meta-zero" },
         "Selesaikan pengisian kuesioner atau pilih salah satu riwayat penilaian dari Beranda."
       ),
       el(
@@ -201,6 +204,27 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
     }
   }
 
+  const recFilter = state.resultRecFilter || "all";
+  let totalFindings = 0;
+  let criticalCount = 0;
+  let partialCount = 0;
+  for (const items of groupedRecommendations.values()) {
+    for (const item of items) {
+      totalFindings++;
+      const s = Number(item.skor ?? 0);
+      if (s < 40) criticalCount++;
+      else if (s < 70) partialCount++;
+    }
+  }
+
+  const matchesRecFilter = (scoreVal) => {
+    if (recFilter === "critical") return scoreVal < 40;
+    if (recFilter === "partial") return scoreVal >= 40 && scoreVal < 70;
+    return true;
+  };
+
+  let visibleFindingsCount = 0;
+  let recsFilterBar = null;
   let recsNode;
   if (groupedRecommendations.size === 0) {
     recsNode = el(
@@ -211,48 +235,130 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
       ". Tidak ada rekomendasi perbaikan yang tertunda — pertahankan kepatuhan melalui audit berkala."
     );
   } else {
+    const showFilterTabs = criticalCount > 0 || partialCount > 0;
+    if (showFilterTabs) {
+      recsFilterBar = el(
+        "div",
+        {
+          className: "result-rec-filter-row no-print",
+          role: "tablist",
+          "aria-label": "Filter Prioritas Rekomendasi"
+        },
+        el(
+          "button",
+          {
+            type: "button",
+            className: `mq-chip ${recFilter === "all" ? "active" : ""}`.trim(),
+            dataset: { action: "set-result-rec-filter", filter: "all" },
+            role: "tab",
+            "aria-selected": recFilter === "all" ? "true" : "false"
+          },
+          `Semua (${totalFindings})`
+        ),
+        criticalCount > 0
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: `mq-chip ${recFilter === "critical" ? "active" : ""}`.trim(),
+                dataset: { action: "set-result-rec-filter", filter: "critical" },
+                role: "tab",
+                "aria-selected": recFilter === "critical" ? "true" : "false"
+              },
+              `Prioritas Kritis (${criticalCount})`
+            )
+          : null,
+        partialCount > 0
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: `mq-chip ${recFilter === "partial" ? "active" : ""}`.trim(),
+                dataset: { action: "set-result-rec-filter", filter: "partial" },
+                role: "tab",
+                "aria-selected": recFilter === "partial" ? "true" : "false"
+              },
+              `Sebagian (${partialCount})`
+            )
+          : null
+      );
+    }
+
+    const domainCards = Array.from(groupedRecommendations.entries()).map(([domainName, items]) => {
+      const matchedItemsCount = items.filter((item) => matchesRecFilter(Number(item.skor ?? 0))).length;
+      visibleFindingsCount += matchedItemsCount;
+      const isDomainHidden = recFilter !== "all" && matchedItemsCount === 0;
+
+      return el(
+        "div",
+        { className: `rec-domain-card ${isDomainHidden ? "rec-domain-filtered-hidden" : ""}`.trim() },
+        el(
+          "div",
+          { className: "rec-domain-header" },
+          el("span", null, domainName),
+          el(
+            "span",
+            { className: "mono history-meta" },
+            recFilter === "all" ? `${items.length} temuan` : `${matchedItemsCount} dari ${items.length} temuan`
+          )
+        ),
+        items.map((item) => {
+          const scoreVal = Number(item.skor ?? 0);
+          const scoreTone = scoreVal >= 70 ? "emerald" : scoreVal >= 40 ? "amber" : "rose";
+          const isHidden = !matchesRecFilter(scoreVal);
+          return el(
+            "div",
+            { className: `rec-item ${isHidden ? "rec-filtered-hidden" : ""}`.trim() },
+            el(
+              "div",
+              { className: "section-header" },
+              el("span", { className: "mono history-meta" }, `Butir #${item.urutan}`),
+              el(
+                "span",
+                { className: `mono history-meta tone-${scoreTone}` },
+                `${displayAnswerLabel(item)} (${scoreVal})`
+              )
+            ),
+            el("div", { className: "bar-domain-name" }, item.teksPertanyaan),
+            el(
+              "div",
+              { className: "history-meta" },
+              el("strong", null, "Rekomendasi: "),
+              item.rekomendasi
+            )
+          );
+        })
+      );
+    });
+
     recsNode = el(
       "div",
       { className: "stack-md" },
-      Array.from(groupedRecommendations.entries()).map(([domainName, items]) =>
-        el(
-          "div",
-          { className: "rec-domain-card" },
-          el(
+      visibleFindingsCount === 0 && recFilter !== "all"
+        ? el(
             "div",
-            { className: "rec-domain-header" },
-            el("span", null, domainName),
-            el("span", { className: "mono history-meta" }, `${items.length} temuan`)
-          ),
-          items.map((item) => {
-            const scoreVal = Number(item.skor ?? 0);
-            const badgeClass =
-              scoreVal >= 70 ? "badge-emerald" : scoreVal >= 40 ? "badge-amber" : "badge-rose";
-            return el(
-              "div",
-              { className: "rec-item" },
-              el(
-                "div",
-                { className: "section-header" },
-                el("span", { className: "mono history-meta" }, `Butir #${item.urutan}`),
-                el(
-                  "span",
-                  { className: `badge ${badgeClass}` },
-                  `Jawaban: ${displayAnswerLabel(item)} (${scoreVal})`
-                )
-              ),
-              el("div", { style: { fontWeight: "600", fontSize: "0.92rem" } }, item.teksPertanyaan),
-              el(
-                "div",
-                { className: "history-meta" },
-                el("strong", null, "Rekomendasi: "),
-                item.rekomendasi
-              )
-            );
-          })
-        )
-      )
+            { className: "card card-compact quiz-empty-filter-card no-print" },
+            el("span", { className: "history-meta" }, "Tidak ada temuan pada kategori prioritas ini."),
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-outline btn-sm",
+                dataset: { action: "set-result-rec-filter", filter: "all" }
+              },
+              "Tampilkan Semua"
+            )
+          )
+        : null,
+      ...domainCards
     );
+  }
+
+  let sealJumpLabel = "Lihat Segel SHA-256";
+  if (integrityResult?.status === "VERIFIED") {
+    sealJumpLabel = `Segel SHA-256 Utuh · ${integrityResult.shortCode || "Terverifikasi"}`;
+  } else if (integrityResult?.status === "TAMPERED") {
+    sealJumpLabel = "Peringatan: Perubahan Data Terdeteksi";
   }
 
   return el(
@@ -278,7 +384,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
       ),
       el(
         "div",
-        { style: { textAlign: "right" } },
+        { className: "admin-print-meta-right" },
         el("p", null, el("strong", null, "Penilai: "), assessment.userNama || "Pengguna"),
         el("p", null, el("strong", null, "Tanggal: "), formatTimestamp(assessment.createdAt))
       )
@@ -289,7 +395,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
       el(
         "div",
         { className: "editorial-header-copy" },
-        el("span", { className: "eyebrow-badge" }, "LAPORAN HASIL AUDIT"),
+        el("span", { className: "eyebrow-badge" }, "Laporan Hasil Audit"),
         el("h2", null, "Hasil Penilaian Keamanan Informasi"),
         el(
           "p",
@@ -314,47 +420,54 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
     ),
     el(
       "section",
-      { className: "card result-score-hero", "aria-label": "Ringkasan Skor Kematangan" },
-      buildScoreRingSvg(assessment.skorTotal, maturity.tone),
+      { className: "card result-overview-card", "aria-label": "Ringkasan Skor Kematangan dan Pilar" },
       el(
         "div",
-        { className: "stack-sm" },
-        el("span", { className: "eyebrow-badge" }, "SKOR KEMATANGAN KESELURUHAN"),
+        { className: "result-score-hero" },
+        buildScoreRingSvg(assessment.skorTotal, maturity.tone),
         el(
           "div",
-          { className: "actions-row" },
-          el(
-            "span",
-            { className: `badge badge-${maturity.tone}` },
-            `Tingkat: ${assessment.tingkat || maturity.label}`
-          ),
-          totalAnswers > 0
-            ? el("span", { className: "history-meta mono" }, `${totalAnswers} butir kontrol`)
-            : null
-        ),
-        el("p", { className: "history-meta", style: { margin: "0", maxWidth: "560px" } }, maturity.description),
-        totalAnswers > 0
-          ? el(
-              "div",
-              { className: "compliance-pills mt-sm" },
-              el("span", { className: "badge badge-emerald" }, `${compliance.fulfilled} Terpenuhi`),
-              el("span", { className: "badge badge-amber" }, `${compliance.partial} Sebagian`),
-              el("span", { className: "badge badge-rose" }, `${compliance.unfulfilled} Belum`)
-            )
-          : null
-      )
-    ),
-    pillarInsights
-      ? el(
-          "section",
-          { className: "card stack-md", "aria-label": "Analisis Pilar SAKA" },
+          { className: "stack-sm" },
+          el("span", { className: "eyebrow-badge" }, "Skor Kematangan Keseluruhan"),
           el(
             "div",
-            { className: "section-header" },
-            el("h3", { className: "section-title" }, "Analisis Keseimbangan Pilar SAKA"),
-            el("span", { className: "history-meta" }, "Pemetaan pilar terkuat dan prioritas pembenahan")
+            { className: "meta-inline-row" },
+            el(
+              "span",
+              { className: `badge badge-${maturity.tone}` },
+              `Tingkat ${assessment.tingkat || maturity.label}`
+            ),
+            totalAnswers > 0 ? el("span", { className: "meta-sep", "aria-hidden": "true" }, "·") : null,
+            totalAnswers > 0
+              ? el("span", { className: "history-meta mono" }, `${totalAnswers} butir kontrol`)
+              : null
           ),
+          el("p", { className: "history-meta result-desc" }, maturity.description),
+          totalAnswers > 0
+            ? el(
+                "div",
+                { className: "compliance-summary mono" },
+                el("span", { className: "tone-emerald" }, `${compliance.fulfilled} Terpenuhi`),
+                el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"),
+                el("span", { className: "tone-amber" }, `${compliance.partial} Sebagian`),
+                el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"),
+                el("span", { className: "tone-rose" }, `${compliance.unfulfilled} Belum`)
+              )
+            : null,
           el(
+            "button",
+            {
+              type: "button",
+              className: "result-seal-inline no-print",
+              dataset: { action: "jump-integrity-seal" }
+            },
+            shieldCheckIcon(),
+            el("span", null, sealJumpLabel)
+          )
+        )
+      ),
+      pillarInsights
+        ? el(
             "div",
             { className: "pillar-insights-grid" },
             el(
@@ -367,7 +480,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
                 el("strong", null, pillarInsights.weakest.name),
                 el(
                   "span",
-                  { className: `mono tone-${getMaturityMeta(pillarInsights.weakest.score).tone}`, style: { fontWeight: "700" } },
+                  { className: `mono bar-score-label tone-${getMaturityMeta(pillarInsights.weakest.score).tone}` },
                   `${formatScore(pillarInsights.weakest.score)}%`
                 )
               ),
@@ -375,7 +488,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
                 "span",
                 { className: "history-meta" },
                 pillarInsights.weakest.score < 100
-                  ? "Prioritaskan perbaikan kontrol pada pilar ini agar struktur tata kelola tetap seimbang."
+                  ? "Prioritaskan perbaikan kontrol pada pilar ini agar tata kelola tetap seimbang."
                   : "Seluruh pilar kontrol telah mencapai kepatuhan penuh."
               )
             ),
@@ -389,7 +502,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
                 el("strong", null, pillarInsights.strongest.name),
                 el(
                   "span",
-                  { className: `mono tone-${getMaturityMeta(pillarInsights.strongest.score).tone}`, style: { fontWeight: "700" } },
+                  { className: `mono bar-score-label tone-${getMaturityMeta(pillarInsights.strongest.score).tone}` },
                   `${formatScore(pillarInsights.strongest.score)}%`
                 )
               ),
@@ -400,8 +513,8 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
               )
             )
           )
-        )
-      : null,
+        : null
+    ),
     el(
       "section",
       { className: "card stack-md", "aria-label": "Grafik Skor per Domain Keamanan" },
@@ -416,6 +529,7 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
         { className: "domain-bars" },
         orderedDomainEntries.map(([domainName, rawVal], idx) => {
           const val = Math.max(0, Math.min(100, Number(rawVal || 0)));
+          const scale = (val / 100).toFixed(4);
           const meta = getMaturityMeta(val);
           return el(
             "div",
@@ -423,8 +537,8 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
             el(
               "div",
               { className: "bar-head" },
-              el("strong", { style: { fontWeight: "600" } }, domainName),
-              el("span", { className: `mono tone-${meta.tone}`, style: { fontWeight: "700" } }, `${formatScore(val)}% (${meta.label})`)
+              el("strong", { className: "bar-domain-name" }, domainName),
+              el("span", { className: `mono bar-score-label tone-${meta.tone}` }, `${formatScore(val)}% (${meta.label})`)
             ),
             el(
               "div",
@@ -438,8 +552,8 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
               },
               el("div", {
                 className: `bar-fill bar-${meta.tone}`,
-                dataset: { targetWidth: `${val}%`, delayMs: String(idx * 55) },
-                style: { width: "0%", "--target-width": `${val}%` }
+                dataset: { targetScale: scale, delayMs: String(idx * 45) },
+                style: { "--bar-scale": "0", "--target-scale": scale }
               }),
               el("div", { className: "bar-guide bar-guide-40", "aria-hidden": "true" }),
               el("div", { className: "bar-guide bar-guide-70", "aria-hidden": "true" })
@@ -458,7 +572,15 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
     el(
       "section",
       { className: "stack-md", "aria-label": "Rekomendasi Perbaikan Terkelompok" },
-      el("h3", { className: "section-title" }, "Rekomendasi Perbaikan Terkelompok"),
+      el(
+        "div",
+        { className: "section-header" },
+        el("h3", { className: "section-title" }, "Rekomendasi Perbaikan Terkelompok"),
+        totalFindings > 0
+          ? el("span", { className: "history-meta mono" }, `${totalFindings} temuan`)
+          : null
+      ),
+      recsFilterBar,
       recsNode
     ),
     renderIntegritySealCard(assessment, integrityResult)

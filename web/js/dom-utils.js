@@ -114,6 +114,27 @@ export function checkCircleIcon() {
   ]);
 }
 
+export function checkIcon() {
+  return svgIcon([{ tag: "polyline", attrs: { points: "20 6 9 17 4 12" } }], "2.4");
+}
+
+export function closeIcon() {
+  return svgIcon(
+    [
+      { tag: "line", attrs: { x1: "18", y1: "6", x2: "6", y2: "18" } },
+      { tag: "line", attrs: { x1: "6", y1: "6", x2: "18", y2: "18" } }
+    ],
+    "2.2"
+  );
+}
+
+export function shieldCheckIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" } },
+    { tag: "polyline", attrs: { points: "9 12 11 14 15 10" } }
+  ]);
+}
+
 export function copyIcon() {
   return svgIcon([
     { tag: "rect", attrs: { x: "9", y: "9", width: "13", height: "13", rx: "2", ry: "2" } },

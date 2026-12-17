@@ -55,17 +55,17 @@ export function renderDashboardView(state) {
       "div",
       { className: "card card-compact empty-state" },
       el("div", { className: "empty-icon-wrap", "aria-hidden": "true" }, historyIcon()),
-      el(
-        "div",
-        null,
-        el("strong", { style: { display: "block", marginBottom: "2px" } }, "Belum Ada Riwayat Penilaian"),
         el(
-          "p",
-          { className: "history-meta", style: { margin: "0" } },
-          "Mulai penilaian pertama Anda untuk memetakan skor kematangan 5 pilar dan rekomendasi perbaikan."
+          "div",
+          null,
+          el("strong", { className: "meta-block-title" }, "Belum Ada Riwayat Penilaian"),
+          el(
+            "p",
+            { className: "history-meta meta-zero" },
+            "Mulai penilaian pertama Anda untuk memetakan skor kematangan 5 pilar dan rekomendasi perbaikan."
+          )
         )
-      )
-    );
+      );
   } else {
     historyNode = el(
       "div",
@@ -82,7 +82,7 @@ export function renderDashboardView(state) {
           el(
             "div",
             null,
-            el("div", { style: { fontWeight: "700" } }, `Penilaian ${formatTimestamp(item.createdAt)}`),
+            el("div", { className: "bar-domain-name" }, `Penilaian ${formatTimestamp(item.createdAt)}`),
             el(
               "div",
               { className: "history-meta" },
@@ -92,11 +92,7 @@ export function renderDashboardView(state) {
           el(
             "div",
             { className: "history-score" },
-            el(
-              "span",
-              { className: "mono", style: { fontSize: "1.1rem", fontWeight: "700" } },
-              formatScore(item.skorTotal)
-            ),
+            el("span", { className: "mono integrity-short-code" }, formatScore(item.skorTotal)),
             el("span", { className: `badge badge-${meta.tone}` }, meta.label),
             el("span", { className: "history-chevron", "aria-hidden": "true" }, arrowRightIcon())
           )
@@ -124,7 +120,7 @@ export function renderDashboardView(state) {
         ),
         latestMaturity
           ? el("span", { className: `badge badge-${latestMaturity.tone}` }, latestMaturity.label)
-          : el("span", { className: "badge badge-neutral" }, "Belum Ada Data")
+          : el("span", { className: "history-meta" }, "Belum ada data")
       ),
       trendText
         ? el("span", { className: `trend-note ${trendTone}`.trim() }, trendText)
@@ -172,7 +168,7 @@ export function renderDashboardView(state) {
               el(
                 "div",
                 { className: "pillar-tile" },
-                el("span", { className: "pillar-num" }, `PILAR 0${d.id}`),
+                el("span", { className: "pillar-num" }, `Pilar 0${d.id}`),
                 el("strong", { className: "pillar-title" }, d.nama),
                 el("span", { className: "pillar-desc" }, d.subtitle)
               )
@@ -190,7 +186,7 @@ export function renderDashboardView(state) {
       el(
         "div",
         { className: "editorial-header-copy" },
-        el("span", { className: "eyebrow-badge" }, "VERISAKA · 5 PILAR SAKA"),
+        el("span", { className: "eyebrow-badge" }, "Ringkasan Kematangan · ISO/IEC 27001"),
         el("h2", null, `Halo, ${state.profile?.nama || "Pengguna Audit"}`),
         el(
           "p",

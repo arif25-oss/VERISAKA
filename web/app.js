@@ -97,6 +97,7 @@ const appState = {
   adminTab: "recap",
   activeDomainId: 1,
   mobileDomainFilter: 0,
+  quizUnansweredOnly: false,
   adminQuestionDomainFilter: 0,
   isMobileViewport: Boolean(mobileMediaQuery.matches),
 
@@ -106,9 +107,11 @@ const appState = {
   questionsError: null,
 
   selectedAnswers: {},
+  highlightedQuestionId: null,
   submittingAssessment: false,
   activeAssessment: null,
   activeAssessmentIntegrity: null,
+  resultRecFilter: "all",
 
   history: [],
   historyLoading: false,
@@ -183,6 +186,18 @@ const dom = {
   navAdminDesktop: document.getElementById("nav-admin-desktop"),
   navAdminMobile: document.getElementById("nav-admin-mobile"),
   btnLogout: document.getElementById("btn-logout"),
+
+  btnMobileAccount: document.getElementById("btn-mobile-account"),
+  mobileAccountInitials: document.getElementById("mobile-account-initials"),
+  mobileAccountShort: document.getElementById("mobile-account-short"),
+  mobileAccountSheet: document.getElementById("mobile-account-sheet"),
+  sheetAvatarInitials: document.getElementById("sheet-avatar-initials"),
+  sheetProfileName: document.getElementById("sheet-profile-name"),
+  sheetProfileSub: document.getElementById("sheet-profile-sub"),
+  btnCloseMobileSheet: document.getElementById("btn-close-mobile-sheet"),
+  btnSheetAbout: document.getElementById("btn-sheet-about"),
+  btnSheetLogout: document.getElementById("btn-sheet-logout"),
+  themeChoiceButtons: Array.from(document.querySelectorAll("[data-theme-choice]")),
 
   viewDashboard: document.getElementById("view-dashboard"),
   viewQuestionnaire: document.getElementById("view-questionnaire"),
@@ -420,10 +435,92 @@ function setAuthSessionNotice(message) {
 // PENJAGA SESI IDLE 15 MENIT (AUTO-LOGOUT + AUTO-SAVE DRAFT)
 // =========================================================================
 
+/** Menghitung inisial 2 huruf konsisten dari nama lengkap atau email pengguna. */
+function getProfileInitials(nameOrEmail) {
+  const clean = String(nameOrEmail || "").trim();
+  if (!clean) return "VS";
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
+/** Mengambil nama panggilan singkat (kata pertama) untuk tombol akun mobile. */
+function getShortFirstName(nameOrEmail) {
+  const clean = String(nameOrEmail || "").trim();
+  if (!clean) return "Akun";
+  const firstToken = clean.split(/\s+/)[0] || clean;
+  if (firstToken.includes("@")) {
+    return firstToken.split("@")[0] || "Akun";
+  }
+  return firstToken;
+}
+
+/** Menggulir tab/chip pilar mobile yang aktif agar otomatis berada di tengah viewport. */
+function scrollActiveChipIntoView(containerEl) {
+  if (!containerEl) return;
+  requestAnimationFrame(() => {
+    const activeChip = containerEl.querySelector(".mq-chip-row .mq-chip.active");
+    if (!activeChip || typeof activeChip.scrollIntoView !== "function") return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    activeChip.scrollIntoView({
+      inline: "center",
+      block: "nearest",
+      behavior: prefersReduced ? "auto" : "smooth"
+    });
+  });
+}
+
+function openMobileAccountSheet() {
+  if (!dom.mobileAccountSheet) return;
+  dom.btnMobileAccount?.setAttribute("aria-expanded", "true");
+  openAccessibleModal(dom.mobileAccountSheet, {
+    initialFocusEl: dom.btnCloseMobileSheet,
+    onEscape: () => closeMobileAccountSheet()
+  });
+}
+
+function closeMobileAccountSheet(options = {}) {
+  if (!dom.mobileAccountSheet) return;
+  dom.btnMobileAccount?.setAttribute("aria-expanded", "false");
+  closeAccessibleModal(dom.mobileAccountSheet, options);
+}
+
+async function performManualLogout() {
+  if (appState.user?.uid) {
+    clearQuizDraft(appState.user.uid);
+  }
+  idleGuard.pendingTimeoutNotice = false;
+  stopIdleSessionGuard();
+  stopAllListeners();
+  pendingRegisterName = "";
+  await signOut(auth);
+  showToast("Anda telah keluar.");
+}
+
+function requestLogoutConfirmation() {
+  const draftCount = Object.keys(appState.selectedAnswers || {}).length;
+  const message =
+    draftCount > 0
+      ? `Anda memiliki ${draftCount} jawaban draft yang belum dikirim. Keluar sekarang akan mengakhiri sesi dan menghapus draft tersebut.`
+      : "Anda akan keluar dari sesi VERISAKA pada perangkat ini dan perlu masuk kembali untuk mengakses data audit.";
+  openConfirmModal({
+    title: "Keluar dari Akun?",
+    message,
+    confirmLabel: "Keluar",
+    onConfirm: performManualLogout
+  });
+}
+
 function closeAllModals() {
   closeConfirmModal();
   closeQuestionModal();
   closeAdminExportModal();
+  closeMobileAccountSheet({ restoreFocus: false });
   closeAccessibleModal(dom.aboutModal, { restoreFocus: false });
   closeAccessibleModal(dom.resetPasswordModal, { restoreFocus: false });
   closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
@@ -598,7 +695,7 @@ function setAuthMode(mode) {
       ? "Isi data diri dengan benar. Tautan verifikasi akan dikirim ke email Anda."
       : "Masuk dengan akun email terverifikasi atau akun Google Anda.";
   }
-  dom.btnAuthSubmit.textContent = isRegister ? "Daftar Akun Baru" : "Masuk ke Sistem";
+  dom.btnAuthSubmit.textContent = isRegister ? "Daftar Akun" : "Masuk";
   setAuthError("");
   setAuthSessionNotice("");
   clearAllFieldErrors();
@@ -924,6 +1021,7 @@ async function hydrateAssessmentById(assessmentId) {
   if (localMatch) {
     appState.activeAssessment = localMatch;
     appState.activeAssessmentIntegrity = null;
+    appState.resultRecFilter = "all";
     pendingDeepLinkAssessmentId = null;
     renderActivePage();
     return;
@@ -935,6 +1033,7 @@ async function hydrateAssessmentById(assessmentId) {
     if (snap.exists()) {
       appState.activeAssessment = { id: snap.id, ...snap.data() };
       appState.activeAssessmentIntegrity = null;
+      appState.resultRecFilter = "all";
       pendingDeepLinkAssessmentId = null;
       if (appState.route === "result") renderActivePage();
     }
@@ -943,14 +1042,67 @@ async function hydrateAssessmentById(assessmentId) {
   }
 }
 
+/** Mengarahkan pengguna secara otomatis ke pertanyaan pertama yang belum dijawab. */
+function focusFirstUnansweredQuestion(announce = true) {
+  const orderedQuestions = (appState.questions ?? [])
+    .slice(0, 50)
+    .sort((a, b) => Number(a.domainId) - Number(b.domainId) || Number(a.urutan) - Number(b.urutan));
+  const missing = orderedQuestions.filter((q) => !appState.selectedAnswers?.[q.id]);
+  if (missing.length === 0) return false;
+
+  const firstMissing = missing[0];
+  appState.highlightedQuestionId = firstMissing.id;
+  if (appState.isMobileViewport) {
+    const currentFilter = Number(appState.mobileDomainFilter ?? 0);
+    if (
+      currentFilter !== 0 &&
+      currentFilter !== -1 &&
+      currentFilter !== Number(firstMissing.domainId)
+    ) {
+      appState.mobileDomainFilter = Number(firstMissing.domainId) || 0;
+    }
+  } else {
+    appState.activeDomainId = Number(firstMissing.domainId) || 1;
+  }
+
+  renderActivePage();
+
+  requestAnimationFrame(() => {
+    const cardEl = dom.viewQuestionnaire?.querySelector(
+      `[data-question-card="${CSS.escape(String(firstMissing.id))}"]`
+    );
+    if (cardEl) {
+      const prefersReduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      cardEl.scrollIntoView({
+        behavior: prefersReduced ? "auto" : "smooth",
+        block: "center"
+      });
+      const firstRadio = cardEl.querySelector('[role="radio"][data-action="select-answer"]');
+      if (firstRadio && typeof firstRadio.focus === "function") {
+        firstRadio.focus({ preventScroll: true });
+      }
+    }
+  });
+
+  if (announce) {
+    showToast(
+      `Masih ada ${missing.length} pertanyaan belum dijawab — diarahkan ke butir No. ${firstMissing.urutan}.`
+    );
+  }
+  return true;
+}
+
 async function handleSubmitAssessment() {
   if (!appState.user || appState.questions.length === 0) return;
 
   const unanswered = appState.questions.filter((q) => !appState.selectedAnswers?.[q.id]).length;
   if (unanswered > 0) {
-    showToast(`Masih ada ${unanswered} pertanyaan yang belum dipilih jawabannya.`);
+    focusFirstUnansweredQuestion(true);
     return;
   }
+  appState.highlightedQuestionId = null;
 
   appState.submittingAssessment = true;
   renderActivePage();
@@ -1011,7 +1163,10 @@ async function handleSubmitAssessment() {
       createdAt: new Date()
     };
     appState.activeAssessmentIntegrity = null;
+    appState.resultRecFilter = "all";
     appState.selectedAnswers = {};
+    appState.highlightedQuestionId = null;
+    appState.quizUnansweredOnly = false;
     appState.activeDomainId = 1;
     appState.mobileDomainFilter = 0;
     clearQuizDraft(appState.user.uid);
@@ -1194,7 +1349,7 @@ function closeQuestionModal() {
 function animateResultVisuals() {
   const scoreEl = dom.viewResult.querySelector("[data-score-target]");
   const ringEl = dom.viewResult.querySelector(".score-ring-progress[data-ring-offset]");
-  const fills = dom.viewResult.querySelectorAll(".bar-fill[data-target-width]");
+  const fills = dom.viewResult.querySelectorAll(".bar-fill[data-target-scale]");
 
   if (scoreEl) {
     const target = Number(scoreEl.dataset.scoreTarget || 0);
@@ -1202,7 +1357,7 @@ function animateResultVisuals() {
     if (prefersReduced) {
       scoreEl.textContent = target.toLocaleString("id-ID", { maximumFractionDigits: 1 });
     } else {
-      const duration = 540;
+      const duration = 500;
       const start = performance.now();
       const tick = (now) => {
         const progress = Math.min(1, (now - start) / duration);
@@ -1225,7 +1380,7 @@ function animateResultVisuals() {
       }
       fills.forEach((fill) => {
         fill.style.transitionDelay = `${fill.dataset.delayMs || 0}ms`;
-        fill.style.width = fill.dataset.targetWidth;
+        fill.style.setProperty("--bar-scale", fill.dataset.targetScale || "0");
       });
     });
   });
@@ -1336,11 +1491,25 @@ function renderActivePage() {
 
 function syncHeaderUi() {
   const isAdmin = appState.profile?.role === "admin";
-  dom.headerUserName.textContent = appState.profile?.nama || appState.user?.email || "Pengguna";
-  dom.headerUserRole.textContent = isAdmin ? "Admin" : "Pengguna";
+  const displayName = appState.profile?.nama || appState.user?.email || "Pengguna";
+  const email = appState.profile?.email || appState.user?.email || "";
+  const roleLabel = isAdmin ? "Admin" : "Pengguna";
+  const initials = getProfileInitials(displayName);
+  const shortName = getShortFirstName(displayName);
+
+  dom.headerUserName.textContent = displayName;
+  dom.headerUserRole.textContent = roleLabel;
   dom.headerUserRole.classList.toggle("admin", isAdmin);
   dom.navAdminDesktop.classList.toggle("hidden", !isAdmin);
   dom.navAdminMobile.classList.toggle("hidden", !isAdmin);
+
+  if (dom.mobileAccountInitials) dom.mobileAccountInitials.textContent = initials;
+  if (dom.mobileAccountShort) dom.mobileAccountShort.textContent = shortName;
+  if (dom.sheetAvatarInitials) dom.sheetAvatarInitials.textContent = initials;
+  if (dom.sheetProfileName) dom.sheetProfileName.textContent = displayName;
+  if (dom.sheetProfileSub) {
+    dom.sheetProfileSub.textContent = email ? `${roleLabel} · ${email}` : roleLabel;
+  }
 }
 
 /** Memilih jawaban kuesioner, menyimpan draft otomatis, dan menerapkan targeted DOM patching. */
@@ -1356,6 +1525,9 @@ function applyQuestionnaireChoice(qId, optionKey) {
     label: chosenOpt.label,
     score: chosenOpt.score
   };
+  if (appState.highlightedQuestionId === qId) {
+    appState.highlightedQuestionId = null;
+  }
   if (appState.user?.uid) {
     saveQuizDraft(appState.user.uid, appState.selectedAnswers);
   }
@@ -1492,6 +1664,8 @@ async function handleAppClick(event) {
         confirmLabel: "Ya, Mulai Baru",
         onConfirm: () => {
           appState.selectedAnswers = {};
+          appState.highlightedQuestionId = null;
+          appState.quizUnansweredOnly = false;
           appState.activeDomainId = 1;
           appState.mobileDomainFilter = 0;
           if (appState.user?.uid) clearQuizDraft(appState.user.uid);
@@ -1500,6 +1674,8 @@ async function handleAppClick(event) {
       });
     } else {
       appState.selectedAnswers = {};
+      appState.highlightedQuestionId = null;
+      appState.quizUnansweredOnly = false;
       appState.activeDomainId = 1;
       appState.mobileDomainFilter = 0;
       navigateTo("questionnaire");
@@ -1548,6 +1724,7 @@ async function handleAppClick(event) {
     if (found) {
       appState.activeAssessment = found;
       appState.activeAssessmentIntegrity = null;
+      appState.resultRecFilter = "all";
       navigateTo("result", { assessmentId: found.id });
     }
   } else if (action === "open-admin-assessment") {
@@ -1555,7 +1732,21 @@ async function handleAppClick(event) {
     if (found) {
       appState.activeAssessment = found;
       appState.activeAssessmentIntegrity = null;
+      appState.resultRecFilter = "all";
       navigateTo("result", { assessmentId: found.id });
+    }
+  } else if (action === "set-result-rec-filter") {
+    const nextFilter = target.dataset.filter;
+    appState.resultRecFilter =
+      nextFilter === "critical" || nextFilter === "partial" ? nextFilter : "all";
+    renderActivePage();
+  } else if (action === "jump-integrity-seal") {
+    const sealEl = document.getElementById("result-integrity-card");
+    if (sealEl) {
+      const prefersReduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sealEl.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
     }
   } else if (action === "copy-sha256") {
     const hash = target.dataset.hash || "";
@@ -1574,10 +1765,12 @@ async function handleAppClick(event) {
   } else if (action === "select-mobile-domain") {
     appState.mobileDomainFilter = Number(target.dataset.domainId || 0);
     renderActivePage();
+    scrollActiveChipIntoView(dom.viewQuestionnaire);
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (action === "select-admin-question-domain") {
     appState.adminQuestionDomainFilter = Number(target.dataset.domainId || 0);
     renderActivePage();
+    scrollActiveChipIntoView(dom.viewAdmin);
   } else if (action === "open-admin-export-pdf") {
     if (appState.profile?.role !== "admin") return;
     const { allAssessments, filteredAssessments, hasActiveFilter } = computeFilteredAdminData();
@@ -1602,6 +1795,30 @@ async function handleAppClick(event) {
     }
   } else if (action === "select-answer") {
     applyQuestionnaireChoice(target.dataset.questionId, target.dataset.optionKey);
+  } else if (action === "toggle-unanswered-only") {
+    appState.quizUnansweredOnly = !appState.quizUnansweredOnly;
+    renderActivePage();
+  } else if (action === "reset-quiz-draft") {
+    const answeredCount = Object.keys(appState.selectedAnswers || {}).length;
+    if (answeredCount === 0) return;
+    openConfirmModal({
+      title: "Reset Draft Kuesioner?",
+      message: `Seluruh ${answeredCount} jawaban yang belum disimpan akan dihapus dan kuesioner dimulai dari awal.`,
+      confirmLabel: "Reset Draft",
+      onConfirm: () => {
+        appState.selectedAnswers = {};
+        appState.highlightedQuestionId = null;
+        appState.quizUnansweredOnly = false;
+        appState.activeDomainId = 1;
+        appState.mobileDomainFilter = 0;
+        if (appState.user?.uid) clearQuizDraft(appState.user.uid);
+        showToast("Draft kuesioner telah direset.");
+        renderActivePage();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  } else if (action === "jump-unanswered") {
+    focusFirstUnansweredQuestion(false);
   } else if (action === "submit-assessment") {
     await handleSubmitAssessment();
   } else if (action === "print-report") {
@@ -1660,7 +1877,10 @@ async function handleAppClick(event) {
 
 /** Pendaftaran listener UI statis, pengalih tema, jaringan offline, keyboard radio, dan hash router. */
 function bindStaticEvents() {
-  initThemeManager([dom.btnAuthThemeToggle, dom.btnVerifyThemeToggle, dom.btnThemeToggle]);
+  initThemeManager(
+    [dom.btnAuthThemeToggle, dom.btnVerifyThemeToggle, dom.btnThemeToggle],
+    dom.themeChoiceButtons
+  );
   initNetworkBanner(dom.offlineBanner, (online) => {
     showToast(online ? "Koneksi internet tersambung kembali." : "Anda sedang dalam mode offline.");
   });
@@ -1961,17 +2181,7 @@ function bindStaticEvents() {
     showToast("Anda telah keluar.");
   });
 
-  dom.btnLogout.addEventListener("click", async () => {
-    if (appState.user?.uid) {
-      clearQuizDraft(appState.user.uid);
-    }
-    idleGuard.pendingTimeoutNotice = false;
-    stopIdleSessionGuard();
-    stopAllListeners();
-    pendingRegisterName = "";
-    await signOut(auth);
-    showToast("Anda telah keluar.");
-  });
+  dom.btnLogout?.addEventListener("click", requestLogoutConfirmation);
 
   dom.btnIdleStay?.addEventListener("click", () => {
     resetIdleActivityTimer(true);
@@ -2052,6 +2262,20 @@ function bindStaticEvents() {
     if (e.target === dom.aboutModal) closeAboutModal();
   });
 
+  dom.btnMobileAccount?.addEventListener("click", openMobileAccountSheet);
+  dom.btnCloseMobileSheet?.addEventListener("click", () => closeMobileAccountSheet());
+  dom.mobileAccountSheet?.addEventListener("click", (e) => {
+    if (e.target === dom.mobileAccountSheet) closeMobileAccountSheet();
+  });
+  dom.btnSheetAbout?.addEventListener("click", () => {
+    closeMobileAccountSheet({ restoreFocus: false });
+    openAboutModal();
+  });
+  dom.btnSheetLogout?.addEventListener("click", () => {
+    closeMobileAccountSheet({ restoreFocus: false });
+    requestLogoutConfirmation();
+  });
+
   dom.btnCloseAdminExportModal?.addEventListener("click", closeAdminExportModal);
   dom.btnAdminExportCancel?.addEventListener("click", closeAdminExportModal);
   dom.adminExportModal?.addEventListener("click", (e) => {
@@ -2068,6 +2292,9 @@ function bindStaticEvents() {
 
   const handleViewportModeChange = (evt) => {
     const nextMobile = Boolean(evt.matches);
+    if (!nextMobile) {
+      closeMobileAccountSheet({ restoreFocus: false });
+    }
     if (appState.isMobileViewport !== nextMobile) {
       appState.isMobileViewport = nextMobile;
       if (appState.route === "questionnaire" || appState.route === "admin") {
@@ -2334,7 +2561,10 @@ function initAuthListener() {
       appState.adminFilterMenuOpen = false;
       appState.activeAssessment = null;
       appState.activeAssessmentIntegrity = null;
+      appState.resultRecFilter = "all";
       appState.selectedAnswers = {};
+      appState.highlightedQuestionId = null;
+      appState.quizUnansweredOnly = false;
       dom.appShell.classList.add("hidden");
       dom.verifyEmailView?.classList.add("hidden");
       dom.authView.classList.remove("hidden");
