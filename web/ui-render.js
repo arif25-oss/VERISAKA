@@ -12,6 +12,7 @@ import {
   formatTimestamp,
   formatVerificationCode,
   getMaturityMeta,
+  groupRecommendations,
   resolveQuestionOptions
 } from "./data-scoring.js";
 
@@ -104,6 +105,33 @@ function arrowRightIcon() {
   return svgIcon([
     { tag: "line", attrs: { x1: "5", y1: "12", x2: "19", y2: "12" } },
     { tag: "polyline", attrs: { points: "12 5 19 12 12 19" } }
+  ]);
+}
+
+/** Membuat ikon pensil edit untuk tombol manajemen soal mobile. */
+function editIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M12 20h9" } },
+    { tag: "path", attrs: { d: "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" } }
+  ]);
+}
+
+/** Membuat ikon tempat sampah untuk tombol hapus soal mobile. */
+function trashIcon() {
+  return svgIcon([
+    { tag: "polyline", attrs: { points: "3 6 5 6 21 6" } },
+    { tag: "path", attrs: { d: "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" } },
+    { tag: "path", attrs: { d: "M10 11v6" } },
+    { tag: "path", attrs: { d: "M14 11v6" } },
+    { tag: "path", attrs: { d: "M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" } }
+  ]);
+}
+
+/** Membuat ikon centang lingkaran untuk tombol simpan skor kuesioner mobile. */
+function checkCircleIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M22 11.08V12a10 10 0 1 1-5.93-9.14" } },
+    { tag: "polyline", attrs: { points: "22 4 12 14.01 9 11.01" } }
   ]);
 }
 
@@ -435,11 +463,14 @@ export function renderDashboardView(state) {
         "div",
         { className: "section-header" },
         el("h3", null, "Riwayat Penilaian Anda"),
+        state.history?.length > 0
+          ? el("span", { className: "history-meta mobile-only-count" }, `${state.history.length} laporan`)
+          : null,
         el(
           "button",
           {
             type: "button",
-            className: "btn btn-outline btn-sm",
+            className: "btn btn-outline btn-sm desktop-only-btn",
             dataset: { action: "retry-history" }
           },
           "Segarkan"
@@ -471,6 +502,158 @@ export function renderQuestionnaireView(state, { animateCards = true } = {}) {
   const answeredCount = questions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
   const progressPct = totalCount > 0 ? Math.round((answeredCount / totalCount) * 100) : 0;
 
+  // Mode Mobile Web (<= 820px): Selaras penuh dengan tampilan Aplikasi Android Mobile
+  if (state.isMobileViewport) {
+    const selectedFilter = Number(state.mobileDomainFilter ?? 0); // 0 = Semua domain
+    const visibleQuestions = (
+      selectedFilter === 0
+        ? questions
+        : questions.filter((q) => Number(q.domainId) === selectedFilter)
+    )
+      .slice()
+      .sort((a, b) => Number(a.urutan) - Number(b.urutan));
+    const isAllAnswered = totalCount > 0 && answeredCount === totalCount;
+
+    return el(
+      "div",
+      { className: "mq-root" },
+      el(
+        "div",
+        { className: "mq-header" },
+        el(
+          "div",
+          { className: "mq-header-top" },
+          el("strong", { className: "mq-title" }, "Kuesioner Keamanan Informasi"),
+          el("span", { className: "mq-counter mono" }, `${answeredCount} / ${totalCount}`)
+        ),
+        el(
+          "div",
+          { className: "progress-track mq-progress-track", "aria-hidden": "true" },
+          el("div", { className: "progress-fill", style: { width: `${progressPct}%` } })
+        ),
+        el(
+          "div",
+          { className: "mq-chip-row", role: "tablist", "aria-label": "Filter Domain Kuesioner" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: `mq-chip ${selectedFilter === 0 ? "active" : ""}`.trim(),
+              dataset: { action: "select-mobile-domain", domainId: 0 },
+              "aria-selected": selectedFilter === 0 ? "true" : "false"
+            },
+            `Semua (${totalCount})`
+          ),
+          SECURITY_DOMAINS.map((d) => {
+            const dQuestions = questions.filter((q) => Number(q.domainId) === d.id);
+            if (dQuestions.length === 0) return null;
+            const dDone = dQuestions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
+            const isActive = selectedFilter === d.id;
+            return el(
+              "button",
+              {
+                type: "button",
+                className: `mq-chip ${isActive ? "active" : ""}`.trim(),
+                dataset: { action: "select-mobile-domain", domainId: d.id },
+                "aria-selected": isActive ? "true" : "false"
+              },
+              `${d.id}. ${d.nama} (${dDone}/${dQuestions.length})`
+            );
+          })
+        )
+      ),
+      state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+      state.usingStarterFallback
+        ? el(
+            "div",
+            { className: "alert alert-info" },
+            "Menampilkan 20 pertanyaan bawaan standar ISO/IEC 27001 karena bank soal tersimpan masih kosong."
+          )
+        : null,
+      el(
+        "div",
+        { className: "stack-md" },
+        visibleQuestions.length === 0
+          ? el(
+              "div",
+              { className: "card card-compact" },
+              el("span", { className: "history-meta" }, "Belum ada pertanyaan pada domain ini.")
+            )
+          : visibleQuestions.map((q, idx) => {
+              const chosen = state.selectedAnswers?.[q.id] ?? null;
+              const qOptions = resolveQuestionOptions(q);
+              const cardClasses = animateCards ? "mq-question-card anim-stagger" : "mq-question-card";
+              return el(
+                "article",
+                {
+                  className: cardClasses,
+                  style: animateCards ? { "--stagger": String(Math.min(idx, 8)) } : null
+                },
+                el(
+                  "div",
+                  { className: "mq-card-meta" },
+                  el("span", { className: "mq-domain-badge" }, `${q.domainId}. ${q.domainNama}`),
+                  el("span", { className: "mq-question-num mono" }, `No. ${q.urutan || idx + 1}`)
+                ),
+                el("h4", { className: "mq-question-title" }, q.teksPertanyaan),
+                el(
+                  "div",
+                  { className: "mq-options-list", role: "radiogroup", "aria-label": "Pilih jawaban kontrol" },
+                  qOptions.map((opt) => {
+                    const isSelected =
+                      chosen !== null &&
+                      (typeof chosen === "object"
+                        ? (opt.key && chosen.key === opt.key) ||
+                          (chosen.label === opt.label && Number(chosen.score) === Number(opt.score))
+                        : chosen === opt.key || chosen === opt.label);
+                    return el(
+                      "button",
+                      {
+                        type: "button",
+                        className: `mq-option-row ${isSelected ? "selected" : ""}`.trim(),
+                        dataset: { action: "select-answer", questionId: q.id, optionKey: opt.key },
+                        role: "radio",
+                        "aria-checked": isSelected ? "true" : "false"
+                      },
+                      el(
+                        "span",
+                        { className: "mq-option-left" },
+                        el("span", { className: `mq-radio-dot ${isSelected ? "checked" : ""}`.trim(), "aria-hidden": "true" }),
+                        el(
+                          "span",
+                          { className: "mq-option-copy" },
+                          el("strong", { className: "mq-option-label" }, opt.label),
+                          opt.description ? el("span", { className: "mq-option-desc" }, opt.description) : null
+                        )
+                      ),
+                      el("span", { className: "mq-option-score mono" }, String(opt.score))
+                    );
+                  })
+                )
+              );
+            })
+      ),
+      isAllAnswered
+        ? el(
+            "div",
+            { className: "mq-submit-footer" },
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-primary btn-block mq-submit-btn",
+                dataset: { action: "submit-assessment" },
+                disabled: state.submittingAssessment
+              },
+              checkCircleIcon(),
+              el("span", null, state.submittingAssessment ? "Menyimpan Hasil Penilaian..." : "Simpan & Hitung Skor")
+            )
+          )
+        : null
+    );
+  }
+
+  // Mode Desktop / Tablet (>= 821px): Tata letak wizard Desktop tetap utuh
   const activeDomainId = state.activeDomainId || 1;
   const activeDomain = SECURITY_DOMAINS.find((d) => d.id === activeDomainId) ?? SECURITY_DOMAINS[0];
   const domainQuestions = questions
@@ -795,21 +978,12 @@ export function renderResultView(state, groupedRecommendations, integrityResult 
       ),
       el(
         "div",
-        { className: "actions-row" },
+        { className: "actions-row result-header-actions" },
         el(
           "button",
           {
             type: "button",
-            className: "btn btn-outline",
-            dataset: { action: "goto-dashboard" }
-          },
-          "Kembali ke Beranda"
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-primary",
+            className: "btn btn-primary result-print-btn",
             dataset: { action: "print-report" }
           },
           printerIcon(),
@@ -1572,28 +1746,51 @@ export function renderAdminView(state) {
       );
     }
 
+    const hasAnyFilterForExport = hasAnyActiveFilter || Boolean(queryText);
+    const exportBtnLabel = hasAnyFilterForExport
+      ? `Ekspor PDF Rekap (${filteredRecap.length} Terfilter / Semua)`
+      : `Ekspor PDF Semua Hasil Audit (${recapRows.length})`;
+
+    const exportPdfButton = el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-primary btn-block admin-export-pdf-btn",
+        dataset: { action: "open-admin-export-pdf" },
+        disabled: recapRows.length === 0 && allUsers.length === 0
+      },
+      printerIcon(),
+      el("span", null, exportBtnLabel)
+    );
+
+    const recapListWrap = el(
+      "div",
+      { className: "stack-sm admin-recap-results-slot" },
+      el(
+        "div",
+        { className: "section-header" },
+        el("strong", { style: { fontSize: "0.96rem" } }, "Hasil Penilaian"),
+        el(
+          "span",
+          { className: "history-meta" },
+          filteredRecap.length === recapRows.length
+            ? `${recapRows.length} laporan`
+            : `${filteredRecap.length} dari ${recapRows.length} laporan`
+        )
+      ),
+      exportPdfButton,
+      recapListNode
+    );
+
+    statsCard.classList.add("admin-recap-stats-slot");
+    usersCard.classList.add("admin-recap-users-slot");
+    searchFilterBar.classList.add("admin-recap-search-slot");
+
     tabBody = el(
       "div",
       { className: "admin-recap-grid" },
       el("div", { className: "stack-md admin-recap-side" }, statsCard, usersCard),
-      el(
-        "div",
-        { className: "stack-md admin-recap-main" },
-        searchFilterBar,
-        el(
-          "div",
-          { className: "section-header" },
-          el("strong", { style: { fontSize: "0.96rem" } }, "Hasil Penilaian"),
-          el(
-            "span",
-            { className: "history-meta" },
-            filteredRecap.length === recapRows.length
-              ? `${recapRows.length} laporan`
-              : `${filteredRecap.length} dari ${recapRows.length} laporan`
-          )
-        ),
-        recapListNode
-      )
+      el("div", { className: "stack-md admin-recap-main" }, searchFilterBar, recapListWrap)
     );
   } else {
     const existingIds = new Set(questions.map((q) => q.id));
@@ -1601,127 +1798,263 @@ export function renderAdminView(state) {
       ? DEFAULT_QUESTIONS.length
       : DEFAULT_QUESTIONS.filter((d) => !existingIds.has(d.id)).length;
 
-    tabBody = el(
-      "div",
-      { className: "stack-md" },
-      el(
+    // Mode Mobile Web (<= 820px): Selaras dengan kartu vertikal & chip filter domain Aplikasi Android Mobile
+    if (state.isMobileViewport) {
+      const domainFilter = Number(state.adminQuestionDomainFilter ?? 0);
+      const filteredQuestions = questions.filter(
+        (q) => domainFilter === 0 || Number(q.domainId) === domainFilter
+      );
+
+      tabBody = el(
         "div",
-        { className: "section-header" },
+        { className: "stack-sm" },
         el(
           "div",
-          null,
-          el("strong", null, `Manajemen Bank Pertanyaan (${questions.length} butir)`),
+          { className: "mq-admin-q-actions" },
           el(
-            "div",
-            { className: "history-meta" },
-            "Tambah, ubah soal serta opsi jawaban dinamis, hapus soal, atau muat soal standar ISO/IEC 27001."
-          )
-        ),
-        el(
-          "div",
-          { className: "actions-row" },
+            "button",
+            {
+              type: "button",
+              className: "btn btn-primary mq-admin-q-btn",
+              dataset: { action: "open-add-question" }
+            },
+            "+ Tambah Soal"
+          ),
           missingDefaultCount > 0
             ? el(
                 "button",
                 {
                   type: "button",
-                  className: "btn btn-outline-primary btn-sm",
+                  className: "btn btn-outline-primary mq-admin-q-btn",
                   dataset: { action: "seed-default-questions" },
                   disabled: state.seedingQuestions
                 },
-                state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal Bawaan`
+                state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal`
               )
-            : null,
+            : null
+        ),
+        state.usingStarterFallback
+          ? el(
+              "div",
+              { className: "card card-compact stack-sm" },
+              el("strong", { style: { color: "var(--primary)", fontSize: "0.9rem" } }, "Mode Starter Bank Aktif"),
+              el(
+                "span",
+                { className: "history-meta" },
+                `Bank soal tersimpan masih kosong. Anda dapat langsung menekan ikon Edit pada soal di bawah, atau tekan 'Muat ${missingDefaultCount} Soal' untuk memuat seluruh soal standar.`
+              )
+            )
+          : null,
+        el(
+          "div",
+          { className: "mq-chip-row", role: "tablist", "aria-label": "Filter Domain Bank Soal" },
           el(
             "button",
             {
               type: "button",
-              className: "btn btn-primary btn-sm",
-              dataset: { action: "open-add-question" }
+              className: `mq-chip ${domainFilter === 0 ? "active" : ""}`.trim(),
+              dataset: { action: "select-admin-question-domain", domainId: 0 }
             },
-            "+ Tambah Soal"
-          )
-        )
-      ),
-      state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
-      el(
-        "div",
-        { className: "table-wrap" },
-        el(
-          "table",
-          { className: "data-table" },
-          el(
-            "thead",
-            null,
+            "Semua Domain"
+          ),
+          SECURITY_DOMAINS.map((dom) =>
             el(
-              "tr",
-              null,
-              el("th", null, "Urutan"),
-              el("th", null, "Domain"),
-              el("th", null, "Pertanyaan, Opsi & Rekomendasi"),
-              el("th", null, "Aksi")
+              "button",
+              {
+                type: "button",
+                className: `mq-chip ${domainFilter === dom.id ? "active" : ""}`.trim(),
+                dataset: { action: "select-admin-question-domain", domainId: dom.id }
+              },
+              `${dom.id}. ${dom.nama}`
+            )
+          )
+        ),
+        state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+        filteredQuestions.length === 0
+          ? el(
+              "div",
+              { className: "card card-compact" },
+              el("span", { className: "history-meta" }, "Belum ada soal pada domain ini.")
+            )
+          : el(
+              "div",
+              { className: "stack-sm" },
+              filteredQuestions.map((q) => {
+                const qOptions = resolveQuestionOptions(q);
+                const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
+                return el(
+                  "article",
+                  { className: "card card-compact mq-admin-q-card" },
+                  el(
+                    "div",
+                    { className: "mq-admin-q-head" },
+                    el(
+                      "span",
+                      { className: "mq-admin-q-meta mono" },
+                      `No. ${q.urutan} • ${q.domainNama}`
+                    ),
+                    el(
+                      "div",
+                      { className: "mq-admin-q-icons" },
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          className: "mq-admin-icon-btn",
+                          dataset: { action: "edit-question", id: q.id },
+                          "aria-label": `Edit pertanyaan nomor ${q.urutan}`
+                        },
+                        editIcon()
+                      ),
+                      !isStarterOnly
+                        ? el(
+                            "button",
+                            {
+                              type: "button",
+                              className: "mq-admin-icon-btn danger",
+                              dataset: { action: "delete-question", id: q.id },
+                              "aria-label": `Hapus pertanyaan nomor ${q.urutan}`
+                            },
+                            trashIcon()
+                          )
+                        : null
+                    )
+                  ),
+                  el("div", { className: "mq-admin-q-text" }, q.teksPertanyaan),
+                  el(
+                    "div",
+                    { className: "mq-admin-q-options" },
+                    `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
+                  ),
+                  el("div", { className: "history-meta" }, `Rekomendasi: ${q.rekomendasi}`)
+                );
+              })
+            )
+      );
+    } else {
+      // Mode Desktop / Tablet (>= 821px): Tabel manajemen soal Desktop tetap utuh
+      tabBody = el(
+        "div",
+        { className: "stack-md" },
+        el(
+          "div",
+          { className: "section-header" },
+          el(
+            "div",
+            null,
+            el("strong", null, `Manajemen Bank Pertanyaan (${questions.length} butir)`),
+            el(
+              "div",
+              { className: "history-meta" },
+              "Tambah, ubah soal serta opsi jawaban dinamis, hapus soal, atau muat soal standar ISO/IEC 27001."
             )
           ),
           el(
-            "tbody",
-            null,
-            questions.map((q) => {
-              const qOptions = resolveQuestionOptions(q);
-              const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
-              return el(
+            "div",
+            { className: "actions-row" },
+            missingDefaultCount > 0
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-outline-primary btn-sm",
+                    dataset: { action: "seed-default-questions" },
+                    disabled: state.seedingQuestions
+                  },
+                  state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal Bawaan`
+                )
+              : null,
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-primary btn-sm",
+                dataset: { action: "open-add-question" }
+              },
+              "+ Tambah Soal"
+            )
+          )
+        ),
+        state.questionsError ? renderSectionError(state.questionsError, "retry-questions") : null,
+        el(
+          "div",
+          { className: "table-wrap" },
+          el(
+            "table",
+            { className: "data-table" },
+            el(
+              "thead",
+              null,
+              el(
                 "tr",
                 null,
-                el("td", { className: "mono" }, `#${q.urutan}`),
-                el("td", null, el("strong", null, q.domainNama)),
-                el(
-                  "td",
+                el("th", null, "Urutan"),
+                el("th", null, "Domain"),
+                el("th", null, "Pertanyaan, Opsi & Rekomendasi"),
+                el("th", null, "Aksi")
+              )
+            ),
+            el(
+              "tbody",
+              null,
+              questions.map((q) => {
+                const qOptions = resolveQuestionOptions(q);
+                const isStarterOnly = state.usingStarterFallback && String(q.id).startsWith("default_");
+                return el(
+                  "tr",
                   null,
-                  el("div", { style: { fontWeight: "600" } }, q.teksPertanyaan),
+                  el("td", { className: "mono" }, `#${q.urutan}`),
+                  el("td", null, el("strong", null, q.domainNama)),
                   el(
-                    "div",
-                    { className: "history-meta", style: { marginTop: "4px", color: "var(--primary)" } },
-                    `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
+                    "td",
+                    null,
+                    el("div", { style: { fontWeight: "600" } }, q.teksPertanyaan),
+                    el(
+                      "div",
+                      { className: "history-meta", style: { marginTop: "4px", color: "var(--primary)" } },
+                      `Opsi (${qOptions.length}): ${qOptions.map((o) => `${o.label} [${o.score}]`).join(" · ")}`
+                    ),
+                    el(
+                      "div",
+                      { className: "history-meta", style: { marginTop: "4px" } },
+                      `Rekomendasi: ${q.rekomendasi}`
+                    )
                   ),
                   el(
-                    "div",
-                    { className: "history-meta", style: { marginTop: "4px" } },
-                    `Rekomendasi: ${q.rekomendasi}`
-                  )
-                ),
-                el(
-                  "td",
-                  null,
-                  el(
-                    "div",
-                    { className: "actions-row" },
+                    "td",
+                    null,
                     el(
-                      "button",
-                      {
-                        type: "button",
-                        className: "btn btn-outline btn-sm",
-                        dataset: { action: "edit-question", id: q.id }
-                      },
-                      "Edit"
-                    ),
-                    !isStarterOnly
-                      ? el(
-                          "button",
-                          {
-                            type: "button",
-                            className: "btn btn-danger-outline btn-sm",
-                            dataset: { action: "delete-question", id: q.id }
-                          },
-                          "Hapus"
-                        )
-                      : null
+                      "div",
+                      { className: "actions-row" },
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          className: "btn btn-outline btn-sm",
+                          dataset: { action: "edit-question", id: q.id }
+                        },
+                        "Edit"
+                      ),
+                      !isStarterOnly
+                        ? el(
+                            "button",
+                            {
+                              type: "button",
+                              className: "btn btn-danger-outline btn-sm",
+                              dataset: { action: "delete-question", id: q.id }
+                            },
+                            "Hapus"
+                          )
+                        : null
+                    )
                   )
-                )
-              );
-            })
+                );
+              })
+            )
           )
         )
-      )
-    );
+      );
+    }
   }
 
   return el(
@@ -1729,18 +2062,18 @@ export function renderAdminView(state) {
     { className: "stack-lg" },
     el(
       "div",
-      { className: "section-header" },
+      { className: "section-header admin-top-header" },
       el(
         "div",
-        null,
+        { className: "admin-top-heading" },
         el("span", { className: "eyebrow-badge" }, "PANEL ADMINISTRATOR"),
         el("h3", { style: { marginTop: "4px" } }, "Rekap Audit & Manajemen Bank Soal")
       ),
       el(
         "div",
         {
-          className: "segmented-tabs",
-          style: { margin: "0", minWidth: "290px" },
+          className: "segmented-tabs admin-top-tabs",
+          style: { margin: "0" },
           role: "tablist"
         },
         el(
@@ -1764,5 +2097,284 @@ export function renderAdminView(state) {
       )
     ),
     tabBody
+  );
+}
+
+// =========================================================================
+// RENDER LEMBAR CETAK PDF A4 REKAPITULASI SEMUA USER (KHUSUS ADMIN)
+// =========================================================================
+
+/**
+ * Merender dokumen cetak A4 lengkap khusus Admin berisi:
+ * 1) Kop Resmi VERISAKA & Ringkasan Eksekutif Organisasi
+ * 2) Tabel Ringkasan Seluruh User Terdaftar & Skor 5 Pilar
+ * 3) Rincian Hasil & Daftar Temuan Rekomendasi Lengkap Per Audit User
+ */
+export function renderAdminRecapPrintSheet({ adminName, scopeLabel, assessments = [], users = [] }) {
+  const usersById = new Map();
+  for (const u of users) {
+    const uid = String(u.userId || u.id || "");
+    if (uid) usersById.set(uid, u);
+  }
+  const auditsByUser = new Map();
+  for (const a of assessments) {
+    const uid = String(a.userId || "");
+    if (!auditsByUser.has(uid)) auditsByUser.set(uid, []);
+    auditsByUser.get(uid).push(a);
+  }
+
+  const adminCount = users.filter((u) => String(u.role || "").toLowerCase() === "admin").length;
+  const memberCount = Math.max(0, users.length - adminCount);
+  const auditedUsersCount = users.filter((u) => (auditsByUser.get(String(u.userId || u.id || ""))?.length || 0) > 0).length;
+  const unauditedUsersCount = Math.max(0, users.length - auditedUsersCount);
+
+  const avgScore =
+    assessments.length > 0
+      ? assessments.reduce((sum, item) => sum + Number(item.skorTotal || 0), 0) / assessments.length
+      : 0;
+  const avgMeta = getMaturityMeta(avgScore);
+  let tinggiCount = 0;
+  let sedangCount = 0;
+  let rendahCount = 0;
+  for (const item of assessments) {
+    const lbl = getMaturityMeta(item.skorTotal).label;
+    if (lbl === "Tinggi") tinggiCount++;
+    else if (lbl === "Sedang") sedangCount++;
+    else rendahCount++;
+  }
+
+  const pillarAveragesText = SECURITY_DOMAINS.map((dom) => {
+    const vals = assessments
+      .map((a) => a.skorDomain?.[dom.nama])
+      .filter((v) => v !== undefined && v !== null)
+      .map((v) => Number(v));
+    const avgDom = vals.length > 0 ? vals.reduce((s, n) => s + n, 0) / vals.length : null;
+    return `P${dom.id} ${avgDom !== null ? `${formatScore(avgDom)}%` : "—"}`;
+  }).join(" · ");
+
+  return el(
+    "div",
+    { className: "admin-print-doc" },
+    el(
+      "div",
+      { className: "admin-print-header" },
+      el(
+        "div",
+        { className: "print-brand-head" },
+        el("img", { src: "./verisaka-logo.png", alt: "Logo VERISAKA", className: "print-logo" }),
+        el(
+          "div",
+          null,
+          el("h1", null, "VERISAKA — Laporan Rekapitulasi Audit Organisasi"),
+          el("p", null, "Rekap Lengkap Seluruh Hasil Audit & Rekomendasi Perbaikan (ISO/IEC 27001 · 5 Pilar SAKA)")
+        )
+      ),
+      el(
+        "div",
+        { className: "admin-print-meta-right" },
+        el("p", null, el("strong", null, "Dicetak oleh: "), adminName || "Administrator"),
+        el("p", null, el("strong", null, "Tanggal: "), formatTimestamp(Date.now())),
+        el("p", null, el("strong", null, "Cakupan: "), scopeLabel || "Semua User Terdaftar")
+      )
+    ),
+    el(
+      "section",
+      { className: "admin-print-section" },
+      el("h2", { className: "admin-print-h2" }, "1. Ringkasan Eksekutif Organisasi"),
+      el(
+        "div",
+        { className: "admin-print-kpi-grid" },
+        el(
+          "div",
+          { className: "admin-print-kpi-box" },
+          el("div", { className: "stat-label" }, "Total Akun Terdaftar"),
+          el("strong", { className: "mono" }, String(users.length)),
+          el("div", { className: "history-meta" }, `${adminCount} Admin · ${memberCount} Pengguna`)
+        ),
+        el(
+          "div",
+          { className: "admin-print-kpi-box" },
+          el("div", { className: "stat-label" }, "Partisipasi Audit"),
+          el("strong", { className: "mono" }, `${auditedUsersCount} / ${users.length}`),
+          el("div", { className: "history-meta" }, `${unauditedUsersCount} akun belum audit`)
+        ),
+        el(
+          "div",
+          { className: "admin-print-kpi-box" },
+          el("div", { className: "stat-label" }, "Total Laporan & Rata-rata"),
+          el(
+            "strong",
+            { className: "mono" },
+            assessments.length > 0 ? `${assessments.length} (${formatScore(avgScore)}%)` : "0 (—)"
+          ),
+          el(
+            "div",
+            { className: "history-meta" },
+            assessments.length > 0 ? `Tingkat Rata-rata: ${avgMeta.label}` : "Belum ada laporan"
+          )
+        ),
+        el(
+          "div",
+          { className: "admin-print-kpi-box" },
+          el("div", { className: "stat-label" }, "Distribusi Kematangan"),
+          el("strong", { className: "mono" }, `${tinggiCount}T · ${sedangCount}S · ${rendahCount}R`),
+          el("div", { className: "history-meta" }, "Tinggi · Sedang · Rendah")
+        )
+      ),
+      el("div", { className: "admin-print-pillars-summary mono" }, `Rata-rata 5 Pilar SAKA: ${pillarAveragesText}`)
+    ),
+    el(
+      "section",
+      { className: "admin-print-section" },
+      el("h2", { className: "admin-print-h2" }, "2. Ringkasan Pengguna Terdaftar & Skor 5 Pilar"),
+      users.length === 0
+        ? el("p", { className: "history-meta" }, "Belum ada akun pengguna terdaftar.")
+        : el(
+            "table",
+            { className: "admin-print-table" },
+            el(
+              "thead",
+              null,
+              el(
+                "tr",
+                null,
+                el("th", null, "No"),
+                el("th", null, "Nama & Email"),
+                el("th", null, "Peran"),
+                el("th", null, "Audit"),
+                el("th", null, "Skor Terakhir"),
+                el("th", null, "5 Pilar (P1..P5)")
+              )
+            ),
+            el(
+              "tbody",
+              null,
+              users.map((u, idx) => {
+                const uid = String(u.userId || u.id || "");
+                const list = auditsByUser.get(uid) || [];
+                const latest = list[0] || null;
+                const latestMeta = latest ? getMaturityMeta(latest.skorTotal) : null;
+                const isAdmin = String(u.role || "").toLowerCase() === "admin";
+                const pillarsCompact = latest
+                  ? SECURITY_DOMAINS.map((d) => {
+                      const val = latest.skorDomain?.[d.nama];
+                      return val !== undefined && val !== null ? String(Math.round(Number(val))) : "-";
+                    }).join(" ")
+                  : "—";
+                return el(
+                  "tr",
+                  null,
+                  el("td", { className: "mono" }, String(idx + 1)),
+                  el(
+                    "td",
+                    null,
+                    el("strong", null, u.nama || "Pengguna"),
+                    el("div", { className: "history-meta" }, u.email || "-")
+                  ),
+                  el("td", null, isAdmin ? "Admin" : "Pengguna"),
+                  el("td", { className: "mono" }, `${list.length}x`),
+                  el(
+                    "td",
+                    { className: "mono" },
+                    latest ? `${formatScore(latest.skorTotal)}% (${latestMeta.label})` : "Belum Audit"
+                  ),
+                  el("td", { className: "mono" }, pillarsCompact)
+                );
+              })
+            )
+          )
+    ),
+    el(
+      "section",
+      { className: "admin-print-section" },
+      el("h2", { className: "admin-print-h2" }, "3. Rincian Hasil & Daftar Temuan Rekomendasi Per Audit Pengguna"),
+      assessments.length === 0
+        ? el("p", { className: "history-meta" }, "Belum ada hasil audit yang masuk pada cakupan ini.")
+        : el(
+            "div",
+            { className: "admin-print-audits" },
+            assessments.map((ass, idx) => {
+              const profile = usersById.get(String(ass.userId || ""));
+              const meta = getMaturityMeta(ass.skorTotal);
+              const grouped = groupRecommendations(ass);
+              const totalFindings = Array.from(grouped.values()).reduce((s, arr) => s + arr.length, 0);
+              const domainScoresLine = SECURITY_DOMAINS.map((d) => {
+                const v = ass.skorDomain?.[d.nama];
+                return v !== undefined && v !== null ? `${d.nama} ${formatScore(v)}%` : null;
+              })
+                .filter(Boolean)
+                .join(" · ");
+              const shortCode = ass.integrityHash ? formatVerificationCode(ass.integrityHash) : "PRA-SEGEL";
+
+              return el(
+                "article",
+                { className: "admin-print-audit-block" },
+                el(
+                  "div",
+                  { className: "admin-print-audit-head" },
+                  el(
+                    "div",
+                    null,
+                    el(
+                      "strong",
+                      null,
+                      `Audit #${idx + 1} — ${ass.userNama || "Pengguna"}${profile?.email ? ` (${profile.email})` : ""}`
+                    ),
+                    el(
+                      "div",
+                      { className: "history-meta" },
+                      `Tanggal: ${formatTimestamp(ass.createdAt)} · Kode Verifikasi: ${shortCode}`
+                    )
+                  ),
+                  el(
+                    "div",
+                    { className: "admin-print-audit-score" },
+                    el("strong", { className: "mono" }, `${formatScore(ass.skorTotal)} / 100`),
+                    el("span", { className: `badge badge-${meta.tone}` }, ass.tingkat || meta.label)
+                  )
+                ),
+                domainScoresLine
+                  ? el("div", { className: "admin-print-domain-line mono" }, domainScoresLine)
+                  : null,
+                totalFindings === 0
+                  ? el(
+                      "p",
+                      { className: "admin-print-clean-note" },
+                      "✓ Seluruh kontrol keamanan mencapai skor maksimal (100). Tidak ada temuan rekomendasi tertunda."
+                    )
+                  : el(
+                      "div",
+                      { className: "admin-print-findings" },
+                      el("div", { className: "admin-print-findings-title" }, `Temuan & Rekomendasi Perbaikan (${totalFindings} butir):`),
+                      Array.from(grouped.entries()).map(([domName, items]) =>
+                        el(
+                          "div",
+                          { className: "admin-print-domain-findings" },
+                          el("div", { className: "admin-print-domain-name" }, `${domName} (${items.length} temuan)`),
+                          items.map((item) =>
+                            el(
+                              "div",
+                              { className: "admin-print-finding-item" },
+                              el(
+                                "div",
+                                null,
+                                el("strong", { className: "mono" }, `[Butir #${item.urutan} · ${displayAnswerLabel(item)} (${item.skor})] `),
+                                item.teksPertanyaan
+                              ),
+                              el(
+                                "div",
+                                { className: "history-meta" },
+                                el("strong", null, "Rekomendasi: "),
+                                item.rekomendasi
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+              );
+            })
+          )
+    )
   );
 }

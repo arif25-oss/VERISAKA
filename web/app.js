@@ -37,7 +37,9 @@ import {
   computeAssessment,
   computeAssessmentIntegrityHash,
   evaluatePasswordPolicy,
+  formatVerificationCode,
   getDomainById,
+  getMaturityMeta,
   groupRecommendations,
   isValidDocId,
   isValidFullName,
@@ -47,6 +49,7 @@ import {
   verifyAssessmentIntegrity
 } from "./data-scoring.js";
 import {
+  renderAdminRecapPrintSheet,
   renderAdminView,
   renderDashboardView,
   renderQuestionnaireView,
@@ -67,6 +70,11 @@ const SESSION_IDLE_TIMEOUT_MS = 60_000;
 const SESSION_IDLE_WARNING_MS = 45_000;
 const ACTIVITY_THROTTLE_MS = 800;
 
+const mobileMediaQuery =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(max-width: 820px)")
+    : { matches: false, addEventListener: null, addListener: null };
+
 /** State reaktif terpusat di memori klien. */
 const appState = {
   authMode: "login",
@@ -75,6 +83,9 @@ const appState = {
   route: "dashboard",
   adminTab: "recap",
   activeDomainId: 1,
+  mobileDomainFilter: 0,
+  adminQuestionDomainFilter: 0,
+  isMobileViewport: Boolean(mobileMediaQuery.matches),
 
   questions: [],
   usingStarterFallback: true,
@@ -192,6 +203,14 @@ const dom = {
   idleCountdownSec: document.getElementById("idle-countdown-sec"),
   btnIdleStay: document.getElementById("btn-idle-stay"),
   btnIdleLogout: document.getElementById("btn-idle-logout"),
+
+  adminExportModal: document.getElementById("admin-export-modal"),
+  adminExportModalMessage: document.getElementById("admin-export-modal-message"),
+  btnCloseAdminExportModal: document.getElementById("btn-close-admin-export-modal"),
+  btnAdminExportCancel: document.getElementById("btn-admin-export-cancel"),
+  btnAdminExportFiltered: document.getElementById("btn-admin-export-filtered"),
+  btnAdminExportAll: document.getElementById("btn-admin-export-all"),
+  adminPrintSheet: document.getElementById("admin-print-sheet"),
 
   toastContainer: document.getElementById("toast-container")
 };
@@ -1184,6 +1203,7 @@ function navigateTo(route, options = {}) {
       onConfirm: () => {
         appState.selectedAnswers = {};
         appState.activeDomainId = 1;
+        appState.mobileDomainFilter = 0;
         navigateTo(route, { force: true });
       }
     });
@@ -1277,6 +1297,116 @@ function syncHeaderUi() {
 // DELEGASI EVENT INTERAKSI & PENGIKAT EVENT STATIS
 // =========================================================================
 
+/** Menghitung daftar user dan rekap audit terfilter untuk Panel Admin & Ekspor PDF. */
+function computeFilteredAdminData() {
+  const allUsers = appState.adminUsers ?? [];
+  const allAssessments = appState.adminAssessments ?? [];
+  const queryText = String(appState.adminSearchQuery || "").trim().toLowerCase();
+  const maturityFilter = appState.adminMaturityFilter || "Semua";
+  const roleFilter = appState.adminRoleFilter || "Semua";
+  const selectedUserId = appState.adminSelectedUserId || null;
+
+  const usersById = new Map();
+  for (const u of allUsers) {
+    const uid = String(u.userId || u.id || "");
+    if (uid) usersById.set(uid, u);
+  }
+
+  const filteredUsers = allUsers.filter((u) => {
+    const uid = String(u.userId || u.id || "");
+    const isAdmin = String(u.role || "").toLowerCase() === "admin";
+    const matchesSelected = !selectedUserId || uid === selectedUserId;
+    const matchesRole =
+      roleFilter === "Semua" ||
+      (roleFilter === "Admin" && isAdmin) ||
+      (roleFilter === "Pengguna" && !isAdmin);
+    const matchesSearch =
+      !queryText ||
+      String(u.nama || "").toLowerCase().includes(queryText) ||
+      String(u.email || "").toLowerCase().includes(queryText) ||
+      uid.toLowerCase().includes(queryText);
+    return matchesSelected && matchesRole && matchesSearch;
+  });
+
+  const filteredAssessments = allAssessments.filter((row) => {
+    const uid = String(row.userId || "");
+    const profile = usersById.get(uid);
+    const isAdmin = String(profile?.role || "").toLowerCase() === "admin";
+    const metaLabel = getMaturityMeta(row.skorTotal).label;
+    const shortCode = row.integrityHash ? formatVerificationCode(row.integrityHash).toLowerCase() : "";
+
+    const matchesSelected = !selectedUserId || uid === selectedUserId;
+    const matchesTier =
+      maturityFilter === "Semua" ||
+      metaLabel.toLowerCase() === maturityFilter.toLowerCase() ||
+      String(row.tingkat || "").toLowerCase() === maturityFilter.toLowerCase();
+    const matchesRole =
+      roleFilter === "Semua" ||
+      (roleFilter === "Admin" && isAdmin) ||
+      (roleFilter === "Pengguna" && !isAdmin);
+    const matchesSearch =
+      !queryText ||
+      String(row.userNama || "").toLowerCase().includes(queryText) ||
+      uid.toLowerCase().includes(queryText) ||
+      String(row.id || "").toLowerCase().includes(queryText) ||
+      shortCode.includes(queryText) ||
+      String(profile?.email || "").toLowerCase().includes(queryText);
+    return matchesSelected && matchesTier && matchesRole && matchesSearch;
+  });
+
+  const hasActiveFilter =
+    Boolean(queryText) ||
+    maturityFilter !== "Semua" ||
+    roleFilter !== "Semua" ||
+    Boolean(selectedUserId);
+
+  return { allUsers, allAssessments, filteredUsers, filteredAssessments, hasActiveFilter };
+}
+
+/** Menutup dialog pilih cakupan ekspor PDF Rekap Admin. */
+function closeAdminExportModal() {
+  dom.adminExportModal?.classList.add("hidden");
+}
+
+/** Merender lembar cetak A4 lengkap khusus Rekap Admin dan memicu dialog cetak/simpan PDF browser. */
+function printAdminRecapPdf(useFiltered) {
+  if (appState.profile?.role !== "admin" || !dom.adminPrintSheet) return;
+  const { allUsers, allAssessments, filteredUsers, filteredAssessments } = computeFilteredAdminData();
+  const targetAssessments = useFiltered ? filteredAssessments : allAssessments;
+  const targetUsers = useFiltered ? filteredUsers : allUsers;
+  const scopeLabel = useFiltered
+    ? `Data Terfilter (${targetAssessments.length} dari ${allAssessments.length} laporan)`
+    : `Semua User Terdaftar (${targetAssessments.length} laporan)`;
+
+  dom.adminPrintSheet.replaceChildren(
+    renderAdminRecapPrintSheet({
+      adminName: appState.profile?.nama || appState.user?.email || "Administrator",
+      scopeLabel,
+      assessments: targetAssessments,
+      users: targetUsers
+    })
+  );
+  dom.adminPrintSheet.classList.remove("hidden");
+  document.body.classList.add("printing-admin-recap");
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.body.classList.remove("printing-admin-recap");
+    dom.adminPrintSheet?.classList.add("hidden");
+    dom.adminPrintSheet?.replaceChildren();
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+
+  requestAnimationFrame(() => {
+    window.print();
+    // Cadangan pembersihan bila browser tertentu tidak memicu afterprint
+    setTimeout(cleanup, 1200);
+  });
+}
+
 /** Delegasi event klik untuk elemen dinamis di seluruh halaman aplikasi. */
 async function handleAppClick(event) {
   const target = event.target.closest("[data-action]");
@@ -1286,6 +1416,7 @@ async function handleAppClick(event) {
   if (action === "start-assessment") {
     appState.selectedAnswers = {};
     appState.activeDomainId = 1;
+    appState.mobileDomainFilter = 0;
     navigateTo("questionnaire");
   } else if (action === "goto-dashboard") {
     navigateTo("dashboard");
@@ -1356,6 +1487,32 @@ async function handleAppClick(event) {
     appState.activeDomainId = Number(target.dataset.domainId || 1);
     renderActivePage();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (action === "select-mobile-domain") {
+    appState.mobileDomainFilter = Number(target.dataset.domainId || 0);
+    renderActivePage({ animateCards: false });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (action === "select-admin-question-domain") {
+    appState.adminQuestionDomainFilter = Number(target.dataset.domainId || 0);
+    renderActivePage();
+  } else if (action === "open-admin-export-pdf") {
+    if (appState.profile?.role !== "admin") return;
+    const { allAssessments, filteredAssessments, hasActiveFilter } = computeFilteredAdminData();
+    if (!hasActiveFilter) {
+      printAdminRecapPdf(false);
+    } else if (dom.adminExportModal) {
+      if (dom.adminExportModalMessage) {
+        dom.adminExportModalMessage.textContent = `Filter rekap sedang aktif. Pilih apakah Anda ingin mengekspor hanya hasil terfilter (${filteredAssessments.length} laporan) atau seluruh hasil audit dari semua user terdaftar (${allAssessments.length} laporan).`;
+      }
+      if (dom.btnAdminExportFiltered) {
+        dom.btnAdminExportFiltered.textContent = `Terfilter (${filteredAssessments.length})`;
+      }
+      if (dom.btnAdminExportAll) {
+        dom.btnAdminExportAll.textContent = `Semua (${allAssessments.length})`;
+      }
+      dom.adminExportModal.classList.remove("hidden");
+    } else {
+      printAdminRecapPdf(false);
+    }
   } else if (action === "select-answer") {
     const qId = target.dataset.questionId;
     const optionKey = target.dataset.optionKey;
@@ -1374,6 +1531,7 @@ async function handleAppClick(event) {
   } else if (action === "submit-assessment") {
     await handleSubmitAssessment();
   } else if (action === "print-report") {
+    document.body.classList.remove("printing-admin-recap");
     window.print();
   } else if (action === "switch-admin-tab") {
     appState.adminTab = target.dataset.tab || "recap";
@@ -1772,10 +1930,42 @@ function bindStaticEvents() {
     if (e.target === dom.aboutModal) closeAboutModal();
   });
 
+  dom.btnCloseAdminExportModal?.addEventListener("click", closeAdminExportModal);
+  dom.btnAdminExportCancel?.addEventListener("click", closeAdminExportModal);
+  dom.adminExportModal?.addEventListener("click", (e) => {
+    if (e.target === dom.adminExportModal) closeAdminExportModal();
+  });
+  dom.btnAdminExportFiltered?.addEventListener("click", () => {
+    closeAdminExportModal();
+    printAdminRecapPdf(true);
+  });
+  dom.btnAdminExportAll?.addEventListener("click", () => {
+    closeAdminExportModal();
+    printAdminRecapPdf(false);
+  });
+
+  // Sinkronkan mode tampilan Mobile vs Desktop otomatis bila ukuran jendela melewati batas 820px
+  const handleViewportModeChange = (evt) => {
+    const nextMobile = Boolean(evt.matches);
+    if (appState.isMobileViewport !== nextMobile) {
+      appState.isMobileViewport = nextMobile;
+      if (appState.route === "questionnaire" || appState.route === "admin") {
+        renderActivePage({ animateCards: false });
+      }
+    }
+  };
+  if (typeof mobileMediaQuery.addEventListener === "function") {
+    mobileMediaQuery.addEventListener("change", handleViewportModeChange);
+  } else if (typeof mobileMediaQuery.addListener === "function") {
+    mobileMediaQuery.addListener(handleViewportModeChange);
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (idleGuard.warningVisible) {
         resetIdleActivityTimer(true);
+      } else if (dom.adminExportModal && !dom.adminExportModal.classList.contains("hidden")) {
+        closeAdminExportModal();
       } else if (dom.resetPasswordModal && !dom.resetPasswordModal.classList.contains("hidden") && !isSendingReset) {
         dom.resetPasswordModal.classList.add("hidden");
       } else if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) {

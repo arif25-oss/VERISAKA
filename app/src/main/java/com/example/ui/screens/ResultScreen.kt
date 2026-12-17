@@ -97,22 +97,29 @@ fun ResultScreen(
             .fillMaxSize()
             .widthIn(max = 840.dp)
     ) {
-        // Header ringkas bebas tombol kembali atas agar bagian atas tetap lega
+        // Header ringkas bebas tombol kembali atas agar selaras dengan Web Mobile
         Surface(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, LocalAuditColors.current.border)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
-                    text = "Hasil Penilaian Keamanan",
+                    text = "Hasil Penilaian Keamanan Informasi",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (assessment != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Penilai: ${assessment.userNama} · ${ScoringEngine.formatTimestamp(assessment.createdAt)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -183,8 +190,32 @@ fun ResultScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Kartu Ringkasan Skor Total & Tingkat Kematangan
-            item {
+            // Tombol Cetak / Simpan PDF penuh di bagian atas (selaras Web Mobile, tanpa tombol Kembali ke Beranda)
+            item(key = "result_export_pdf_cta") {
+                Button(
+                    onClick = {
+                        val launched = AuditPdfExporter.printOrSavePdf(context, assessment)
+                        if (!launched) {
+                            onExportFeedback("Layanan cetak PDF tidak tersedia pada perangkat ini.")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("export_pdf_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Cetak / Simpan PDF")
+                }
+            }
+
+            // Kartu Ringkasan Skor Kematangan Keseluruhan & Cincin Indikator
+            item(key = "result_total_score_card") {
                 EnterpriseCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -192,12 +223,19 @@ fun ResultScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SKOR KEMATANGAN TOTAL",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "SKOR KEMATANGAN KESELURUHAN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = ScoringEngine.formatScore(animatedScore.toDouble()),
@@ -253,167 +291,18 @@ fun ResultScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = maturity.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = auditColors.border)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Auditor: ${assessment.userNama}  •  ${ScoringEngine.formatTimestamp(assessment.createdAt)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Tombol Cetak / Simpan PDF penuh (navigasi Beranda sudah tersedia di bilah bawah/samping)
-            item {
-                Button(
-                    onClick = {
-                        val launched = AuditPdfExporter.printOrSavePdf(context, assessment)
-                        if (!launched) {
-                            onExportFeedback("Layanan cetak PDF tidak tersedia pada perangkat ini.")
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("export_pdf_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PictureAsPdf,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Cetak / Simpan PDF")
-                }
-            }
-
-            // Segel Integritas Kriptografi (SHA-256)
-            item {
-                val (badgeBg, badgeFg, statusLabel, statusDesc, statusIcon) = when (integrity.status) {
-                    IntegrityStatus.VERIFIED -> Quintuple(
-                        auditColors.tinggiContainer,
-                        auditColors.tinggiText,
-                        "Terverifikasi Utuh (SHA-256)",
-                        "Sidik jari kriptografi cocok dengan seluruh rincian jawaban dan skor laporan.",
-                        Icons.Outlined.VerifiedUser
-                    )
-                    IntegrityStatus.TAMPERED -> Quintuple(
-                        auditColors.rendahContainer,
-                        auditColors.rendahText,
-                        "Terdeteksi Perubahan Data",
-                        "Sidik jari SHA-256 tidak cocok dengan segel awal — data mungkin telah dimodifikasi.",
-                        Icons.Outlined.WarningAmber
-                    )
-                    IntegrityStatus.LEGACY -> Quintuple(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        "Dokumen Pra-Segel",
-                        "Laporan diterbitkan sebelum segel SHA-256 diaktifkan; sidik jari dihitung langsung dari isi laporan.",
-                        Icons.Outlined.Shield
-                    )
-                }
-
-                EnterpriseCard(
-                    borderColor = if (integrity.status == IntegrityStatus.TAMPERED) {
-                        auditColors.rendahText.copy(alpha = 0.6f)
-                    } else {
-                        auditColors.border
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = statusIcon,
-                                contentDescription = null,
-                                tint = badgeFg,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Integritas Dokumen",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                val hashToCopy = integrity.storedHash.ifBlank { integrity.computedHash }
-                                coroutineScope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipEntry(ClipData.newPlainText("VERISAKA SHA-256", hashToCopy))
-                                    )
-                                    onExportFeedback("Sidik jari SHA-256 disalin ke papan klip.")
-                                }
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("copy_sha256_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = "Salin sidik jari SHA-256",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = badgeBg
-                    ) {
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = statusDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = auditColors.border)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Kode Verifikasi: ${integrity.shortCode}",
-                        style = TabularScoreStyle.copy(
-                            fontSize = MaterialTheme.typography.labelLarge.fontSize,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "SHA-256: ${integrity.storedHash.ifBlank { integrity.computedHash }}",
-                        style = TabularScoreStyle.copy(
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     )
                 }
             }
 
             // Analisis Pilar SAKA & Distribusi Kepatuhan Kontrol
             if (pillarInsights != null || assessment.answers.isNotEmpty()) {
-                item {
+                item(key = "result_pillar_analysis") {
                     EnterpriseCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -552,7 +441,7 @@ fun ResultScreen(
             }
 
             // Grafik Perbandingan Skor Antar-Domain
-            item {
+            item(key = "result_domain_chart") {
                 EnterpriseCard {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -565,13 +454,130 @@ fun ResultScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Grafik Skor per Domain",
+                            text = "Perbandingan Skor Antar-Domain",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Spacer(Modifier.height(14.dp))
                     DomainBarChart(domainScores = assessment.skorDomain)
+                }
+            }
+
+            // Segel Integritas Kriptografi (SHA-256)
+            item(key = "result_integrity_seal") {
+                val (badgeBg, badgeFg, statusLabel, statusDesc, statusIcon) = when (integrity.status) {
+                    IntegrityStatus.VERIFIED -> Quintuple(
+                        auditColors.tinggiContainer,
+                        auditColors.tinggiText,
+                        "Terverifikasi Utuh (SHA-256)",
+                        "Sidik jari kriptografi cocok dengan seluruh rincian jawaban dan skor laporan.",
+                        Icons.Outlined.VerifiedUser
+                    )
+                    IntegrityStatus.TAMPERED -> Quintuple(
+                        auditColors.rendahContainer,
+                        auditColors.rendahText,
+                        "Terdeteksi Perubahan Data",
+                        "Sidik jari SHA-256 tidak cocok dengan segel awal — data mungkin telah dimodifikasi.",
+                        Icons.Outlined.WarningAmber
+                    )
+                    IntegrityStatus.LEGACY -> Quintuple(
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        "Dokumen Pra-Segel",
+                        "Laporan diterbitkan sebelum segel SHA-256 diaktifkan; sidik jari dihitung langsung dari isi laporan.",
+                        Icons.Outlined.Shield
+                    )
+                }
+
+                EnterpriseCard(
+                    borderColor = if (integrity.status == IntegrityStatus.TAMPERED) {
+                        auditColors.rendahText.copy(alpha = 0.6f)
+                    } else {
+                        auditColors.border
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = badgeFg,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Integritas Dokumen",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val hashToCopy = integrity.storedHash.ifBlank { integrity.computedHash }
+                                coroutineScope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipEntry(ClipData.newPlainText("VERISAKA SHA-256", hashToCopy))
+                                    )
+                                    onExportFeedback("Sidik jari SHA-256 disalin ke papan klip.")
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("copy_sha256_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Salin sidik jari SHA-256",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = statusDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = auditColors.border)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Kode Verifikasi: ${integrity.shortCode}",
+                        style = TabularScoreStyle.copy(
+                            fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "SHA-256: ${integrity.storedHash.ifBlank { integrity.computedHash }}",
+                        style = TabularScoreStyle.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                 }
             }
 

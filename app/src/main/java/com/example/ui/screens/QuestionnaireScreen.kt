@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -43,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +68,6 @@ import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
 import com.example.ui.theme.LocalAuditColors
 import com.example.ui.theme.TabularScoreStyle
-import kotlinx.coroutines.launch
 
 // =============================================================================
 // LAYAR KUESIONER AUDIT 5 PILAR & FILTER DOMAIN
@@ -79,7 +75,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Halaman Kuesioner 5 Domain dengan kartu pilihan jawaban dinamis per pertanyaan,
- * filter per domain, indikator progres, dan validasi kelengkapan sebelum submit.
+ * filter per domain, indikator progres, dan tombol kirim yang hanya muncul saat semua soal terjawab.
  */
 @Composable
 fun QuestionnaireScreen(
@@ -95,7 +91,6 @@ fun QuestionnaireScreen(
     var showValidationWarning by remember { mutableStateOf(false) }
     var pendingScrollQuestionId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
 
     val cappedQuestions = (questionsState as? UiState.Success)?.data?.take(50).orEmpty()
     val totalCount = cappedQuestions.size
@@ -266,77 +261,44 @@ fun QuestionnaireScreen(
                         }
                     }
 
-                    item {
-                        val domainsWithQuestions = SecurityDomain.entries.filter { dom ->
-                            allQuestions.any { it.domainId.toInt() == dom.id }
-                        }
-                        val currentDomainIndex = domainsWithQuestions.indexOfFirst { it.id == selectedDomainFilter }
-                        val nextDomain = if (selectedDomainFilter != 0 && currentDomainIndex in 0 until domainsWithQuestions.lastIndex) {
-                            domainsWithQuestions[currentDomainIndex + 1]
-                        } else {
-                            null
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        if (nextDomain != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    selectedDomainFilter = nextDomain.id
-                                    coroutineScope.launch { listState.animateScrollToItem(0) }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("next_pillar_button")
-                            ) {
-                                Text("Lanjut ke Pilar ${nextDomain.id}: ${nextDomain.nama}")
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        Button(
-                            onClick = {
-                                val firstMissingQuestion = allQuestions.firstOrNull {
-                                    !selectedAnswers.containsKey(it.id)
-                                }
-                                if (firstMissingQuestion != null) {
-                                    showValidationWarning = true
-                                    selectedDomainFilter = 0
-                                    pendingScrollQuestionId = firstMissingQuestion.id
-                                } else {
-                                    onSubmit(allQuestions)
-                                }
-                            },
-                            enabled = !isSubmitting && allQuestions.isNotEmpty(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("submit_assessment_button")
+                    item(key = "questionnaire_submit_footer") {
+                        val isAllAnswered = allQuestions.isNotEmpty() && answeredCount == allQuestions.size
+                        AnimatedVisibility(
+                            visible = isAllAnswered,
+                            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
                         ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text("Menyimpan Hasil Penilaian...")
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Selesaikan & Hitung Skor")
+                            Column {
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = { onSubmit(allQuestions) },
+                                    enabled = !isSubmitting && isAllAnswered,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("submit_assessment_button")
+                                ) {
+                                    if (isSubmitting) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Menyimpan Hasil Penilaian...")
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Simpan & Hitung Skor")
+                                    }
+                                }
+                                Spacer(Modifier.height(16.dp))
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }

@@ -564,6 +564,32 @@
     </div>
   </div>
 
+  <!-- Modal Pilih Cakupan Ekspor PDF Rekap Admin (Saat Filter Aktif) -->
+  <div id="admin-export-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="admin-export-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="admin-export-modal-title">Pilih Cakupan Ekspor PDF</h2>
+        <button id="btn-close-admin-export-modal" type="button" class="icon-btn" aria-label="Tutup dialog ekspor PDF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <p id="admin-export-modal-message" class="confirm-message">
+        Filter rekap sedang aktif. Pilih apakah Anda ingin mengekspor hanya hasil terfilter atau seluruh hasil audit dari semua user terdaftar.
+      </p>
+      <div class="modal-actions mt-md">
+        <button id="btn-admin-export-cancel" type="button" class="btn btn-ghost">Batal</button>
+        <button id="btn-admin-export-filtered" type="button" class="btn btn-outline">Terfilter</button>
+        <button id="btn-admin-export-all" type="button" class="btn btn-primary">Semua Audit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lembar Cetak PDF A4 Khusus Rekapitulasi Semua User Admin -->
+  <section id="admin-print-sheet" class="admin-print-sheet hidden" aria-hidden="true"></section>
+
   <!-- Notifikasi Toast -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 

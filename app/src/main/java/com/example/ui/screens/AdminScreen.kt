@@ -43,9 +43,11 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +66,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +89,7 @@ import com.example.model.SecurityAssessment
 import com.example.model.SecurityDomain
 import com.example.model.UiState
 import com.example.model.UserProfile
+import com.example.pdf.AuditPdfExporter
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.MaturityBadge
@@ -107,12 +111,14 @@ import com.example.ui.theme.TabularScoreStyle
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdminScreen(
+    adminName: String,
     adminAssessmentsState: UiState<List<SecurityAssessment>>,
     adminUsersState: UiState<List<UserProfile>>,
     questionsState: UiState<List<AuditQuestion>>,
     remoteQuestionsCount: Int,
     missingDefaultQuestionsCount: Int,
     isMutating: Boolean,
+    onExportFeedback: (String) -> Unit,
     onRetryAssessments: () -> Unit,
     onRetryUsers: () -> Unit,
     onRetryQuestions: () -> Unit,
@@ -131,6 +137,7 @@ fun AdminScreen(
     onDeleteQuestion: (String) -> Unit,
     onSeedDefaults: () -> Unit
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var maturityFilter by remember { mutableStateOf("Semua") }
@@ -143,6 +150,7 @@ fun AdminScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var questionToDelete by remember { mutableStateOf<AuditQuestion?>(null) }
     var assessmentToDelete by remember { mutableStateOf<SecurityAssessment?>(null) }
+    var showExportScopeDialog by remember { mutableStateOf(false) }
 
     val suggestedNextUrutan = remember(questionsState) {
         val currentList = (questionsState as? UiState.Success)?.data.orEmpty()
@@ -254,6 +262,79 @@ fun AdminScreen(
                 questionToDelete = null
             },
             onDismiss = { questionToDelete = null }
+        )
+    }
+
+    val hasActiveRecapFilter = normalizedQuery.isNotEmpty() ||
+        maturityFilter != "Semua" ||
+        roleFilter != "Semua" ||
+        selectedUserId != null
+
+    fun triggerAdminPdfExport(useFiltered: Boolean) {
+        val targetAssessments = if (useFiltered) filteredAssessments else allAssessments
+        val targetUsers = if (useFiltered) {
+            if (selectedUserId != null) {
+                allUsers.filter { (it.userId.ifBlank { it.id }) == selectedUserId }
+            } else {
+                filteredUsers
+            }
+        } else {
+            allUsers
+        }
+        val scopeDesc = if (useFiltered) {
+            "Data Terfilter (${targetAssessments.size} dari ${allAssessments.size} laporan)"
+        } else {
+            "Semua User Terdaftar (${targetAssessments.size} laporan)"
+        }
+        val launched = AuditPdfExporter.printOrSaveAdminRecapPdf(
+            context = context,
+            adminName = adminName,
+            scopeLabel = scopeDesc,
+            assessments = targetAssessments,
+            users = targetUsers
+        )
+        if (!launched) {
+            onExportFeedback("Layanan cetak PDF tidak tersedia pada perangkat ini.")
+        }
+    }
+
+    if (showExportScopeDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportScopeDialog = false },
+            title = { Text("Pilih Cakupan Ekspor PDF") },
+            text = {
+                Text(
+                    "Filter rekap sedang aktif. Pilih apakah Anda ingin mengekspor hanya hasil yang sedang terfilter (${filteredAssessments.size} laporan) atau seluruh hasil audit dari semua user terdaftar (${allAssessments.size} laporan)."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExportScopeDialog = false
+                        triggerAdminPdfExport(useFiltered = false)
+                    },
+                    modifier = Modifier.testTag("admin_export_all_confirm")
+                ) {
+                    Text("Semua (${allAssessments.size})")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showExportScopeDialog = false }) {
+                        Text("Batal")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showExportScopeDialog = false
+                            triggerAdminPdfExport(useFiltered = true)
+                        },
+                        enabled = filteredAssessments.isNotEmpty() || filteredUsers.isNotEmpty(),
+                        modifier = Modifier.testTag("admin_export_filtered_confirm")
+                    ) {
+                        Text("Terfilter (${filteredAssessments.size})")
+                    }
+                }
+            }
         )
     }
 
@@ -381,6 +462,37 @@ fun AdminScreen(
                                     )
                                 }
 
+                                item(key = "wide_export_pdf_cta") {
+                                    Button(
+                                        onClick = {
+                                            if (hasActiveRecapFilter) {
+                                                showExportScopeDialog = true
+                                            } else {
+                                                triggerAdminPdfExport(useFiltered = false)
+                                            }
+                                        },
+                                        enabled = allAssessments.isNotEmpty() || allUsers.isNotEmpty(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("admin_export_pdf_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PictureAsPdf,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            if (hasActiveRecapFilter) {
+                                                "Ekspor PDF Rekap (${filteredAssessments.size} Terfilter / Semua)"
+                                            } else {
+                                                "Ekspor PDF Semua Hasil Audit (${allAssessments.size})"
+                                            }
+                                        )
+                                    }
+                                }
+
                                 adminRecapItems(
                                     adminAssessmentsState = adminAssessmentsState,
                                     filteredAssessments = filteredAssessments,
@@ -446,6 +558,37 @@ fun AdminScreen(
                                     shownCount = filteredAssessments.size,
                                     totalCount = allAssessments.size
                                 )
+                            }
+
+                            item(key = "compact_export_pdf_cta") {
+                                Button(
+                                    onClick = {
+                                        if (hasActiveRecapFilter) {
+                                            showExportScopeDialog = true
+                                        } else {
+                                            triggerAdminPdfExport(useFiltered = false)
+                                        }
+                                    },
+                                    enabled = allAssessments.isNotEmpty() || allUsers.isNotEmpty(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("admin_export_pdf_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PictureAsPdf,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (hasActiveRecapFilter) {
+                                            "Ekspor PDF Rekap (${filteredAssessments.size} Terfilter / Semua)"
+                                        } else {
+                                            "Ekspor PDF Semua Hasil Audit (${allAssessments.size})"
+                                        }
+                                    )
+                                }
                             }
 
                             adminRecapItems(

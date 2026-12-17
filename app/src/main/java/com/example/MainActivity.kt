@@ -817,13 +817,21 @@ private fun AuthenticatedAppShell(
                         }
 
                         composable<AdminRoute> {
+                            val currentAdminName = (profileState as? UiState.Success)?.data?.nama?.ifBlank { "Administrator" }
+                                ?: "Administrator"
                             AdminScreen(
+                                adminName = currentAdminName,
                                 adminAssessmentsState = adminAssessmentsState,
                                 adminUsersState = adminUsersState,
                                 questionsState = questionsState,
                                 remoteQuestionsCount = remoteQuestionsCount,
                                 missingDefaultQuestionsCount = missingDefaultQuestionsCount,
                                 isMutating = isAdminMutating,
+                                onExportFeedback = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
                                 onRetryAssessments = { viewModel.refreshAdminAssessments() },
                                 onRetryUsers = { viewModel.refreshAdminUsers() },
                                 onRetryQuestions = { viewModel.refreshQuestions() },

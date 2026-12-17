@@ -226,9 +226,12 @@ fun DashboardScreen(
                 }
             }
 
-            // Bagian 2: CTA Mulai Penilaian & (pada layar lebar) Ringkasan Kematangan Terakhir berdampingan
+            // Bagian 2: Hero Banner & Kartu Ringkasan Skor Kematangan (selaras Web Mobile & Desktop)
             item(key = "dashboard_cta_section") {
-                if (isWide && latestAssessment != null) {
+                val activeUserName = (profileState as? UiState.Success)?.data?.nama?.ifBlank { "Pengguna Audit" }
+                    ?: "Pengguna Audit"
+                val totalAuditCount = assessmentsSuccess?.size ?: 0
+                if (isWide) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -241,6 +244,7 @@ fun DashboardScreen(
                                 .fillMaxHeight()
                         ) {
                             AssessmentStartCtaCard(
+                                userName = activeUserName,
                                 questionCount = questionCount,
                                 onStartAssessment = onStartAssessment,
                                 modifier = Modifier.fillMaxHeight()
@@ -254,16 +258,33 @@ fun DashboardScreen(
                             LatestMaturitySummaryCard(
                                 latest = latestAssessment,
                                 previous = previousAssessment,
-                                totalAudits = assessmentsSuccess.size,
+                                totalAudits = totalAuditCount,
+                                questionCount = questionCount,
                                 modifier = Modifier.fillMaxHeight()
                             )
                         }
                     }
                 } else {
-                    AssessmentStartCtaCard(
-                        questionCount = questionCount,
-                        onStartAssessment = onStartAssessment
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AssessmentStartCtaCard(
+                            userName = activeUserName,
+                            questionCount = questionCount,
+                            onStartAssessment = onStartAssessment
+                        )
+                        LatestMaturitySummaryCard(
+                            latest = latestAssessment,
+                            previous = previousAssessment,
+                            totalAudits = totalAuditCount,
+                            questionCount = questionCount
+                        )
+                    }
+                }
+            }
+
+            // Kartu 5 Pilar Kontrol saat belum ada riwayat (posisi selaras Web Mobile)
+            if (historyState is UiState.Success && historyState.data.isEmpty()) {
+                item(key = "dashboard_five_pillars_empty") {
+                    FivePillarsOverviewCard()
                 }
             }
 
@@ -287,7 +308,7 @@ fun DashboardScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Riwayat Penilaian Saya",
+                            text = "Riwayat Penilaian Anda",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -349,7 +370,7 @@ fun DashboardScreen(
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "Tekan Mulai Penilaian Baru di atas untuk verifikasi 5 pilar pertama Anda.",
+                                            text = "Mulai penilaian pertama Anda untuk melihat skor kematangan dan rekomendasi perbaikan.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -357,20 +378,7 @@ fun DashboardScreen(
                                 }
                             }
                         }
-                        item {
-                            FivePillarsOverviewCard()
-                        }
                     } else {
-                        if (!isWide && latestAssessment != null) {
-                            item(key = "latest_summary_compact") {
-                                LatestMaturitySummaryCard(
-                                    latest = latestAssessment,
-                                    previous = previousAssessment,
-                                    totalAudits = assessments.size
-                                )
-                            }
-                        }
-
                         items(assessments, key = { it.id }) { item ->
                             Box(modifier = Modifier.animateItem()) {
                                 AssessmentHistoryRow(
@@ -391,19 +399,21 @@ fun DashboardScreen(
 // =============================================================================
 
 /**
- * Kartu aksi utama memulai penilaian yang dirancang ringkas agar tidak memenuhi layar ponsel.
+ * Hero Banner aksi utama memulai penilaian yang selaras dengan versi Web Mobile,
+ * menampilkan sapaan pengguna, cakupan 5 pilar, serta tombol CTA Mulai Penilaian Baru.
  */
 @Composable
 private fun AssessmentStartCtaCard(
+    userName: String,
     questionCount: Int,
     onStartAssessment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     EnterpriseCard(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
-        contentPadding = PaddingValues(14.dp)
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+        contentPadding = PaddingValues(16.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -412,7 +422,7 @@ private fun AssessmentStartCtaCard(
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_launcher_art),
@@ -421,29 +431,36 @@ private fun AssessmentStartCtaCard(
                     modifier = Modifier.clip(RoundedCornerShape(10.dp))
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
                 Text(
-                    text = stringResource(R.string.brand_eyebrow),
+                    text = "VERISAKA · 5 PILAR SAKA",
                     style = TabularScoreStyle.copy(
                         fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                )
-                Text(
-                    text = "Penilaian 5 Pilar ${stringResource(R.string.brand_display_name)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = "$questionCount butir audit lintas 5 domain keamanan informasi untuk mengukur skor kematangan & rekomendasi.",
+            text = "Halo, $userName",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Verifikasi $questionCount butir kontrol lintas 5 domain keamanan informasi dan terbitkan laporan PDF A4 bersegel SHA-256.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Button(
             onClick = onStartAssessment,
             modifier = Modifier
@@ -463,21 +480,23 @@ private fun AssessmentStartCtaCard(
 }
 
 /**
- * Kartu ringkasan skor kematangan terakhir beserta tren dan pilar prioritas.
+ * Kartu ringkasan 2 metrik (Skor Audit Terakhir + Total Riwayat Audit) beserta tren
+ * dan Pilar Prioritas (Saka Terlemah) yang selaras dengan versi Web Mobile.
  */
 @Composable
 private fun LatestMaturitySummaryCard(
-    latest: SecurityAssessment,
+    latest: SecurityAssessment?,
     previous: SecurityAssessment?,
     totalAudits: Int,
+    questionCount: Int,
     modifier: Modifier = Modifier
 ) {
-    val latestMaturity = MaturityLevel.fromString(latest.tingkat)
-    val pillarInsights = ScoringEngine.analyzePillars(latest.skorDomain)
-    var animTriggered by remember(latest.id) { mutableStateOf(false) }
-    LaunchedEffect(latest.id) { animTriggered = true }
+    val latestMaturity = latest?.let { MaturityLevel.fromString(it.tingkat) }
+    val pillarInsights = latest?.let { ScoringEngine.analyzePillars(it.skorDomain) }
+    var animTriggered by remember(latest?.id) { mutableStateOf(false) }
+    LaunchedEffect(latest?.id) { animTriggered = true }
     val animatedLatestScore by animateFloatAsState(
-        targetValue = if (animTriggered) latest.skorTotal.toFloat() else 0f,
+        targetValue = if (animTriggered && latest != null) latest.skorTotal.toFloat() else 0f,
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
         label = "latestScoreCount"
     )
@@ -486,122 +505,144 @@ private fun LatestMaturitySummaryCard(
         MaturityLevel.TINGGI -> auditColors.tinggiText
         MaturityLevel.SEDANG -> auditColors.sedangText
         MaturityLevel.RENDAH -> auditColors.rendahText
+        null -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     EnterpriseCard(
         modifier = modifier,
-        contentPadding = PaddingValues(14.dp)
+        contentPadding = PaddingValues(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Metrik Kiri: Skor Audit Terakhir
+            Column(modifier = Modifier.weight(1.25f)) {
                 Text(
-                    text = "KEMATANGAN TERAKHIR",
+                    text = "Skor Audit Terakhir",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        text = ScoringEngine.formatScore(animatedLatestScore.toDouble()),
+                        text = if (latest != null) "${ScoringEngine.formatScore(animatedLatestScore.toDouble())}%" else "—",
                         style = TabularScoreStyle.copy(
                             fontSize = MaterialTheme.typography.headlineSmall.fontSize,
                             color = scoreColor
                         )
                     )
-                    Text(
-                        text = " / 100",
-                        style = TabularScoreStyle.copy(
-                            fontSize = MaterialTheme.typography.labelLarge.fontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.padding(bottom = 2.dp)
-                    )
+                    if (latestMaturity != null) {
+                        MaturityBadge(level = latestMaturity)
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = "Belum Ada Data",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                if (latest != null && previous != null) {
+                    val delta = latest.skorTotal - previous.skorTotal
+                    val (trendIcon, trendColor, trendText) = when {
+                        delta > 0.05 -> Triple(
+                            Icons.Outlined.TrendingUp,
+                            auditColors.tinggiText,
+                            "+${ScoringEngine.formatScore(delta)} poin dibanding audit sebelumnya"
+                        )
+                        delta < -0.05 -> Triple(
+                            Icons.Outlined.TrendingDown,
+                            auditColors.rendahText,
+                            "-${ScoringEngine.formatScore(-delta)} poin dibanding audit sebelumnya"
+                        )
+                        else -> Triple(
+                            Icons.Outlined.TrendingFlat,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            "Stabil dibanding audit sebelumnya"
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = trendIcon,
+                            contentDescription = null,
+                            tint = trendColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = trendText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = trendColor
+                        )
+                    }
                 }
             }
-            MaturityBadge(level = latestMaturity)
-        }
 
-        if (previous != null) {
-            val delta = latest.skorTotal - previous.skorTotal
-            val (trendIcon, trendColor, trendText) = when {
-                delta > 0.05 -> Triple(
-                    Icons.Outlined.TrendingUp,
-                    auditColors.tinggiText,
-                    "+${ScoringEngine.formatScore(delta)} poin dari audit sebelumnya"
-                )
-                delta < -0.05 -> Triple(
-                    Icons.Outlined.TrendingDown,
-                    auditColors.rendahText,
-                    "-${ScoringEngine.formatScore(-delta)} poin dari audit sebelumnya"
-                )
-                else -> Triple(
-                    Icons.Outlined.TrendingFlat,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                    "Stabil dibanding audit sebelumnya"
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = trendIcon,
-                    contentDescription = null,
-                    tint = trendColor,
-                    modifier = Modifier.size(15.dp)
-                )
+            // Metrik Kanan: Total Riwayat Audit
+            Column(modifier = Modifier.weight(0.75f)) {
                 Text(
-                    text = trendText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = trendColor
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = auditColors.border)
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Pilar Prioritas",
+                    text = "Total Riwayat Audit",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = pillarInsights?.let {
-                        "${it.weakest.domainName} (${ScoringEngine.formatScore(it.weakest.score)}%)"
-                    } ?: "Semua pilar terukur",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = "$totalAudits",
+                    style = TabularScoreStyle.copy(
+                        fontSize = MaterialTheme.typography.headlineSmall.fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "$questionCount pertanyaan aktif",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (pillarInsights != null) {
+            val weakestColor = when (MaturityLevel.fromScore(pillarInsights.weakest.score)) {
+                MaturityLevel.TINGGI -> auditColors.tinggiText
+                MaturityLevel.SEDANG -> auditColors.sedangText
+                MaturityLevel.RENDAH -> auditColors.rendahText
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = auditColors.border)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Pilar Prioritas (Saka Terlemah):",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${pillarInsights.weakest.domainName} (${ScoringEngine.formatScore(pillarInsights.weakest.score)}%)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = weakestColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "Total Audit",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "$totalAudits Kali",
-                    style = TabularScoreStyle.copy(
-                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 )
             }
         }
@@ -743,28 +784,35 @@ fun AssessmentHistoryRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitleOverride ?: ScoringEngine.formatTimestamp(assessment.createdAt),
+                    text = subtitleOverride ?: "Penilaian ${ScoringEngine.formatTimestamp(assessment.createdAt)}",
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Skor ${ScoringEngine.formatScore(assessment.skorTotal)}",
-                        style = TabularScoreStyle.copy(
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                    MaturityBadge(level = level)
-                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "${assessment.userNama.ifBlank { "Pengguna" }} · ${assessment.answers.size} butir kontrol",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = ScoringEngine.formatScore(assessment.skorTotal),
+                    style = TabularScoreStyle.copy(
+                        fontSize = MaterialTheme.typography.titleSmall.fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+                MaturityBadge(level = level)
                 if (onDelete != null) {
                     IconButton(
                         onClick = onDelete,
