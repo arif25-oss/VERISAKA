@@ -1,8 +1,12 @@
 /**
- * Renderer halaman Kuesioner 5 Pilar (Desktop 2-Kolom Terfokus & Mobile 1-Kolom Presisi)
- * dilengkapi pembaruan DOM terarah (targeted DOM patching), ARIA roving tabindex,
- * animasi progres GPU scaleX, filter "Belum Dijawab", tombol Reset Draft, serta
- * penyembunyian angka skor pada opsi agar tidak membocorkan kunci jawaban.
+ * ============================================================================
+ * VERISAKA — View Kuesioner 5 Pilar (20 Soal Pilihan Ganda A-E)
+ * ============================================================================
+ * Peran Modul     : Merender kuesioner Desktop 2-kolom & Mobile 1-kolom dengan
+ *                   pembaruan DOM terarah (`patchQuestionnaireSelection`), ARIA
+ *                   roving tabindex, filter "Belum Dijawab", dan tombol Reset Draft.
+ * Kontrol Keamanan: Nol `innerHTML` (anti-XSS) serta menyembunyikan angka skor
+ *                   opsi selama pengerjaan agar tidak membocorkan kunci jawaban.
  */
 import { SECURITY_DOMAINS, resolveQuestionOptions } from "../../data-scoring.js";
 import {

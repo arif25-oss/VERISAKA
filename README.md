@@ -1,70 +1,111 @@
 # VERISAKA — Verifikasi 5 Pilar Keamanan Informasi (Web Murni)
 
-**VERISAKA** (*Verification / Veritas + Saka Guru*) adalah aplikasi web penilaian dan verifikasi tingkat kematangan keamanan informasi berbasis **ISO/IEC 27001** dengan arah visual **Swiss Utilitarian Modern**, didukung **Firebase Authentication**, **Cloud Firestore**, dan segel integritas kriptografi **SHA-256 V2**.
+**VERISAKA** (*Verification / Veritas* + *Saka Guru*) adalah aplikasi web evaluasi dan verifikasi tingkat kematangan keamanan informasi berbasis **5 Pilar ISO/IEC 27001**. Sistem ini dibangun sebagai **Single-Page Application (SPA) Web Murni** tanpa *bundler* npm, menggunakan **Firebase Authentication**, **Cloud Firestore (Named Database)**, **Firebase App Check (Google Cloud Fraud Defense / reCAPTCHA Enterprise)**, serta segel integritas kriptografi **SHA-256 V2** di sisi klien melalui Web Crypto API.
 
-> **Catatan Fokus Repositori:** Pengembangan aktif repositori ini berfokus penuh pada **Aplikasi Web Murni (`web/`)** yang ringan, responsif (Desktop & Mobile Browser), tanpa proses build npm, dan langsung terpublikasi melalui GitHub Pages. Berkas proyek Android lama tetap disimpan utuh sebagai arsip di folder `app/`.
-
----
-
-## Fitur Utama Web Murni
-
-- **Desain Swiss Utilitarian Modern & Tema Terang / Gelap / Sistem**
-  - Kanvas monokrom bersih (*Paper White* `#fafafa` / *Graphite Neutral* `#09090b`), garis batas tipis (*hairline borders*), geometri tajam, satu aksen utama **Swiss Cobalt Ink**, serta seluruh kombinasi warna terverifikasi kontras **WCAG AA ≥ 4.5:1**.
-  - Pengalih tema manual **Sistem / Terang / Gelap** di bilah atas & layar autentikasi, dilengkapi inisialisasi pra-render bebas kedipan (`web/js/theme-init.js`) tanpa skrip *inline* sehingga tetap patuh CSP ketat.
-- **Autentikasi Terverifikasi & Anti-Enumerasi**
-  - Pendaftaran dan masuk menggunakan **Email & Kata Sandi** (minimal 8 karakter: huruf besar, huruf kecil, angka) serta **Masuk dengan Google**.
-  - **Gerbang Verifikasi Email Wajib:** akun belum terverifikasi ditahan hingga `email_verified == true`.
-  - **Lupa Kata Sandi** dengan pesan netral anti-enumerasi dan jeda anti-spam 60 detik.
-  - **Batas Sesi Idle 15 Menit** (peringatan hitung mundur 60 detik pada menit ke-14) yang menjaga keamanan akun tanpa menghilangkan draft jawaban kuesioner di tab aktif.
-- **Kuesioner 5 Pilar Interaktif + Auto-Save Draft + Pembaruan DOM Terarah**
-  - Mencakup 5 domain ISO/IEC 27001 (*Kebijakan Keamanan*, *Akses dan Password*, *Keamanan Data dan Backup*, *Keamanan Fisik*, *Penanganan Insiden*) dengan 20 soal bawaan (dinamis hingga 50 soal, masing-masing 2–5 opsi jawaban kustom).
-  - **Auto-Save Draft (`sessionStorage`):** progres jawaban disimpan otomatis per `uid` (tanpa token/PII) dan dapat dilanjutkan langsung lewat tombol *Lanjutkan Draft* di Beranda.
-  - **Targeted DOM Patching & ARIA Keyboard Radio:** memilih opsi hanya memperbarui elemen yang berubah tanpa kehilangan fokus keyboard atau posisi gulir; mendukung navigasi panah (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`).
-  - Pada tampilan Mobile Web (`<= 820px`), footer tetap bersih selama kuesioner belum terisi 100%, lalu memunculkan tombol **Simpan & Hitung Skor** saat seluruh butir terjawab.
-- **Routing Hash URL, Skeleton Loading, Deteksi Offline & Aksesibilitas**
-  - Mendukung tombol *Back/Forward* browser dan *deep-link* (`#/beranda`, `#/kuesioner`, `#/hasil/:id`, `#/admin/rekap`, `#/admin/soal`).
-  - Indikator status jaringan *offline/online* real-time, *skeleton loaders* pencegah *layout shift*, *skip-to-content link*, serta *keyboard focus trap* dan pemulihan fokus pada seluruh modal.
-- **Laporan Hasil Audit, Segel `VERISAKA-SHA256-V2` & Ekspor PDF A4**
-  - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis pilar terlemah/terkuat, grafik batang perbandingan 5 domain (ambang 40% & 70%), rekomendasi perbaikan terkelompok, dan segel integritas **SHA-256 V2** (diverifikasi secara *constant-time*).
-  - **Cetak / Simpan PDF A4** baik untuk laporan individu maupun **Ekspor PDF Rekap Semua Hasil Audit** khusus Admin (mendukung cakupan data terfilter maupun seluruh akun terdaftar).
-- **Panel Administrator Terpadu (`role == "admin"`)**
-  - Rekap penilaian lintas pengguna dengan pencarian & filter terpadu, direktori akun terdaftar/aktif, ekspor PDF rekap organisasi, hapus riwayat, serta manajemen CRUD bank soal (Desktop tabel & Mobile kartu vertikal).
+> **Status Repositori & Arsip Android:**
+> - **Implementasi Aktif (Utama):** Aplikasi **Web Murni** pada folder `web/` (responsif Desktop & Mobile Browser, dipublikasikan otomatis ke GitHub Pages melalui `.github/workflows/deploy-web.yml`).
+> - **Arsip (Tidak Dimodifikasi):** Folder `app/`, `gradle/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, dan `gradlew` dipertahankan utuh murni sebagai **arsip proyek Android terdahulu** dan tidak menjadi bagian dari deployment Web aktif.
 
 ---
 
-## Arsitektur Modular Web (`web/`)
+## Dokumentasi Akademis & Referensi
 
-| Berkas / Folder | Tanggung Jawab |
+Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan mahasiswa, evaluasi dosen, penyusunan laporan akhir, dan presentasi (PPT) mata kuliah Keamanan Informasi:
+
+| Dokumen | Kegunaan |
 | :--- | :--- |
-| `web/index.html` & `web/manifest.json` | Shell semantik HTML5, CSP ketat, *skip-link*, banner offline, 6 modal aksesibel, dan manifest Web App. |
-| `web/style.css` + `web/styles/` | CSS modular terpisah: `tokens.css`, `base.css`, `layout.css`, `views.css`, dan `print.css`. |
-| `web/app.js` | Pengendali utama: Firebase Auth, listener real-time Firestore berbatas kuota, Hash Router, idle guard 15 menit, dan delegasi aksi. |
-| `web/data-scoring.js` | Bank 20 soal ISO/IEC 27001, mesin perhitungan skor, validasi input, dan kriptografi `VERISAKA-SHA256-V2` (kompatibel V1). |
-| `web/ui-render.js` + `web/js/views/` | Perender tampilan modular aman (nol `innerHTML`): `dashboard-view.js`, `questionnaire-view.js` (+ `patchQuestionnaireSelection`), `result-view.js`, `admin-view.js`. |
-| `web/js/` | Utilitas inti: `theme-init.js`, `theme-network.js`, `modal-focus.js`, `draft-router.js`, dan `dom-utils.js`. |
-| `web/firebase-config.js` | Konfigurasi inisialisasi Firebase Web SDK v11 (tanpa kredensial rahasia server). |
-| `firestore.rules` & `firestore.test.js` | Aturan keamanan Firestore *default-deny* (wajib `email_verified`, isolasi PII, *immutable* assessments, wajib segel SHA-256 V2) + uji emulator otomatis. |
+| [`PRD.md`](./PRD.md) | Spesifikasi produk, standar desain *VERISAKA Emerald*, kontrak keamanan, dan batas arsitektur. |
+| [`docs/ARSITEKTUR-KEAMANAN.md`](./docs/ARSITEKTUR-KEAMANAN.md) | **Bahan Laporan:** bahasa & format data, alur lengkap sistem (awal hingga kembali ke awal), matriks kontrol keamanan (CIA Triad & OWASP), *threat model* objektif, serta bukti pengujian. |
+| [`docs/OUTLINE-LAPORAN-PPT.md`](./docs/OUTLINE-LAPORAN-PPT.md) | **Bahan Presentasi (PPT):** kerangka 12 slide terurut, poin bicara ringkas, diagram alur siap salin, dan antisipasi tanya-jawab dosen. |
+| [`firestore.rules`](./firestore.rules) & [`firebase-blueprint.json`](./firebase-blueprint.json) | Aturan keamanan *server-side* Firestore (*default-deny*) dan skema koleksi resmi. |
 
 ---
 
-## Pengelolaan Peran Admin
+## Fitur Terverifikasi Aplikasi Web (`web/`)
 
-Aplikasi **tidak menanamkan alamat email admin di kode sumber maupun aturan Firestore**. Seluruh akun baru otomatis dibuat dengan peran `pengguna`. Untuk menetapkan Admin, ubah field `role` pada dokumen `users/{uid}` di Firebase Console menjadi `"admin"`.
+- **Kuesioner 5 Pilar ISO/IEC 27001 (20 Soal Pilihan Ganda A–E)**
+  - Mencakup 5 domain kontrol (*Kebijakan Keamanan*, *Akses dan Password*, *Keamanan Data dan Backup*, *Keamanan Fisik*, *Penanganan Insiden*), masing-masing 4 soal bawaan dengan 5 opsi pilihan ganda **A–E** berskor linier kelipatan 20 (`20, 40, 60, 80, 100`).
+  - Angka bobot skor **disembunyikan** selama pengerjaan kuesioner agar tidak membocorkan kunci jawaban.
+  - Mendukung bank soal dinamis hingga 50 soal (2–5 opsi kustom `0–100`) serta kompatibilitas mundur untuk riwayat lama berformat `Ya / Sebagian / Tidak`.
+  - **Auto-Save Draft (`sessionStorage`)** per `uid` (hanya menyimpan `{ key, label, score }` tanpa token/PII), penjaga keluar tab (`beforeunload`) bila ada draft belum disimpan, pembaruan DOM terarah (*targeted DOM patching*), navigasi keyboard ARIA `radiogroup`, serta **Modal Konfirmasi Final** sebelum penyegelan permanen.
+- **Autentikasi Terverifikasi & Perlindungan Sesi**
+  - Masuk dan pendaftaran menggunakan **Email & Kata Sandi** (4 syarat: minimal 8 karakter, huruf besar, huruf kecil, angka; dilengkapi cek kecocokan konfirmasi sandi *live* dan pengalih visibilitas sandi yang otomatis tersembunyi kembali saat pindah form/submit) serta **Google Sign-In Popup**.
+  - **Gerbang Verifikasi Email Wajib:** akun belum terverifikasi (`email_verified == false`) ditahan pada layar verifikasi dan ditolak oleh `firestore.rules`.
+  - **Lupa Kata Sandi Anti-Enumerasi** dengan pesan netral dan jeda anti-spam 60 detik.
+  - **Idle Session Guard 15 Menit** dengan peringatan hitung mundur 60 detik pada menit ke-14 (draft kuesioner di `sessionStorage` tetap aman di tab aktif).
+- **Segel Integritas Kriptografi `VERISAKA-SHA256-V2` & Laporan PDF A4**
+  - Setiap hasil penilaian disegel menggunakan Web Crypto API (`crypto.subtle.digest("SHA-256")`) atas payload kanonis `VERISAKA-SHA256-V2` (mengikat `userId`, `userNama`, `sealedAtMillis`, `skorTotal`, `tingkat`, `skorDomain`, dan rincian jawaban lengkap) serta diverifikasi dengan pembandingan *constant-time*.
+  - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis *Saka Terlemah* & *Pilar Terkuat*, grafik batang 5 pilar (ambang 40% & 70%), rekomendasi perbaikan terkelompok untuk seluruh skor `< 100`, dan ekspor **PDF A4** melalui `@media print`.
+- **Panel Administrator (`role == "admin"`)**
+  - Rekap penilaian lintas pengguna dengan pencarian & filter terpadu, direktori akun terdaftar, ekspor PDF A4 rekap seluruh audit, penghapusan riwayat penilaian, manajemen CRUD bank soal (Desktop & Mobile), serta tombol **Sinkronkan 20 Soal Baru** berbasis transaksi `writeBatch`.
+- **Desain Swiss Utilitarian Modern — VERISAKA Emerald**
+  - Kanvas terang netral (`#f1f5f9`) dengan kartu putih (`#ffffff`), kanvas gelap (`#09090b`), aksen primer tunggal **VERISAKA Emerald** (`#047857` / `#059669` terang; `#34d399` gelap), tipografi *Plus Jakarta Sans* + *JetBrains Mono* (`tabular-nums`), dan kontras terverifikasi **WCAG AA ≥ 4.5:1**.
+  - Pengalih tema **Sistem / Terang / Gelap** bebas kedipan (`web/js/theme-init.js`), *Hash URL Router* (`#/beranda`, `#/kuesioner`, `#/hasil/:id`, `#/admin/rekap`, `#/admin/soal`), banner deteksi *offline* real-time, serta isolasi modal (`inert`, kunci gulir latar, *focus trap* keyboard).
+
+---
+
+## Ringkasan Keamanan Berlapis
+
+1. **Proteksi Klien (Browser):** *Content Security Policy* (CSP) ketat pada `web/index.html`, nol `innerHTML`/`outerHTML`, nol skrip *inline*, dan `Referrer-Policy: strict-origin-when-cross-origin`.
+2. **Atestasi Aplikasi (Anti-Bot):** **Firebase App Check** terintegrasi dengan **Google Cloud Fraud Defense (reCAPTCHA Enterprise)** melalui `ReCaptchaEnterpriseProvider` (`isTokenAutoRefreshEnabled: true`) serta konfigurasi Web App terpisah dari Android. *(Catatan status aktual: aktif pada mode Monitoring dengan token terverifikasi tercatat pada konsol Firebase).*
+3. **Otorisasi & Integritas Basis Data (`firestore.rules`):** *Default-deny catch-all*, wajib `email_verified == true`, isolasi PII (`users/{uid}`), anti-eskalasi peran (*role* tidak dapat diubah sendiri), validasi tipe/panjang/rentang skor, kewajiban segel `integrityHash` 64-hex + `sealedAtMillis`, serta koleksi `assessments` bersifat *immutable* (`allow update: if false`).
+4. **Server Lokal (`server.mjs`):** Menyajikan folder `web/` secara aman dengan proteksi *path traversal*, pemblokiran *dotfile* & *null byte*, pembatasan metode `GET`/`HEAD`, serta header `X-Content-Type-Options: nosniff`, `Permissions-Policy`, dan `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+
+---
+
+## Transparansi Data Publik & Privasi Repositori
+
+Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server**:
+
+- **Tidak ada** *Secret Key*, *Firebase Admin SDK / Service Account JSON*, berkas `.env`, keystore Android (`.jks`/`.keystore`), *token* sesi, maupun data pribadi/email pengguna nyata di dalam repositori.
+- **Konfigurasi klien publik yang sengaja ditampilkan:**
+  - `firebaseConfig` pada `web/firebase-config.js` (`apiKey`, `projectId`, `appId`, `authDomain`) dan `RECAPTCHA_ENTERPRISE_SITE_KEY` adalah **pengenal klien publik** yang memang wajib dibaca browser sesuai desain resmi Firebase Web SDK dan reCAPTCHA Enterprise.
+  - Keamanan proyek **tidak** bergantung pada kerahasiaan `apiKey` klien tersebut, melainkan ditegakkan melalui **Firestore Security Rules**, **pembatasan HTTP Referrer** di Google Cloud Console, dan **Firebase App Check**.
+- **Penetapan Peran Admin:** Tidak ada alamat email admin yang ditanamkan (*hardcoded*) di kode sumber maupun `firestore.rules`. Seluruh akun baru otomatis dibuat dengan `role: "pengguna"`; promosi ke `"admin"` dilakukan langsung melalui Firebase Console pada dokumen `users/{uid}`.
+
+---
+
+## Peta Struktur Repositori
+
+| Jalur | Peran Utama |
+| :--- | :--- |
+| `web/index.html` & `web/manifest.json` | Shell HTML5 semantik, kebijakan CSP ketat, banner offline, 7 modal aksesibel, dan manifest Web App. |
+| `web/style.css` & `web/styles/` | CSS modular: `tokens.css` (VERISAKA Emerald), `base.css`, `layout.css`, `views.css`, dan `print.css`. |
+| `web/firebase-config.js` | Inisialisasi Firebase Web SDK v11.6.0 (Auth, Named Firestore DB, dan App Check reCAPTCHA Enterprise). |
+| `web/data-scoring.js` | Bank 20 soal A–E ISO/IEC 27001, mesin hitung skor, validasi input, dan kriptografi `VERISAKA-SHA256-V2`. |
+| `web/app.js` | Pengendali utama SPA: siklus autentikasi, listener Firestore berbatas kuota, router, idle guard 15 menit, dan handler aksi. |
+| `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, `admin-view.js`). |
+| `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js`, `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
+| `web/data-scoring.test.js` | Rangkaian 9 uji unit otomatis (`node:test`) untuk skor, 20 soal A–E, kebijakan sandi, SHA-256 V2, dan router. |
+| `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
+| `firestore.rules` & `firestore.test.js` | Aturan keamanan Firestore dan 4 skenario uji emulator (`@firebase/rules-unit-testing`). |
+| `docs/` | Dokumentasi akademis terverifikasi untuk penyusunan Laporan (`ARSITEKTUR-KEAMANAN.md`) dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
+| `app/` & berkas Gradle *(Arsip)* | Arsip kode sumber proyek Android terdahulu (disimpan utuh, tidak digunakan oleh layanan Web). |
 
 ---
 
 ## Menjalankan & Memverifikasi Secara Lokal
 
-- **Cek Sintaks Seluruh Modul Web:**
-  ```bash
-  node --check web/app.js web/data-scoring.js web/ui-render.js web/firebase-config.js web/js/*.js web/js/views/*.js
-  ```
-- **Uji Unit Logika Skor, Validasi, SHA-256 V2 & Router:**
-  ```bash
-  node --test web/data-scoring.test.js
-  ```
-- **Uji Aturan Keamanan Firestore (Emulator Lokal):**
-  ```bash
-  FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
-  ```
-- **Publikasi Otomatis:** Push ke cabang `main` otomatis menerbitkan isi folder `web/` ke GitHub Pages melalui `.github/workflows/deploy-web.yml`.
+Membutuhkan **Node.js v20+** (tanpa instalasi *bundler* frontend).
+
+```bash
+# 1. Jalankan server pengembangan lokal (http://localhost:3000)
+npm run dev
+
+# 2. Periksa sintaks seluruh 15 modul JavaScript (server.mjs + web/)
+npm run lint
+
+# 3. Verifikasi kelengkapan build statis Web
+npm run build
+
+# 4. Jalankan 9 uji unit logika skor, 20 soal A-E, validasi, SHA-256 V2, dan router
+npm test
+```
+
+Untuk menguji aturan keamanan Firestore terhadap emulator lokal (membutuhkan Firebase CLI & Java):
+
+```bash
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+```
+
+Publikasi ke GitHub Pages berjalan otomatis setiap push ke cabang `main` yang menyentuh `web/**` melalui `.github/workflows/deploy-web.yml` (menggunakan izin *least-privilege* dan `persist-credentials: false`).

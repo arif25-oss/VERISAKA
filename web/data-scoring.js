@@ -1,9 +1,17 @@
 /**
- * Modul domain keamanan informasi, bank 20 pertanyaan bawaan (ISO/IEC 27001),
- * mesin perhitungan skor, serta penerjemah pesan error Firebase dalam Bahasa Indonesia.
+ * ============================================================================
+ * VERISAKA — Mesin Data, Bank 20 Soal A-E, Skor, Validasi & Kriptografi SHA-256 V2
+ * ============================================================================
+ * Peran Modul     : Menyimpan 5 pilar ISO/IEC 27001, 20 soal pilihan ganda A-E
+ *                   berskor linier kelipatan 20 (20..100), perhitungan skor &
+ *                   kategori kematangan, validasi/sanitasi input, kebijakan kata
+ *                   sandi (4 aturan), serta penyegelan & verifikasi constant-time
+ *                   `VERISAKA-SHA256-V2` (kompatibel mundur V1 & LEGACY).
+ * Keterkaitan     : Diimpor oleh `web/app.js`, seluruh view di `web/js/views/`,
+ *                   dan diuji langsung oleh `web/data-scoring.test.js` (9 uji unit).
  */
 
-/** Daftar 5 domain penilaian keamanan informasi yang identik dengan aplikasi Android. */
+/** Daftar 5 pilar (domain) evaluasi keamanan informasi berbasis ISO/IEC 27001. */
 export const SECURITY_DOMAINS = [
   {
     id: 1,

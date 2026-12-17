@@ -1,3 +1,18 @@
+/**
+ * ============================================================================
+ * VERISAKA — Server HTTP Statis Lokal (Node.js)
+ * ============================================================================
+ * Peran Modul     : Menyajikan berkas statis folder `web/` untuk pengembangan
+ *                   dan verifikasi lokal pada port 3000 (default).
+ * Kontrol Keamanan:
+ *   1. Hanya mengizinkan metode HTTP GET dan HEAD (405 untuk metode lain).
+ *   2. Proteksi path traversal (validasi realpath berada di dalam WEB_ROOT),
+ *      pemblokiran null-byte (400), serta pemblokiran berkas tersembunyi/dotfile (403).
+ *   3. Mengirimkan header keamanan HTTP (X-Content-Type-Options, Referrer-Policy,
+ *      Permissions-Policy, dan Cross-Origin-Opener-Policy).
+ * Catatan         : Pada publikasi GitHub Pages, hanya isi folder `web/` yang
+ *                   diterbitkan sehingga proteksi browser mengandalkan CSP di web/index.html.
+ */
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";

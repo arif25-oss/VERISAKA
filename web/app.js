@@ -1,8 +1,15 @@
 /**
- * Pengendali utama aplikasi Web Murni VERISAKA (Swiss Utilitarian Modern).
- * Menghubungkan Firebase Auth, Cloud Firestore, Hash URL Router, Auto-Save Draft,
- * Pengalih Tema Manual, Deteksi Offline, Focus Trap Modal, serta Pembaruan DOM Terarah
- * tanpa memerlukan proses build npm.
+ * ============================================================================
+ * VERISAKA — Pengendali Utama SPA Web Murni (Controller & State Orchestrator)
+ * ============================================================================
+ * Peran Modul     : Mengoordinasikan siklus autentikasi (Email+Sandi & Google,
+ *                   gerbang verifikasi email, reset sandi anti-enumerasi, dan
+ *                   idle guard 15 menit), listener real-time Firestore berbatas
+ *                   kuota, Hash URL Router, auto-save draft + guard beforeunload,
+ *                   modal konfirmasi final sebelum penyegelan SHA-256 V2, serta
+ *                   sinkronisasi batch 20 soal baru untuk Admin.
+ * Keterkaitan     : Menghubungkan `firebase-config.js`, `data-scoring.js`,
+ *                   `ui-render.js`, dan seluruh utilitas pada `web/js/`.
  */
 import {
   createUserWithEmailAndPassword,

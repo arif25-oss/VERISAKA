@@ -23,5 +23,8 @@ release.keystore
 .env.*
 *service-account*.json
 *serviceAccount*.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
 *.apk
 public/assets/aistudio/

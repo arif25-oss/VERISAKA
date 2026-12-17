@@ -1,0 +1,185 @@
+# Arsitektur Keamanan & Alur Data Sistem — VERISAKA (Web Murni)
+
+Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan laporan mata kuliah Keamanan Informasi. Seluruh komponen, aturan, angka, dan mekanisme di bawah ini bersumber langsung dari kode sumber aktif aplikasi **Web Murni (`web/`)**, **`firestore.rules`**, **`server.mjs`**, dan hasil pengujian otomatis dalam repositori ini—tanpa klaim rekayasa.
+
+---
+
+## 1. Ringkasan Sistem & Ruang Lingkup
+
+- **Nama Sistem:** VERISAKA (*Verification / Veritas* + *Saka Guru*) — Aplikasi Web Verifikasi 5 Pilar Keamanan Informasi berbasis **ISO/IEC 27001**.
+- **Ruang Lingkup Pembahasan:** Implementasi **Aplikasi Web Murni (`web/`)** yang berjalan sebagai *Single-Page Application* (SPA) statis di browser Desktop maupun Mobile dan dipublikasikan melalui GitHub Pages. *(Berkas proyek Android pada folder `app/` merupakan arsip terdahulu dan tidak dibahas sebagai bagian dari layanan Web aktif).*
+- **Domain Evaluasi (5 Pilar × 4 Soal Bawaan = 20 Soal Pilihan Ganda A–E):**
+  1. Kebijakan Keamanan (`default_01`–`default_04`)
+  2. Akses dan Password (`default_05`–`default_08`)
+  3. Keamanan Data dan Backup (`default_09`–`default_12`)
+  4. Keamanan Fisik (`default_13`–`default_16`)
+  5. Penanganan Insiden (`default_17`–`default_20`)
+
+---
+
+## 2. Bahasa Pemrograman, Format Data & Protokol
+
+| Lapisan | Teknologi / Bahasa | Peran dalam Sistem |
+| :--- | :--- | :--- |
+| **Struktur & Tampilan** | HTML5 Semantik + CSS3 Modular (`web/styles/`) | Kerangka halaman, token desain *VERISAKA Emerald*, tata letak responsif, dan `@media print` PDF A4. |
+| **Logika Klien** | Vanilla JavaScript (ES Modules, tanpa bundler) | Manajemen state, autentikasi, perenderan DOM aman, router hash, skor, dan verifikasi SHA-256. |
+| **Kriptografi Browser** | Web Crypto API (`crypto.subtle`) | Perhitungan digest SHA-256 kanonis `VERISAKA-SHA256-V2` secara native di browser. |
+| **Pertukaran & Penyimpanan Data** | JSON, Document NoSQL (Cloud Firestore), `sessionStorage`, `localStorage` | Dokumen koleksi `users`, `questions`, `assessments`; auto-draft per UID (`sessionStorage`); preferensi tema (`localStorage`). |
+| **Autentikasi & Atestasi** | Firebase Auth (JWT ID Token, OAuth 2.0 Google) + Firebase App Check (reCAPTCHA Enterprise) | Verifikasi identitas pengguna (`email_verified == true`) dan atestasi permintaan klien anti-bot. |
+| **Otorisasi Server-Side** | Firestore Security Rules v2 (CEL — *Common Expression Language*) | Kontrol akses *default-deny*, isolasi PII, validasi skema/rentang, dan *immutability* hasil audit. |
+| **Server Lokal & Pengujian** | Node.js v20+ (`server.mjs`, `node:test`, `@firebase/rules-unit-testing`) | Server pengembang lokal ber-header keamanan, 9 unit test logika, dan 4 skenario uji emulator Firestore. |
+| **CI/CD Publikasi** | YAML (`.github/workflows/deploy-web.yml`) | Publikasi otomatis folder `web/` ke GitHub Pages dengan izin *least-privilege*. |
+
+---
+
+## 3. Alur Data Lengkap (Dari Awal hingga Akhir & Kembali ke Awal)
+
+```text
+[1. Buka URL Web]
+        │
+        ▼
+[2. Pra-Render & Boot]
+   • web/js/theme-init.js baca preferensi tema (localStorage, tanpa FOUC)
+   • web/firebase-config.js inisialisasi Firebase App + App Check (reCAPTCHA Enterprise)
+   • web/app.js pasang onAuthStateChanged() → tampilkan Boot Screen
+        │
+        ├─ Belum Login ──────────────────► [3a. Layar Masuk / Daftar (#/masuk)]
+        │                                     • Email+Sandi (4 aturan + cek konfirmasi live)
+        │                                     • Google Sign-In Popup / Reset Sandi anti-enumerasi
+        │                                     │
+        ├─ Login & email_verified == false ──► [3b. Gerbang Verifikasi Email (#/verifikasi)]
+        │                                     • Akses Firestore ditolak hingga email terverifikasi
+        │                                     │
+        └─ Login & email_verified == true ───► [4. Sinkronisasi Profil & Data Awal]
+                                              • Baca/buat users/{uid} (role default: "pengguna")
+                                              • Pasang listener real-time Firestore berbatas kuota:
+                                                questions (limit 50), assessments (limit 50),
+                                                serta rekap (100) & users (200) khusus Admin
+                                              • Aktifkan Idle Session Guard 15 menit
+                                              │
+                                              ▼
+                                      [5. Beranda (#/beranda)]
+                                        • Ringkasan skor terakhir, pilar terkuat/terlemah,
+                                          indikator Lanjutkan Draft, dan riwayat audit
+                                              │
+                                              ▼ (Klik "Mulai Penilaian" / "Lanjutkan Draft")
+                                      [6. Kuesioner 5 Pilar (#/kuesioner)]
+                                        • 20 soal pilihan ganda A-E (skor opsi disembunyikan)
+                                        • Setiap klik: Targeted DOM Patch + Auto-Save Draft
+                                          ke sessionStorage (hanya {key, label, score})
+                                        • Penjaga beforeunload aktif selama draft belum tersimpan
+                                              │
+                                              ▼ (Terjawab 100% → Klik "Simpan & Hitung Skor")
+                                      [7. Konfirmasi Final & Penyegelan SHA-256 V2]
+                                        • Modal Konfirmasi Final memperingatkan sifat permanen
+                                        • computeAssessment(): hitung skor per domain & total
+                                        • computeAssessmentIntegrityHash(): hitung digest SHA-256 V2
+                                          atas payload kanonis + sealedAtMillis
+                                        • addDoc(assessments): divalidasi oleh firestore.rules
+                                          (wajib hash 64-hex, rentang skor, konsistensi tingkat)
+                                        • Hapus draft di sessionStorage
+                                              │
+                                              ▼
+                                      [8. Halaman Hasil & Laporan (#/hasil/:id)]
+                                        • Verifikasi ulang SHA-256 secara constant-time
+                                        • Cincin skor, grafik 5 pilar, rekomendasi skor < 100
+                                        • Opsi Cetak / Simpan PDF A4 (@media print)
+                                              │
+                                              ▼
+                                      [9. Kembali ke Awal (Siklus Berulang)]
+                                        • Kembali ke Beranda (#/beranda) untuk audit baru, ATAU
+                                        • Keluar manual / Idle timeout 15 menit → signOut(),
+                                          putus seluruh listener Firestore, kembali ke #/masuk
+```
+
+---
+
+## 4. Arsitektur Keamanan Berlapis (Pemetaan CIA Triad)
+
+### A. Kerahasiaan (*Confidentiality*)
+1. **Isolasi PII pada `users/{userId}`:** Pengguna biasa hanya dapat membaca dokumen profil miliknya sendiri (`request.auth.uid == userId`). Permintaan daftar seluruh akun (`allow list`) hanya diizinkan untuk `isAdmin()`.
+2. **Isolasi Riwayat pada `assessments/{assessmentId}`:** Baik `get` maupun `list` dibatasi pada pemilik dokumen (`resource.data.userId == request.auth.uid`) atau `isAdmin()`.
+3. **Gerbang Verifikasi Email Wajib:** Fungsi `isSignedIn()` di `firestore.rules` mensyaratkan `request.auth != null && request.auth.token.email_verified == true`. Akun yang belum memverifikasi email tidak dapat membaca bank soal maupun menyimpan penilaian.
+4. **Anti-Enumerasi Akun:** Fitur *Lupa Kata Sandi* menampilkan pesan netral yang sama baik email terdaftar maupun tidak, dilengkapi jeda (*cooldown*) 60 detik.
+5. **Pengurangan Jejak Data Lokal:** `sessionStorage` draft hanya menyimpan `{ key, label, score }` (tanpa token autentikasi, email, atau nama lengkap) dan dibersihkan saat selesai menyimpan atau logout eksplisit.
+6. **Penjaga Sesi Idle 15 Menit:** Otomatis mengeluarkan akun setelah 15 menit tidak ada aktivitas (dengan peringatan hitung mundur pada menit ke-14) untuk mengurangi risiko penyalahgunaan pada perangkat bersama.
+
+### B. Integritas (*Integrity*)
+1. **Penyegelan Kriptografi `VERISAKA-SHA256-V2`:**
+   - Saat hasil penilaian dibuat, browser membangun string payload kanonis:
+     `VERISAKA-SHA256-V2|uid=<userId>|nama=<userNama>|sealedAt=<sealedAtMillis>|total=<skorTotal>|tingkat=<tingkat>|domains=<urut>|answers=<urut_lengkap>`
+   - Digest dihitung menggunakan `crypto.subtle.digest("SHA-256", bytes)` menghasilkan 64 karakter heksadesimal huruf kecil.
+   - Saat halaman hasil dibuka, hash dihitung ulang dan dibandingkan dengan `integrityHash` tersimpan secara *constant-time* (XOR tiap karakter) untuk mendeteksi perubahan sekecil apa pun pada skor, nama, waktu segel, maupun teks rekomendasi.
+2. **Audit Trail *Immutable* di Server (`firestore.rules`):**
+   - Koleksi `assessments` menerapkan `allow update: if false;` — bahkan akun **Admin sekalipun tidak dapat mengubah** skor atau jawaban setelah penilaian disegel.
+   - Aturan `isValidAssessment()` memverifikasi kesesuaian matematis kategori tingkat (`< 40` Rendah, `40–69.9` Sedang, `>= 70` Tinggi), format `integrityHash` (`^[a-f0-9]{64}$`), dan keabsahan `sealedAtMillis` (maksimal +5 menit dari `request.time`).
+3. **Anti-Eskalasi Peran (*Privilege Escalation Prevention*):**
+   - Saat `create` profil di `users/{uid}`, `firestore.rules` mewajibkan `role == 'pengguna'` dan `email` cocok dengan token autentikasi (`matchesAuthEmail`).
+   - Saat `update` profil sendiri, pengguna hanya dapat mengubah `nama`, `email` (harus cocok token), dan `updatedAt`; perubahan `role` ditolak server.
+   - Tidak ada alamat email admin yang ditanamkan (*hardcoded*) di kode maupun aturan keamanan.
+4. **Anti-XSS & CSP Ketat:**
+   - Seluruh pembuatan elemen UI menggunakan `document.createElement` + `textContent` / `createTextNode` (`web/js/dom-utils.js`); nol penggunaan `innerHTML`, `outerHTML`, atau `eval`.
+   - `web/index.html` menetapkan `<meta http-equiv="Content-Security-Policy">` yang membatasi sumber skrip (`script-src`), koneksi API (`connect-src`), bingkai (`frame-src`), `object-src 'none'`, `base-uri 'self'`, dan `form-action 'self'`.
+
+### C. Ketersediaan (*Availability*)
+1. **Atestasi Anti-Bot (Firebase App Check — Fraud Defense):**
+   - `web/firebase-config.js` mengaktifkan `initializeAppCheck` dengan `ReCaptchaEnterpriseProvider` dan `isTokenAutoRefreshEnabled: true` menggunakan Web App ID dan API Key terpisah dari Android.
+   - Widget reCAPTCHA Enterprise bekerja di latar belakang (*invisible*) tanpa mengganggu antarmuka pengguna; pengiriman token terverifikasi telah dikonfirmasi langsung pada grafik **Firebase Console → App Check → Authentication** (meningkat dari `0` menjadi `5` *Verified requests* pasca publikasi ke GitHub Pages).
+2. **Pembatasan Kuota Kueri:** Seluruh *listener* Firestore menerapkan batas eksplisit (`limit(50)` untuk bank soal & riwayat pengguna, `limit(100)` untuk rekap Admin, `limit(200)` untuk direktori akun) agar mencegah lonjakan pembacaan tak terbatas.
+3. **Ketahanan Jaringan & Batas Waktu:** Banner status *offline/online* real-time (`theme-network.js`), penyimpanan draft lokal saat jaringan putus, serta *timeout* 15 detik saat menyimpan penilaian agar antarmuka tidak pernah macet permanen.
+
+---
+
+## 5. Pemetaan Terhadap Risiko OWASP Top 10 (Relevan)
+
+| Kategori Risiko OWASP | Mitigasi Terverifikasi di VERISAKA | Bukti Implementasi |
+| :--- | :--- | :--- |
+| **A01: Broken Access Control** | *Default-deny* catch-all, RBAC `isAdmin()`, isolasi kepemilikan `uid`, blokir update `assessments`, anti-eskalasi `role`, validasi *path traversal* & *dotfile* di `server.mjs`. | `firestore.rules` (baris 6–210), `firestore.test.js`, `server.mjs` (baris 49–112). |
+| **A02: Cryptographic Failures** | Seluruh komunikasi melalui HTTPS/TLS (Firebase & GitHub Pages); penyegelan integritas SHA-256 V2 via Web Crypto API; nol penyimpanan sandi/token di `localStorage`/`sessionStorage`. | `web/data-scoring.js`, `web/js/draft-router.js`. |
+| **A03: Injection (XSS)** | Nol `innerHTML`/`outerHTML`, seluruh teks di-render via `textContent`, sanitasi panjang & karakter kontrol (`sanitizeText`), validasi ID dokumen `^[a-zA-Z0-9_-]{1,128}$`, dan CSP ketat. | `web/js/dom-utils.js`, `web/data-scoring.js`, `web/index.html` (baris 6–9). |
+| **A05: Security Misconfiguration** | Header keamanan pada `server.mjs` (`nosniff`, `Permissions-Policy`, `COOP`, `Referrer-Policy`), izin *least-privilege* pada workflow GitHub Actions, pemisahan API Key Web vs Android. | `server.mjs` (baris 30–36), `.github/workflows/deploy-web.yml`, `web/firebase-config.js`. |
+| **A07: Identification & Authentication Failures** | Kebijakan sandi 4 aturan (min. 8 char, huruf besar/kecil, angka), wajib `email_verified == true`, reset sandi anti-enumerasi + cooldown 60 dtk, idle logout 15 menit. | `web/data-scoring.js`, `web/app.js`, `firestore.rules` (baris 18–20). |
+| **A08: Software & Data Integrity Failures** | Segel SHA-256 V2 terikat timestamp `sealedAtMillis`, pembandingan *constant-time*, dokumen penilaian *immutable*, konfirmasi final sebelum penyimpanan. | `web/data-scoring.js`, `web/data-scoring.test.js`, `firestore.rules` (baris 98–131, 206). |
+
+---
+
+## 6. Transparansi Kunci Publik vs Data Sensitif
+
+Pertanyaan yang sering muncul saat meninjau repositori publik berbasis Firebase adalah keberadaan `apiKey` dan *Site Key* di `web/firebase-config.js`. Secara arsitektur resmi Google Cloud & Firebase:
+
+1. **Yang Aman & Memang Publik (Bukan Rahasia):**
+   - `firebaseConfig` (`apiKey`, `projectId`, `appId`, `authDomain`) hanya berfungsi sebagai **pengenal proyek** agar browser tahu ke proyek Firebase mana permintaan dikirim.
+   - `RECAPTCHA_ENTERPRISE_SITE_KEY` adalah **Site Key publik** (bukan *Secret Key*) yang memang wajib dimuat di browser untuk meminta token atestasi.
+   - Perlindungan atas pengenal publik ini ditegakkan oleh tiga lapis: **Firestore Security Rules**, **pembatasan HTTP Referrer** di Google Cloud Credentials, dan **Firebase App Check**.
+2. **Yang Dijamin Tidak Ada di Repositori Publik:**
+   - Nol *Service Account / Firebase Admin SDK JSON*, nol *reCAPTCHA Secret Key*, nol berkas `.env`, nol keystore Android (`.jks`/`.keystore`), nol data/email pribadi pengguna nyata. Seluruh pola berkas sensitif tersebut juga diblokir di `.gitignore`.
+
+---
+
+## 7. Model Ancaman & Keterbatasan Objektif *(Honest Threat Model)*
+
+Sebagai prinsip kejujuran akademis dalam evaluasi keamanan informasi, berikut keterbatasan aktual arsitektur SPA statis VERISAKA beserta rekomendasi pengembangannya:
+
+1. **Perhitungan Skor & Hash di Sisi Klien:**
+   - *Fakta:* Karena aplikasi berjalan 100% statis tanpa backend API/Cloud Functions sendiri, perhitungan skor (`computeAssessment`) dan pembentukan segel (`computeAssessmentIntegrityHash`) dieksekusi di browser.
+   - *Risiko Residu:* Pengguna yang memodifikasi skrip di DevTools sebelum menekan simpan secara teoritis dapat menyusun payload jawaban dengan skor buatan yang tetap valid secara skema dan memiliki hash SHA-256 yang cocok dengan payload buatan tersebut.
+   - *Mitigasi Saat Ini:* `firestore.rules` tetap memaksa struktur lengkap, batas skor `0–100`, konsistensi `skorTotal`↔`tingkat`, *timestamp* segel valid, kepemilikan `uid`, dan melarang perubahan pasca-simpan (*immutable*).
+   - *Rekomendasi Lanjutan:* Memindahkan kalkulasi skor dan penandatanganan HMAC/JWT ke **Cloud Functions / Cloud Run** pada tahap produksi tingkat organisasi.
+2. **Status App Check Saat Ini (`Monitoring` vs `Enforced`):**
+   - *Fakta:* Firebase App Check telah terintegrasi dan menghasilkan *Verified requests* nyata di konsol, namun masih berada pada mode **Monitoring** (belum *Enforced*) agar permintaan lama selama masa transisi tidak langsung diblokir.
+   - *Rekomendasi Lanjutan:* Mengaktifkan mode **Enforce** pada Cloud Firestore dan Authentication setelah persentase *Verified requests* stabil tinggi.
+3. **Header Keamanan HTTP di GitHub Pages:**
+   - *Fakta:* Header respons HTTP (`X-Content-Type-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`) hanya dikirim ketika aplikasi dijalankan lewat `server.mjs`. GitHub Pages tidak mendukung kustomisasi header respons HTTP, sehingga pada lingkungan GitHub Pages proteksi browser mengandalkan `<meta http-equiv="Content-Security-Policy">` dan `<meta name="referrer">`.
+   - *Rekomendasi Lanjutan:* Bila memerlukan kontrol penuh atas HTTP Security Headers di produksi, folder `web/` dapat di-deploy langsung ke **Firebase Hosting** atau **Cloudflare Pages** tanpa mengubah kode aplikasi.
+
+---
+
+## 8. Ringkasan Bukti Pengujian Terverifikasi
+
+| Jenis Pengujian | Perintah | Cakupan & Status Terverifikasi |
+| :--- | :--- | :--- |
+| **Pemeriksaan Sintaks (Linter)** | `npm run lint` | Memeriksa sintaks seluruh **15 berkas JavaScript** (`server.mjs` + seluruh modul `web/`). |
+| **Verifikasi Build Statis** | `npm run build` | Memastikan kelengkapan linter + 5 berkas inti (`server.mjs`, `web/index.html`, `web/app.js`, `web/style.css`, `web/manifest.json`). |
+| **Unit Test Web (`node:test`)** | `npm test` | **9/9 uji lulus** pada `web/data-scoring.test.js`: batas kematangan, validasi 20 soal A–E terhadap aturan `firestore.rules`, skor 100 Tinggi, rata-rata opsi kustom, pengelompokan rekomendasi, 4 aturan sandi, sanitasi/ID, penyegelan & deteksi *tampering* SHA-256 V2/V1/LEGACY, serta Hash Router. |
+| **Uji Aturan Firestore (Emulator)** | `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js` | **4 skenario keamanan**: penolakan *unauthenticated*/*unverified*, isolasi PII & anti-eskalasi peran (`users`), kontrol CRUD Admin & batas 2–5 opsi (`questions`), serta kewajiban segel SHA-256 V2 & *immutability* (`assessments`). |
+| **Verifikasi App Check Live** | Pengamatan Firebase Console | Setelah publikasi ke GitHub Pages & login akun Google, metrik **App Check → Authentication** mencatat kenaikan *Verified requests* dari `0` menjadi `5` (membuktikan token reCAPTCHA Enterprise aktif terkirim di latar belakang). |

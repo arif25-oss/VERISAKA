@@ -1,6 +1,12 @@
 /**
- * Renderer Panel Administrator (Rekap Penilaian Terpadu, Daftar Akun, Ekspor PDF Multi-User,
- * dan Manajemen Bank Soal Desktop/Mobile) serta Lembar Cetak PDF A4 Organisasi.
+ * ============================================================================
+ * VERISAKA — View Panel Administrator & Lembar Cetak PDF A4 Organisasi
+ * ============================================================================
+ * Peran Modul     : Merender rekap penilaian lintas pengguna dengan pencarian &
+ *                   filter terpadu, direktori akun, lembar cetak PDF rekap semua
+ *                   audit, serta manajemen CRUD bank soal (+ sinkronisasi 20 soal A-E).
+ * Kontrol Keamanan: Nol `innerHTML` (anti-XSS); seluruh aksi tulis/hapus tetap
+ *                   ditegakkan di server oleh aturan `isAdmin()` pada `firestore.rules`.
  */
 import {
   DEFAULT_QUESTIONS,

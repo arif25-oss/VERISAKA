@@ -1,6 +1,12 @@
 /**
- * Renderer halaman Hasil Penilaian, Grafik Batang 5 Domain (GPU scaleX),
- * Analisis Pilar SAKA terpadu, Rekomendasi Perbaikan Terkelompok, dan Segel Integritas SHA-256.
+ * ============================================================================
+ * VERISAKA — View Hasil Penilaian, Grafik 5 Pilar & Segel Integritas SHA-256 V2
+ * ============================================================================
+ * Peran Modul     : Merender cincin skor SVG, grafik batang 5 domain (ambang 40%
+ *                   & 70%), analisis pilar terkuat/terlemah, rekomendasi skor < 100,
+ *                   status verifikasi segel SHA-256 V2, dan pemicu cetak PDF A4.
+ * Kontrol Keamanan: Nol `innerHTML` (anti-XSS); menampilkan hasil verifikasi
+ *                   integritas constant-time dari `verifyAssessmentIntegrity()`.
  */
 import {
   SECURITY_DOMAINS,

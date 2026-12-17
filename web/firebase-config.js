@@ -1,7 +1,15 @@
 /**
- * Konfigurasi Firebase Modular SDK untuk aplikasi Web Penilaian Keamanan Informasi (VERISAKA Web).
- * Terhubung ke proyek dan database Firestore bernama yang sama dengan aplikasi Android,
- * dengan identitas Web App terpisah serta proteksi Firebase App Check (Fraud Defense / reCAPTCHA Enterprise).
+ * ============================================================================
+ * VERISAKA — Konfigurasi Firebase Web SDK v11.6.0 & App Check
+ * ============================================================================
+ * Peran Modul     : Menginisialisasi Firebase App, Firebase App Check
+ *                   (Google Cloud Fraud Defense / reCAPTCHA Enterprise),
+ *                   Firebase Authentication, dan Named Cloud Firestore DB.
+ * Transparansi    : Nilai `firebaseConfig` dan `RECAPTCHA_ENTERPRISE_SITE_KEY`
+ *                   adalah pengenal klien publik (bukan secret key server).
+ *                   Keamanan ditegakkan melalui `firestore.rules` (default-deny),
+ *                   pembatasan HTTP Referrer di Google Cloud, dan App Check.
+ * Keterkaitan     : Diimpor oleh `web/app.js` sebagai satu-satunya titik koneksi Cloud.
  */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {

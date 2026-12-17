@@ -63,17 +63,17 @@
         },
         "options": {
           "type": "array",
-          "description": "Daftar 2 sampai 5 opsi jawaban kustom (key, label, description, score 0-100). Opsional untuk kompatibilitas mundur."
+          "description": "Daftar 2 sampai 5 opsi jawaban kustom (key, label <= 60 karakter, description <= 140 karakter, score integer 0-100). Bawaan VERISAKA memakai 5 opsi A-E berskor linier kelipatan 20 (20-100). Opsional untuk kompatibilitas mundur."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Waktu pembuatan soal (FieldValue.serverTimestamp())."
+          "description": "Waktu pembuatan soal (serverTimestamp())."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Waktu pembaruan soal terakhir (FieldValue.serverTimestamp())."
+          "description": "Waktu pembaruan soal terakhir (serverTimestamp())."
         }
       },
       "required": ["domainId", "domainNama", "urutan", "teksPertanyaan", "rekomendasi", "createdAt", "updatedAt"]

@@ -1,7 +1,10 @@
 /**
- * Renderer halaman Beranda (Dashboard) — Gaya Editorial Swiss Utilitarian.
- * Tanpa dot-grid, tanpa gradasi dekoratif, dengan pita metrik 3 kolom berbatas garis tipis,
- * indikator draft tersimpan, dan daftar riwayat hairline ledger.
+ * ============================================================================
+ * VERISAKA — View Beranda (Dashboard)
+ * ============================================================================
+ * Peran Modul     : Merender ringkasan skor terakhir, pilar terkuat/terlemah,
+ *                   tombol lanjutkan draft kuesioner, serta daftar riwayat audit.
+ * Kontrol Keamanan: Seluruh elemen dibangun via `el()` / `textContent` (nol `innerHTML`).
  */
 import {
   SECURITY_DOMAINS,
