@@ -31,11 +31,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -46,10 +44,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,9 +84,6 @@ fun QuestionnaireScreen(
     onBack: () -> Unit
 ) {
     var selectedDomainFilter by remember { mutableIntStateOf(0) } // 0 = Semua domain
-    var showValidationWarning by remember { mutableStateOf(false) }
-    var pendingScrollQuestionId by remember { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
 
     val cappedQuestions = (questionsState as? UiState.Success)?.data?.take(50).orEmpty()
     val totalCount = cappedQuestions.size
@@ -199,62 +192,17 @@ fun QuestionnaireScreen(
                     allQuestions.filter { it.domainId.toInt() == selectedDomainFilter }
                 }
 
-                LaunchedEffect(pendingScrollQuestionId, selectedDomainFilter, visibleQuestions) {
-                    val targetId = pendingScrollQuestionId ?: return@LaunchedEffect
-                    if (selectedDomainFilter != 0) return@LaunchedEffect
-                    val idx = visibleQuestions.indexOfFirst { it.id == targetId }
-                    if (idx >= 0) {
-                        // Indeks +1 karena item banner validation_warning berada di indeks 0
-                        listState.animateScrollToItem(idx + 1)
-                    }
-                    pendingScrollQuestionId = null
-                }
-
                 LazyColumn(
-                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    item(key = "validation_warning") {
-                        val missingCount = allQuestions.count { !selectedAnswers.containsKey(it.id) }
-                        AnimatedVisibility(
-                            visible = showValidationWarning && missingCount > 0,
-                            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
-                            exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
-                        ) {
-                            val auditColors = LocalAuditColors.current
-                            EnterpriseCard(
-                                containerColor = auditColors.sedangContainer.copy(alpha = 0.45f),
-                                borderColor = auditColors.sedangText.copy(alpha = 0.5f)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.WarningAmber,
-                                        contentDescription = null,
-                                        tint = auditColors.sedangText
-                                    )
-                                    Text(
-                                        text = "Masih ada $missingCount pertanyaan yang belum dijawab. Lengkapi semua pertanyaan sebelum mengirim.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     items(visibleQuestions, key = { it.id }) { question ->
                         Box(modifier = Modifier.animateItem()) {
                             QuestionRadioCard(
                                 question = question,
                                 selectedOption = selectedAnswers[question.id],
-                                highlightMissing = showValidationWarning && !selectedAnswers.containsKey(question.id),
                                 onSelect = { option ->
-                                    showValidationWarning = false
                                     onSelectAnswer(question.id, option)
                                 }
                             )
@@ -311,25 +259,18 @@ fun QuestionnaireScreen(
 // =============================================================================
 
 /**
- * Kartu satu butir pertanyaan kuesioner yang merender 2–5 pilihan jawaban radio dengan bobot skor
- * dan menyorot garis tepi peringatan apabila soal terlewat saat validasi kirim.
+ * Kartu satu butir pertanyaan kuesioner yang merender 2–5 pilihan jawaban radio dengan bobot skor.
  */
 @Composable
 private fun QuestionRadioCard(
     question: AuditQuestion,
     selectedOption: QuestionOption?,
-    highlightMissing: Boolean,
     onSelect: (QuestionOption) -> Unit
 ) {
     val auditColors = LocalAuditColors.current
     val options = remember(question.id, question.options) { question.resolvedOptions() }
-    val borderColor = if (highlightMissing) {
-        auditColors.sedangText
-    } else {
-        auditColors.border
-    }
 
-    EnterpriseCard(borderColor = borderColor) {
+    EnterpriseCard(borderColor = auditColors.border) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

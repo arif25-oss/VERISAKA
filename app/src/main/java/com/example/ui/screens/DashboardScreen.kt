@@ -29,14 +29,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.TrendingDown
-import androidx.compose.material.icons.outlined.TrendingFlat
-import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -557,17 +557,17 @@ private fun LatestMaturitySummaryCard(
                     val delta = latest.skorTotal - previous.skorTotal
                     val (trendIcon, trendColor, trendText) = when {
                         delta > 0.05 -> Triple(
-                            Icons.Outlined.TrendingUp,
+                            Icons.AutoMirrored.Outlined.TrendingUp,
                             auditColors.tinggiText,
                             "+${ScoringEngine.formatScore(delta)} poin dibanding audit sebelumnya"
                         )
                         delta < -0.05 -> Triple(
-                            Icons.Outlined.TrendingDown,
+                            Icons.AutoMirrored.Outlined.TrendingDown,
                             auditColors.rendahText,
                             "-${ScoringEngine.formatScore(-delta)} poin dibanding audit sebelumnya"
                         )
                         else -> Triple(
-                            Icons.Outlined.TrendingFlat,
+                            Icons.AutoMirrored.Outlined.TrendingFlat,
                             MaterialTheme.colorScheme.onSurfaceVariant,
                             "Stabil dibanding audit sebelumnya"
                         )

@@ -16,7 +16,7 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis proyek UAS Mata Kuliah Keamanan
   - Mendaftar dan masuk menggunakan Email/Kata Sandi (wajib verifikasi email) atau akun Google.
   - Mengisi kuesioner 5 pilar keamanan informasi, meninjau grafik perbandingan domain, analisis pilar terlemah/terkuat, rekomendasi perbaikan, memverifikasi segel SHA-256, mencetak/menyimpan laporan PDF, dan melihat riwayat penilaian miliknya sendiri.
 - **Admin (`admin`):**
-  - Memiliki seluruh hak akses Pengguna ditambah **Panel Admin** khusus untuk memantau statistik organisasi, menelusuri direktori akun pengguna & admin terdaftar/aktif, menyaring rekap seluruh penilaian dalam satu kolom pencarian & filter terpadu, menghapus riwayat penilaian, serta mengelola bank soal (tambah, ubah beserta 2–5 opsi jawaban kustom, hapus, dan muat 20 soal bawaan).
+  - Memiliki seluruh hak akses Pengguna ditambah **Panel Admin** khusus untuk memantau statistik organisasi, menelusuri direktori akun pengguna & admin terdaftar/aktif, menyaring rekap seluruh penilaian dalam satu kolom pencarian & filter terpadu, mengekspor laporan PDF rekap lengkap seluruh hasil audit & temuan rekomendasi dari semua pengguna terdaftar (data terfilter atau seluruh data), menghapus riwayat penilaian, serta mengelola bank soal (tambah, ubah beserta 2–5 opsi jawaban kustom, hapus, dan muat 20 soal bawaan).
   - Penetapan peran Admin dikelola murni di sisi database (`users/{uid}.role == "admin"` melalui Firebase Console) tanpa menanamkan email pribadi di kode sumber maupun aturan keamanan.
 
 ---
@@ -29,7 +29,7 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis proyek UAS Mata Kuliah Keamanan
    - **Anti-Enumerasi & Anti-Spam:** Pesan galat login bersifat netral untuk akun tidak ditemukan maupun kata sandi keliru; fitur *Lupa Kata Sandi* menampilkan pesan netral disertai jeda kirim ulang 60 detik.
 2. **Kuesioner 5 Pilar (20 Pertanyaan Standar, Dapat Dikelola hingga 50 Soal):**
    - Setiap butir mendukung **2 hingga 5 pilihan jawaban** dengan skor `0–100` (bawaan: `Ya = 100`, `Sebagian = 50`, `Tidak = 0`).
-   - Dilengkapi dialog konfirmasi keluar kuesioner di Android (`BackHandler`) maupun Web agar progres jawaban tidak hilang tidak sengaja, serta proteksi *timeout* 15 detik saat menyimpan dalam kondisi offline.
+   - Dilengkapi dialog konfirmasi keluar kuesioner di Android (`BackHandler`) maupun Web agar progres jawaban tidak hilang tidak sengaja, proteksi *timeout* 15 detik saat menyimpan dalam kondisi offline, serta tombol **Simpan & Hitung Skor** di Android & Web Mobile yang hanya ditampilkan setelah 100% pertanyaan terjawab.
 3. **Logika Perhitungan Skor & Kategori Kematangan:**
    - Skor domain = rata-rata skor seluruh pertanyaan terjawab pada domain tersebut.
    - Skor total = rata-rata skor seluruh domain yang memiliki pertanyaan.
@@ -42,14 +42,14 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis proyek UAS Mata Kuliah Keamanan
 5. **Segel Integritas Kriptografi `VERISAKA-SHA256-V2`:**
    - Setiap laporan penilaian baru disegel dengan digest **SHA-256** kanonis yang identik byte-per-byte antara Kotlin (`MessageDigest`) dan Web (`crypto.subtle`), mengikat `userId`, `userNama`, `sealedAtMillis`, `skorTotal`, `tingkat`, `skorDomain`, serta seluruh isi jawaban (`questionId`, `domainId`, `domainNama`, `urutan`, `teksPertanyaan`, `jawaban`, `skor`, `rekomendasi`).
    - Verifikasi menggunakan perbandingan *constant-time* untuk mendeteksi perubahan data pasca-terbit (*Terverifikasi Utuh* / *Terdeteksi Perubahan Data*), dengan kompatibilitas mundur untuk laporan lama (`V1` dan `LEGACY`).
-6. **Visualisasi Hasil & Ekspor Laporan PDF:**
-   - **Android:** Laporan PDF multi-halaman A4 natif menggunakan `android.graphics.pdf.PdfDocument` & `PrintManager` tanpa izin penyimpanan eksternal.
-   - **Web:** Cetak/simpan PDF A4 berbasis CSS `@media print` (`window.print()`).
+6. **Visualisasi Hasil & Ekspor Laporan PDF (Individu & Rekap Organisasi):**
+   - **Android:** Laporan PDF multi-halaman A4 natif menggunakan `PrintedPdfDocument` & `PrintManager` tanpa izin penyimpanan eksternal, baik untuk laporan individu maupun rekap lengkap seluruh pengguna (Admin).
+   - **Web:** Cetak/simpan PDF A4 berbasis CSS `@media print` (`window.print()`) untuk laporan individu maupun lembar rekap A4 khusus seluruh pengguna terdaftar & temuan rekomendasinya di Panel Admin (Mobile & Desktop).
 7. **Riwayat Penilaian (Snapshot Permanen & *Immutable*):**
    - Menyimpan salinan penuh teks pertanyaan, nama domain, jawaban, skor, rekomendasi, `sealedAtMillis`, dan `integrityHash` sehingga laporan sejarah tidak berubah walau bank soal disunting di kemudian hari.
 8. **Panel Admin Terpadu:**
-   - Pencarian tunggal (nama, email, UID) yang terhubung dengan filter tingkat kematangan, filter peran, dan daftar akun terdaftar/aktif.
-   - Editor soal responsif (lega di layar kecil, dua kolom/terstruktur di layar besar) dengan dukungan tambah/hapus/ubah 2–5 opsi jawaban.
+   - Pencarian tunggal (nama, email, UID) yang terhubung dengan filter tingkat kematangan, filter peran, daftar akun terdaftar/aktif, serta tombol **Ekspor PDF** rekap semua hasil audit pengguna (mendukung pilihan cakupan *Terfilter* atau *Semua*).
+   - Editor soal responsif (lega di layar kecil, dua kolom/terstruktur di layar besar) dengan dukungan tambah/hapus/ubah 2–5 opsi jawaban; tampilan kartu vertikal & filter domain di Android serta Web Mobile, dan tabel penuh di Web Desktop.
 
 ---
 
@@ -69,8 +69,8 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis proyek UAS Mata Kuliah Keamanan
 - **Aplikasi Web (`web/`):** HTML5 + CSS3 responsif (HP, tablet, laptop, desktop; Light & Dark otomatis) + JavaScript ES Modules murni tanpa proses build npm, menggunakan Firebase Web SDK v11 melalui CDN resmi.
 - **Backend & Database:** Firebase Authentication dan Cloud Firestore (database bernama dari konfigurasi proyek).
 - **CI/CD & Publikasi:**
-  - GitHub Actions otomatis mempublikasikan folder `web/` ke **GitHub Pages** (`deploy-web.yml`).
-  - GitHub Actions membangun artefak APK Android (`build-apk.yml`).
+  - GitHub Actions otomatis mempublikasikan folder `web/` ke **GitHub Pages** (`.github/workflows/deploy-web.yml`) setiap kali ada pembaruan di cabang `main`.
+  - Build APK Android (Debug/Release) dilakukan melalui Gradle (`./gradlew :app:assembleDebug` / `./gradlew :app:assembleRelease`).
 
 ---
 
@@ -99,7 +99,7 @@ Menggunakan 3 koleksi utama dengan pembatasan jumlah dokumen (*limit*) pada selu
 
 - **Estetika *Enterprise Security Audit*:** Permukaan datar (*flat surface*), garis batas tipis tegas, tanpa kartu bertumpuk maupun dekorasi berlebihan, tipografi *Plus Jakarta Sans* & angka tabular *JetBrains Mono*.
 - **Kontras WCAG AA (≥ 4.5:1):** Seluruh kombinasi teks utama, teks sekunder, tombol, dan badge status kematangan (*Tinggi / Sedang / Rendah*) telah diverifikasi memiliki rasio kontras ≥ `4.5:1` di Mode Terang dan Mode Gelap pada Android maupun Web.
-- **Ergonomi & Responsivitas:** Target sentuh minimum `48dp` untuk seluruh kontrol interaktif Android, tata letak adaptif dari layar ponsel sempit hingga desktop lebar (`NavigationBar` ↔ `NavigationRail` di Android; grid adaptif 1–2 kolom di Web).
+- **Ergonomi, Keselarasan Lintas Platform & Responsivitas:** Target sentuh minimum `48dp` untuk seluruh kontrol interaktif Android, tata letak adaptif dari layar ponsel sempit hingga desktop lebar (`NavigationBar` ↔ `NavigationRail` di Android; sinkronisasi UI/UX Android ↔ Web Mobile pada `<= 820px` dengan tata letak Web Desktop `>= 821px` tetap terisolasi).
 
 ---
 
@@ -116,7 +116,7 @@ Menggunakan 3 koleksi utama dengan pembatasan jumlah dokumen (*limit*) pada selu
 
 ## 10. Alur Utama Pengguna
 
-Masuk / Daftar (Email atau Google) → Verifikasi Email (jika belum terverifikasi) → Dashboard (Ringkasan Kematangan Terakhir, Riwayat Penilaian, & Panel Admin bagi `role == "admin"`) → Kuesioner 5 Pilar (dengan konfirmasi keluar & timeout simpan 15 detik) → Halaman Hasil (Skor Total, Segel Integritas SHA-256 V2, Analisis Pilar, Grafik Domain, Rekomendasi Perbaikan, & Cetak/Simpan PDF) → Kembali ke Dashboard / Keluar.
+Masuk / Daftar (Email atau Google) → Verifikasi Email (jika belum terverifikasi) → Beranda (Ringkasan Kematangan Terakhir, Riwayat Penilaian, & Panel Admin bagi `role == "admin"`) → Kuesioner 5 Pilar (dengan konfirmasi keluar, tombol simpan muncul saat 100% terjawab, & timeout simpan 15 detik) → Halaman Hasil (Cetak/Simpan PDF, Skor Total, Analisis Pilar, Grafik Domain, Segel Integritas SHA-256 V2, & Rekomendasi Perbaikan) → Panel Admin / Navigasi Utama / Keluar.
 
 ---
 

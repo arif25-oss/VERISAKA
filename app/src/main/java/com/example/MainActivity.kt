@@ -37,11 +37,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -165,8 +165,8 @@ private enum class PrimaryNavTab(
         label = "Kuesioner",
         contentDescription = "Kuesioner",
         testTagName = "nav_questionnaire_tab",
-        selectedIcon = Icons.Filled.FactCheck,
-        unselectedIcon = Icons.Outlined.FactCheck
+        selectedIcon = Icons.AutoMirrored.Filled.FactCheck,
+        unselectedIcon = Icons.AutoMirrored.Outlined.FactCheck
     ),
     RESULT(
         label = "Hasil",
