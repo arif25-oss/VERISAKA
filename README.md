@@ -3,8 +3,8 @@
 **VERISAKA** (*Verification / Veritas* + *Saka Guru*) adalah aplikasi web evaluasi dan verifikasi tingkat kematangan keamanan informasi berbasis **5 Pilar ISO/IEC 27001**. Sistem ini dibangun sebagai **Single-Page Application (SPA) Web Murni** tanpa *bundler* npm, menggunakan **Firebase Authentication**, **Cloud Firestore (Named Database)**, **Firebase App Check (Google Cloud Fraud Defense / reCAPTCHA Enterprise)**, serta segel integritas kriptografi **SHA-256 V2** di sisi klien melalui Web Crypto API.
 
 > **Status Repositori & Arsip Android:**
-> - **Implementasi Aktif (Utama):** Aplikasi **Web Murni** pada folder `web/` (responsif Desktop & Mobile Browser, dipublikasikan otomatis ke GitHub Pages melalui `.github/workflows/deploy-web.yml`).
-> - **Arsip (Tidak Dimodifikasi):** Folder `app/`, `gradle/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, dan `gradlew` dipertahankan utuh murni sebagai **arsip proyek Android terdahulu** dan tidak menjadi bagian dari deployment Web aktif.
+> - **Cabang Utama (`main`):** Berfokus 100% pada **Aplikasi Web Murni (`web/`)** yang responsif Desktop & Mobile Browser dan dipublikasikan otomatis ke GitHub Pages melalui `.github/workflows/deploy-web.yml`.
+> - **Arsip Android (`archive/android-native`):** Kode sumber proyek Android native (Kotlin/Gradle) terdahulu disimpan utuh pada cabang terpisah **`archive/android-native`** agar cabang `main` tetap bersih khusus Web.
 
 ---
 
@@ -80,7 +80,7 @@ Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server
 | `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
 | `firestore.rules` & `firestore.test.js` | Aturan keamanan Firestore dan 4 skenario uji emulator (`@firebase/rules-unit-testing`). |
 | `docs/` | Dokumentasi akademis terverifikasi untuk penyusunan Laporan (`ARSITEKTUR-KEAMANAN.md`) dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
-| `app/` & berkas Gradle *(Arsip)* | Arsip kode sumber proyek Android terdahulu (disimpan utuh, tidak digunakan oleh layanan Web). |
+| Cabang `archive/android-native` *(Arsip)* | Cadangan utuh proyek Android native terdahulu pada cabang Git terpisah (tidak berada di cabang `main`). |
 
 ---
 

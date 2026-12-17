@@ -7,7 +7,7 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
 ## 1. Ringkasan Sistem & Ruang Lingkup
 
 - **Nama Sistem:** VERISAKA (*Verification / Veritas* + *Saka Guru*) — Aplikasi Web Verifikasi 5 Pilar Keamanan Informasi berbasis **ISO/IEC 27001**.
-- **Ruang Lingkup Pembahasan:** Implementasi **Aplikasi Web Murni (`web/`)** yang berjalan sebagai *Single-Page Application* (SPA) statis di browser Desktop maupun Mobile dan dipublikasikan melalui GitHub Pages. *(Berkas proyek Android pada folder `app/` merupakan arsip terdahulu dan tidak dibahas sebagai bagian dari layanan Web aktif).*
+- **Ruang Lingkup Pembahasan:** Implementasi **Aplikasi Web Murni (`web/`)** pada cabang `main` yang berjalan sebagai *Single-Page Application* (SPA) statis di browser Desktop maupun Mobile dan dipublikasikan melalui GitHub Pages. *(Berkas proyek Android terdahulu disimpan utuh sebagai arsip pada cabang terpisah `archive/android-native` dan tidak dibahas sebagai bagian dari layanan Web aktif).*
 - **Domain Evaluasi (5 Pilar × 4 Soal Bawaan = 20 Soal Pilihan Ganda A–E):**
   1. Kebijakan Keamanan (`default_01`–`default_04`)
   2. Akses dan Password (`default_05`–`default_08`)

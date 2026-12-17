@@ -1,6 +1,6 @@
 # PRD: VERISAKA — Aplikasi Web Verifikasi 5 Pilar Keamanan Informasi
 
-Dokumen Spesifikasi Produk dan Arsitektur Teknis **VERISAKA** (*Verification / Veritas* + *Saka Guru*), platform penilaian tingkat kematangan keamanan informasi berbasis **ISO/IEC 27001**. Dokumen ini sepenuhnya mengacu pada implementasi aktual **Aplikasi Web Murni (`web/`)** yang terhubung ke **Firebase Authentication**, **Cloud Firestore (Named Database)**, dan **Firebase App Check (reCAPTCHA Enterprise)**. Berkas Android lama tetap tersimpan utuh sebagai arsip di folder `app/`.
+Dokumen Spesifikasi Produk dan Arsitektur Teknis **VERISAKA** (*Verification / Veritas* + *Saka Guru*), platform penilaian tingkat kematangan keamanan informasi berbasis **ISO/IEC 27001**. Dokumen ini sepenuhnya mengacu pada implementasi aktual **Aplikasi Web Murni (`web/`)** yang terhubung ke **Firebase Authentication**, **Cloud Firestore (Named Database)**, dan **Firebase App Check (reCAPTCHA Enterprise)**. Berkas proyek Android terdahulu disimpan utuh pada cabang terpisah `archive/android-native`.
 
 ---
 
