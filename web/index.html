@@ -91,6 +91,7 @@
           Masuk dengan akun email terverifikasi atau akun Google Anda.
         </p>
 
+        <div id="auth-session-notice" class="alert alert-warn hidden" role="status"></div>
         <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
 
         <form id="auth-form" class="stack-md" novalidate>
@@ -277,43 +278,6 @@
           </div>
         </div>
 
-        <!-- Navigasi Desktop -->
-        <nav class="desktop-nav" aria-label="Navigasi Utama">
-          <button type="button" class="nav-link" data-route="dashboard">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="9" rx="1" />
-              <rect x="14" y="3" width="7" height="5" rx="1" />
-              <rect x="14" y="12" width="7" height="9" rx="1" />
-              <rect x="3" y="16" width="7" height="5" rx="1" />
-            </svg>
-            <span>Beranda</span>
-          </button>
-          <button type="button" class="nav-link" data-route="questionnaire">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M9 11l3 3L22 4" />
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-            </svg>
-            <span>Kuesioner</span>
-          </button>
-          <button type="button" class="nav-link" data-route="result">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M3 3v18h18" />
-              <path d="M7 16v-4" />
-              <path d="M12 16V8" />
-              <path d="M17 16v-6" />
-            </svg>
-            <span>Hasil</span>
-          </button>
-          <button id="nav-admin-desktop" type="button" class="nav-link hidden" data-route="admin">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M12 8v4" />
-              <path d="M12 16h.01" />
-            </svg>
-            <span>Panel Admin</span>
-          </button>
-        </nav>
-
         <div class="user-menu">
           <button id="btn-topbar-about" type="button" class="btn btn-ghost btn-sm" aria-label="Tentang VERISAKA">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -339,13 +303,52 @@
       </div>
     </header>
 
-    <!-- Konten Utama per Halaman -->
-    <main class="main-content">
-      <section id="view-dashboard" class="page-section hidden" aria-label="Beranda Penilaian"></section>
-      <section id="view-questionnaire" class="page-section hidden" aria-label="Kuesioner Audit"></section>
-      <section id="view-result" class="page-section hidden" aria-label="Hasil dan Laporan Audit"></section>
-      <section id="view-admin" class="page-section hidden" aria-label="Panel Admin"></section>
-    </main>
+    <!-- Kerangka Utama: Left Navigation Rail (Desktop/Tablet) + Konten Halaman -->
+    <div class="app-body">
+      <nav class="side-rail no-print" aria-label="Navigasi Utama">
+        <button type="button" class="rail-link" data-route="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="9" rx="1" />
+            <rect x="14" y="3" width="7" height="5" rx="1" />
+            <rect x="14" y="12" width="7" height="9" rx="1" />
+            <rect x="3" y="16" width="7" height="5" rx="1" />
+          </svg>
+          <span>Beranda</span>
+        </button>
+        <button type="button" class="rail-link" data-route="questionnaire">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>Kuesioner</span>
+        </button>
+        <button type="button" class="rail-link" data-route="result">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="M7 16v-4" />
+            <path d="M12 16V8" />
+            <path d="M17 16v-6" />
+          </svg>
+          <span>Hasil</span>
+        </button>
+        <button id="nav-admin-desktop" type="button" class="rail-link hidden" data-route="admin">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+          </svg>
+          <span>Admin</span>
+        </button>
+      </nav>
+
+      <!-- Konten Utama per Halaman -->
+      <main class="main-content">
+        <section id="view-dashboard" class="page-section hidden" aria-label="Beranda Penilaian"></section>
+        <section id="view-questionnaire" class="page-section hidden" aria-label="Kuesioner Audit"></section>
+        <section id="view-result" class="page-section hidden" aria-label="Hasil dan Laporan Audit"></section>
+        <section id="view-admin" class="page-section hidden" aria-label="Panel Admin"></section>
+      </main>
+    </div>
 
     <!-- Navigasi Bawah Khusus Mobile -->
     <nav class="mobile-nav no-print" aria-label="Navigasi Seluler">
@@ -541,6 +544,23 @@
           <button id="btn-send-reset" type="submit" class="btn btn-primary">Kirim Tautan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Peringatan Sesi Idle (Auto-Logout 1 Menit) -->
+  <div id="idle-warning-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="idle-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="idle-modal-title">Sesi Akan Berakhir</h2>
+      </div>
+      <p class="confirm-message">
+        Tidak ada aktivitas terdeteksi. Demi keamanan akun, Anda akan keluar otomatis dalam
+        <strong id="idle-countdown-sec" class="mono">15</strong> detik.
+      </p>
+      <div class="modal-actions mt-md">
+        <button id="btn-idle-logout" type="button" class="btn btn-outline">Keluar Sekarang</button>
+        <button id="btn-idle-stay" type="button" class="btn btn-primary">Tetap Masuk</button>
+      </div>
     </div>
   </div>
 

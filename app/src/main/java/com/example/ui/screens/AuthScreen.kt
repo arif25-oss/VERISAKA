@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -118,6 +119,8 @@ private enum class AuthBusyAction {
 @Composable
 fun AuthScreen(
     skipAutoSignIn: Boolean = false,
+    sessionNotice: String? = null,
+    onDismissSessionNotice: () -> Unit = {},
     onAuthSuccess: () -> Unit,
     onRegisteredUnverified: (verificationEmailSent: Boolean) -> Unit = {}
 ) {
@@ -180,6 +183,7 @@ fun AuthScreen(
         emailError = null
         passwordError = null
         confirmPasswordError = null
+        if (sessionNotice != null) onDismissSessionNotice()
     }
 
     /**
@@ -296,6 +300,7 @@ fun AuthScreen(
                             passwordError = passwordError,
                             confirmPasswordError = confirmPasswordError,
                             serverError = serverError,
+                            sessionNotice = sessionNotice,
                             busyAction = busyAction,
                             isBusy = isBusy,
                             onSelectTab = { nextTab ->
@@ -376,6 +381,7 @@ fun AuthScreen(
                             passwordError = passwordError,
                             confirmPasswordError = confirmPasswordError,
                             serverError = serverError,
+                            sessionNotice = sessionNotice,
                             busyAction = busyAction,
                             isBusy = isBusy,
                             onSelectTab = { nextTab ->
@@ -593,6 +599,7 @@ private fun AuthFormCard(
     passwordError: String?,
     confirmPasswordError: String?,
     serverError: String?,
+    sessionNotice: String?,
     busyAction: AuthBusyAction,
     isBusy: Boolean,
     onSelectTab: (Int) -> Unit,
@@ -643,6 +650,34 @@ private fun AuthFormCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (!sessionNotice.isNullOrBlank()) {
+            val auditColors = LocalAuditColors.current
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(auditColors.sedangContainer)
+                    .border(1.dp, auditColors.sedangText.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("auth_session_timeout_notice"),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = auditColors.sedangText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = sessionNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = auditColors.sedangText
+                )
+            }
+        }
 
         Spacer(Modifier.height(14.dp))
 

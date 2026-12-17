@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -39,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import android.content.ClipData
@@ -88,6 +86,7 @@ import kotlin.math.roundToInt
 fun ResultScreen(
     assessment: SecurityAssessment?,
     onExportFeedback: (String) -> Unit,
+    onStartAssessment: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -98,6 +97,7 @@ fun ResultScreen(
             .fillMaxSize()
             .widthIn(max = 840.dp)
     ) {
+        // Header ringkas bebas tombol kembali atas agar bagian atas tetap lega
         Surface(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, LocalAuditColors.current.border)
@@ -105,18 +105,9 @@ fun ResultScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Kembali"
-                    )
-                }
                 Text(
                     text = "Hasil Penilaian Keamanan",
                     style = MaterialTheme.typography.titleMedium,
@@ -129,21 +120,23 @@ fun ResultScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 EnterpriseCard {
                     Text(
-                        text = "Data Penilaian Tidak Tersedia",
+                        text = "Belum Ada Laporan Penilaian",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Silakan pilih salah satu riwayat penilaian atau mulai penilaian baru dari Dashboard.",
+                        text = "Anda belum memiliki riwayat penilaian. Mulai kuesioner 5 pilar untuk melihat skor kematangan dan rekomendasi keamanan.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(14.dp))
-                    OutlinedButton(
-                        onClick = onBack,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                    Button(
+                        onClick = onStartAssessment,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("result_start_assessment_button")
                     ) {
-                        Text("Kembali ke Dashboard")
+                        Text("Mulai Penilaian")
                     }
                 }
             }
@@ -277,38 +270,27 @@ fun ResultScreen(
                 }
             }
 
-            // Tombol Cetak / Simpan PDF
+            // Tombol Cetak / Simpan PDF penuh (navigasi Beranda sudah tersedia di bilah bawah/samping)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Button(
+                    onClick = {
+                        val launched = AuditPdfExporter.printOrSavePdf(context, assessment)
+                        if (!launched) {
+                            onExportFeedback("Layanan cetak PDF tidak tersedia pada perangkat ini.")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("export_pdf_button")
                 ) {
-                    Button(
-                        onClick = {
-                            val launched = AuditPdfExporter.printOrSavePdf(context, assessment)
-                            if (!launched) {
-                                onExportFeedback("Layanan cetak PDF tidak tersedia pada perangkat ini.")
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("export_pdf_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PictureAsPdf,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Cetak / Simpan PDF")
-                    }
-                    OutlinedButton(
-                        onClick = onBack,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Dashboard")
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Cetak / Simpan PDF")
                 }
             }
 

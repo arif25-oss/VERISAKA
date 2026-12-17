@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -42,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,7 +66,6 @@ import com.example.model.AuditQuestion
 import com.example.model.QuestionOption
 import com.example.model.SecurityDomain
 import com.example.model.UiState
-import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EnterpriseCard
 import com.example.ui.components.SectionErrorCard
 import com.example.ui.components.SectionLoadingCard
@@ -96,7 +93,6 @@ fun QuestionnaireScreen(
 ) {
     var selectedDomainFilter by remember { mutableIntStateOf(0) } // 0 = Semua domain
     var showValidationWarning by remember { mutableStateOf(false) }
-    var showExitConfirmDialog by remember { mutableStateOf(false) }
     var pendingScrollQuestionId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -105,71 +101,39 @@ fun QuestionnaireScreen(
     val totalCount = cappedQuestions.size
     val answeredCount = cappedQuestions.count { selectedAnswers.containsKey(it.id) }
 
-    val handleBackRequest: () -> Unit = {
-        if (answeredCount > 0 && !isSubmitting) {
-            showExitConfirmDialog = true
-        } else {
-            onBack()
-        }
-    }
-
-    BackHandler(onBack = handleBackRequest)
-
-    if (showExitConfirmDialog) {
-        ConfirmActionDialog(
-            title = "Keluar dari Kuesioner?",
-            message = "Anda sudah menjawab $answeredCount dari $totalCount pertanyaan. Progres yang belum dikirim akan hilang jika kembali ke Dashboard.",
-            confirmLabel = "Keluar",
-            isDestructive = true,
-            onConfirm = {
-                showExitConfirmDialog = false
-                onBack()
-            },
-            onDismiss = { showExitConfirmDialog = false }
-        )
-    }
+    BackHandler(onBack = onBack)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 840.dp)
     ) {
-        // Top header dengan tombol kembali & progres
+        // Header ringkas bebas tombol kembali atas agar bagian atas lebih lega & navigasi konsisten di bawah/samping
         Surface(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, LocalAuditColors.current.border)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = handleBackRequest,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("questionnaire_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Kembali ke Dashboard"
+                    Text(
+                        text = "Kuesioner Keamanan Informasi",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "$answeredCount / $totalCount",
+                        style = TabularScoreStyle.copy(
+                            fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Kuesioner Keamanan Informasi",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "$answeredCount dari $totalCount pertanyaan terjawab",
-                            style = TabularScoreStyle.copy(
-                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
+                    )
                 }
 
                 if (questionsState is UiState.Success && cappedQuestions.isNotEmpty()) {

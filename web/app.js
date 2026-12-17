@@ -20,6 +20,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -54,6 +55,17 @@ import {
 
 const NEUTRAL_PASSWORD_RESET_MESSAGE =
   "Jika alamat email terdaftar, tautan pengaturan ulang kata sandi telah dikirim ke kotak masuk Anda.";
+const SESSION_TIMEOUT_NOTICE =
+  "Sesi Anda berakhir otomatis setelah 1 menit tanpa aktivitas demi keamanan akun. Silakan masuk kembali.";
+
+const LIMIT_QUESTIONS = 50;
+const LIMIT_USER_ASSESSMENTS = 50;
+const LIMIT_ADMIN_ASSESSMENTS = 100;
+const LIMIT_ADMIN_USERS = 200;
+
+const SESSION_IDLE_TIMEOUT_MS = 60_000;
+const SESSION_IDLE_WARNING_MS = 45_000;
+const ACTIVITY_THROTTLE_MS = 800;
 
 /** State reaktif terpusat di memori klien. */
 const appState = {
@@ -126,6 +138,7 @@ const dom = {
   btnTogglePassword: document.getElementById("btn-toggle-password"),
   btnAuthSubmit: document.getElementById("btn-auth-submit"),
   btnGoogleSignIn: document.getElementById("btn-google-signin"),
+  authSessionNotice: document.getElementById("auth-session-notice"),
   authError: document.getElementById("auth-error"),
 
   resetPasswordModal: document.getElementById("reset-password-modal"),
@@ -175,6 +188,11 @@ const dom = {
   btnCloseAboutModal: document.getElementById("btn-close-about-modal"),
   btnAboutOk: document.getElementById("btn-about-ok"),
 
+  idleWarningModal: document.getElementById("idle-warning-modal"),
+  idleCountdownSec: document.getElementById("idle-countdown-sec"),
+  btnIdleStay: document.getElementById("btn-idle-stay"),
+  btnIdleLogout: document.getElementById("btn-idle-logout"),
+
   toastContainer: document.getElementById("toast-container")
 };
 
@@ -187,6 +205,27 @@ let resetPasswordCooldown = 0;
 let resetPasswordTimer = null;
 let isSendingReset = false;
 let integrityCheckSeq = 0;
+let verifiedSessionUid = null;
+
+/** Registry listener real-time Firestore agar selalu bersih saat logout atau perubahan peran. */
+const activeListeners = {
+  profile: null,
+  questions: null,
+  history: null,
+  adminRecap: null,
+  adminUsers: null
+};
+
+/** State penjaga sesi idle 1 menit (60 detik) untuk Pengguna & Admin. */
+const idleGuard = {
+  active: false,
+  warningVisible: false,
+  lastActivityAt: Date.now(),
+  lastThrottledMoveAt: 0,
+  intervalId: null,
+  loggingOut: false,
+  pendingTimeoutNotice: false
+};
 
 // =========================================================================
 // VERIFIKASI EMAIL, RESET SANDI & UTILITAS UI FORM AUTENTIKASI
@@ -335,6 +374,112 @@ function setAuthError(message) {
   }
 }
 
+/** Menampilkan atau menyembunyikan informasi pengakhiran sesi otomatis pada halaman Auth. */
+function setAuthSessionNotice(message) {
+  if (!dom.authSessionNotice) return;
+  if (!message) {
+    dom.authSessionNotice.textContent = "";
+    dom.authSessionNotice.classList.add("hidden");
+  } else {
+    dom.authSessionNotice.textContent = message;
+    dom.authSessionNotice.classList.remove("hidden");
+  }
+}
+
+// =========================================================================
+// PENJAGA SESI IDLE 1 MENIT (AUTO-LOGOUT OTOMATIS PENGGUNA & ADMIN)
+// =========================================================================
+
+/** Menutup semua modal terbuka saat sesi berakhir karena idle atau logout. */
+function closeAllModals() {
+  closeConfirmModal();
+  closeQuestionModal();
+  dom.aboutModal?.classList.add("hidden");
+  dom.resetPasswordModal?.classList.add("hidden");
+  dom.idleWarningModal?.classList.add("hidden");
+  idleGuard.warningVisible = false;
+}
+
+/** Menutup modal peringatan sesi idle dan mereset timer ke 60 detik penuh. */
+function resetIdleActivityTimer(force = false) {
+  if (!idleGuard.active) return;
+  if (!force && idleGuard.warningVisible) return;
+  idleGuard.lastActivityAt = Date.now();
+  if (idleGuard.warningVisible) {
+    idleGuard.warningVisible = false;
+    dom.idleWarningModal?.classList.add("hidden");
+  }
+}
+
+/** Mengeluarkan akun secara resmi ketika batas idle 1 menit tercapai. */
+async function triggerIdleLogout(showTimeoutNotice = true) {
+  if (idleGuard.loggingOut) return;
+  idleGuard.loggingOut = true;
+  idleGuard.pendingTimeoutNotice = Boolean(showTimeoutNotice);
+  stopIdleSessionGuard();
+  stopAllListeners();
+  closeAllModals();
+  pendingRegisterName = "";
+  startVerifyResendCooldown(0);
+  setVerifyFeedback("");
+  try {
+    await signOut(auth);
+  } catch {
+    /* Tetap tampilkan layar login bila sesi sudah berakhir di sisi klien */
+  } finally {
+    idleGuard.loggingOut = false;
+  }
+}
+
+/** Memeriksa selisih waktu sejak interaksi terakhir dan memicu peringatan atau auto-logout. */
+function evaluateIdleSession() {
+  if (!idleGuard.active || idleGuard.loggingOut) return;
+  const elapsed = Date.now() - idleGuard.lastActivityAt;
+  const remainingMs = SESSION_IDLE_TIMEOUT_MS - elapsed;
+
+  if (remainingMs <= 0) {
+    triggerIdleLogout(true);
+    return;
+  }
+
+  if (elapsed >= SESSION_IDLE_WARNING_MS) {
+    const secsLeft = Math.max(1, Math.min(15, Math.ceil(remainingMs / 1000)));
+    if (dom.idleCountdownSec) {
+      dom.idleCountdownSec.textContent = String(secsLeft);
+    }
+    if (!idleGuard.warningVisible) {
+      idleGuard.warningVisible = true;
+      dom.idleWarningModal?.classList.remove("hidden");
+    }
+  } else if (idleGuard.warningVisible) {
+    idleGuard.warningVisible = false;
+    dom.idleWarningModal?.classList.add("hidden");
+  }
+}
+
+/** Mengaktifkan pengawas sesi idle 1 menit saat akun terautentikasi aktif. */
+function startIdleSessionGuard() {
+  idleGuard.active = true;
+  idleGuard.warningVisible = false;
+  idleGuard.lastActivityAt = Date.now();
+  dom.idleWarningModal?.classList.add("hidden");
+  if (idleGuard.intervalId) {
+    clearInterval(idleGuard.intervalId);
+  }
+  idleGuard.intervalId = setInterval(evaluateIdleSession, 500);
+}
+
+/** Menghentikan pengawas sesi idle saat kembali ke halaman Masuk (Login). */
+function stopIdleSessionGuard() {
+  idleGuard.active = false;
+  idleGuard.warningVisible = false;
+  if (idleGuard.intervalId) {
+    clearInterval(idleGuard.intervalId);
+    idleGuard.intervalId = null;
+  }
+  dom.idleWarningModal?.classList.add("hidden");
+}
+
 /** Mengaktifkan / menonaktifkan tombol form saat proses autentikasi berlangsung. */
 function setAuthBusy(busy) {
   dom.btnAuthSubmit.disabled = busy;
@@ -428,6 +573,7 @@ function setAuthMode(mode) {
   }
   dom.btnAuthSubmit.textContent = isRegister ? "Daftar Akun Baru" : "Masuk ke Sistem";
   setAuthError("");
+  setAuthSessionNotice("");
   clearAllFieldErrors();
   updatePasswordChecklistUi();
 }
@@ -436,25 +582,90 @@ function setAuthMode(mode) {
 // SINKRONISASI DATA FIRESTORE (PROFIL, SOAL, RIWAYAT, REKAP & AKUN ADMIN)
 // =========================================================================
 
+/** Menghentikan satu listener Firestore tertentu dengan aman. */
+function stopListener(key) {
+  const unsub = activeListeners[key];
+  if (typeof unsub === "function") {
+    try {
+      unsub();
+    } catch {
+      /* Abaikan error unsubscribe saat sesi sudah tertutup */
+    }
+  }
+  activeListeners[key] = null;
+}
+
+/** Menghentikan seluruh listener khusus Admin (rekap penilaian & daftar akun). */
+function stopAdminListeners() {
+  stopListener("adminRecap");
+  stopListener("adminUsers");
+  appState.adminAssessments = [];
+  appState.adminUsers = [];
+  appState.adminRecapLoading = false;
+  appState.adminRecapError = null;
+  appState.adminUsersLoading = false;
+  appState.adminUsersError = null;
+}
+
+/** Menghentikan seluruh listener real-time Firestore ketika pengguna logout atau berganti akun. */
+function stopAllListeners() {
+  stopListener("profile");
+  stopListener("questions");
+  stopListener("history");
+  stopAdminListeners();
+}
+
 /**
- * Memastikan dokumen profil di koleksi `users/{uid}` tersedia sesuai aturan firestore.rules.
- * Peran (`role`) murni bersumber dari dokumen Firestore (selalu `"pengguna"` saat registrasi baru,
- * tanpa email admin hardcoded di kode klien).
+ * Memastikan dokumen profil di koleksi `users/{uid}` tersedia dan sinkron dengan akun Firebase Auth aktif.
+ * Menyelaraskan perubahan nama/email saat login ulang tanpa pernah menyentuh field `role` (patuh firestore.rules).
  */
 async function ensureUserProfile(firebaseUser, explicitName = "") {
   const userRef = doc(db, "users", firebaseUser.uid);
   const snap = await getDoc(userRef);
 
   const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
+  const safeEmail = sanitizeText(normalizedEmail || "pengguna@verisaka.app", 160);
+  const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna VERISAKA";
+  const resolvedExplicitName = sanitizeText(explicitName || firebaseUser.displayName || "", 100);
+  const cleanFallbackName = sanitizeText(fallbackName, 100) || "Pengguna VERISAKA";
 
   if (snap.exists()) {
-    return snap.data();
+    const existing = snap.data() || {};
+    const existingNama = sanitizeText(existing.nama || "", 100);
+    const existingEmail = String(existing.email || "").trim().toLowerCase();
+
+    const nextName =
+      resolvedExplicitName && existingNama !== resolvedExplicitName
+        ? resolvedExplicitName
+        : existingNama || cleanFallbackName;
+    const nextEmail = normalizedEmail && existingEmail !== normalizedEmail ? safeEmail : existing.email || safeEmail;
+
+    const updates = {};
+    if (nextName && nextName !== existing.nama) {
+      updates.nama = nextName;
+    }
+    if (normalizedEmail && nextEmail !== existing.email) {
+      updates.email = nextEmail;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      updates.updatedAt = serverTimestamp();
+      try {
+        await updateDoc(userRef, updates);
+      } catch {
+        /* Tetap gunakan data profil yang tersedia bila pembaruan opsional terkendala jaringan */
+      }
+      return {
+        ...existing,
+        nama: nextName,
+        email: nextEmail
+      };
+    }
+
+    return existing;
   }
 
-  const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna VERISAKA";
-  const cleanName = sanitizeText(explicitName || firebaseUser.displayName || fallbackName, 100) || "Pengguna VERISAKA";
-  const safeEmail = sanitizeText(normalizedEmail || "pengguna@verisaka.app", 160);
-
+  const cleanName = resolvedExplicitName || cleanFallbackName;
   const payload = {
     userId: firebaseUser.uid,
     nama: cleanName,
@@ -468,121 +679,200 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
   return payload;
 }
 
-/** Mengambil bank pertanyaan dari Firestore; fallback ke 20 soal bawaan jika kosong. */
-async function loadQuestions() {
+/** Mengamati perubahan profil pengguna secara real-time (termasuk aktivasi/pencabutan peran Admin). */
+function subscribeUserProfile(uid) {
+  stopListener("profile");
+  const userRef = doc(db, "users", uid);
+  activeListeners.profile = onSnapshot(
+    userRef,
+    (snapshot) => {
+      if (!appState.user || appState.user.uid !== uid) return;
+      if (snapshot.exists()) {
+        const nextProfile = snapshot.data();
+        const wasAdmin = appState.profile?.role === "admin";
+        const isNowAdmin = nextProfile?.role === "admin";
+        appState.profile = nextProfile;
+        syncHeaderUi();
+
+        if (isNowAdmin && !activeListeners.adminRecap) {
+          subscribeAdminRecap();
+          subscribeAdminUsers();
+        } else if (!isNowAdmin && (wasAdmin || activeListeners.adminRecap || activeListeners.adminUsers)) {
+          stopAdminListeners();
+          if (appState.route === "admin") {
+            navigateTo("dashboard", { force: true });
+            return;
+          }
+        }
+        renderActivePage();
+      }
+    },
+    () => {
+      /* Pertahankan profil yang sudah tersinkron saat koneksi sementara terputus */
+    }
+  );
+}
+
+/** Mengamati bank pertanyaan secara real-time (batas 50 soal); fallback ke 20 soal bawaan jika kosong. */
+function subscribeQuestions() {
+  stopListener("questions");
   appState.questionsLoading = true;
   appState.questionsError = null;
   renderActivePage();
 
-  try {
-    const qRef = query(collection(db, "questions"), orderBy("urutan", "asc"), limit(50));
-    const snapshot = await getDocs(qRef);
-    const loaded = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-    if (loaded.length === 0) {
-      appState.questions = [...DEFAULT_QUESTIONS];
-      appState.usingStarterFallback = true;
-    } else {
-      appState.questions = loaded.sort(
-        (a, b) => Number(a.domainId) - Number(b.domainId) || Number(a.urutan) - Number(b.urutan)
-      );
-      appState.usingStarterFallback = false;
+  const qRef = query(collection(db, "questions"), orderBy("urutan", "asc"), limit(LIMIT_QUESTIONS));
+  activeListeners.questions = onSnapshot(
+    qRef,
+    (snapshot) => {
+      const loaded = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (loaded.length === 0) {
+        appState.questions = [...DEFAULT_QUESTIONS];
+        appState.usingStarterFallback = true;
+      } else {
+        appState.questions = loaded.sort(
+          (a, b) => Number(a.domainId) - Number(b.domainId) || Number(a.urutan) - Number(b.urutan)
+        );
+        appState.usingStarterFallback = false;
+      }
+      appState.questionsLoading = false;
+      appState.questionsError = null;
+      renderActivePage({ animateCards: false });
+    },
+    (err) => {
+      appState.questionsError = translateFirebaseError(err);
+      if (appState.questions.length === 0) {
+        appState.questions = [...DEFAULT_QUESTIONS];
+        appState.usingStarterFallback = true;
+      }
+      appState.questionsLoading = false;
+      renderActivePage();
     }
-  } catch (err) {
-    appState.questionsError = translateFirebaseError(err);
-    if (appState.questions.length === 0) {
-      appState.questions = [...DEFAULT_QUESTIONS];
-      appState.usingStarterFallback = true;
-    }
-  } finally {
-    appState.questionsLoading = false;
-    renderActivePage();
-  }
+  );
 }
 
-/** Mengambil riwayat penilaian milik pengguna yang sedang login. */
-async function loadUserHistory() {
-  if (!appState.user) return;
+/** Menyinkronkan daftar riwayat pribadi dari snapshot dan memastikan laporan aktif selalu valid. */
+function applyUserHistorySnapshot(items) {
+  appState.history = items;
+  appState.historyLoading = false;
+  appState.historyError = null;
+
+  if (!appState.activeAssessment && items.length > 0) {
+    appState.activeAssessment = items[0];
+    appState.activeAssessmentIntegrity = null;
+  } else if (appState.activeAssessment?.id) {
+    const updatedOwn = items.find((item) => item.id === appState.activeAssessment.id);
+    if (updatedOwn) {
+      appState.activeAssessment = updatedOwn;
+    } else if (
+      appState.activeAssessment.userId === appState.user?.uid &&
+      !appState.adminAssessments.some((a) => a.id === appState.activeAssessment.id)
+    ) {
+      appState.activeAssessment = items[0] || null;
+      appState.activeAssessmentIntegrity = null;
+    }
+  }
+  renderActivePage();
+}
+
+/** Mengamati riwayat penilaian pribadi secara real-time (batas 50 dokumen terbaru, identik dengan Android). */
+function subscribeUserHistory(uid, useFallbackQuery = false) {
+  if (!uid) return;
+  stopListener("history");
   appState.historyLoading = true;
   appState.historyError = null;
   renderActivePage();
 
-  try {
-    const qRef = query(
-      collection(db, "assessments"),
-      where("userId", "==", appState.user.uid),
-      orderBy("createdAt", "desc"),
-      limit(30)
-    );
-    const snapshot = await getDocs(qRef);
-    appState.history = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-    if (!appState.activeAssessment && appState.history.length > 0) {
-      appState.activeAssessment = appState.history[0];
-    }
-  } catch (err) {
-    // Fallback query tanpa orderBy bila index komposit belum siap di proyek baru
-    try {
-      const fallbackRef = query(
+  const qRef = useFallbackQuery
+    ? query(collection(db, "assessments"), where("userId", "==", uid), limit(LIMIT_USER_ASSESSMENTS))
+    : query(
         collection(db, "assessments"),
-        where("userId", "==", appState.user.uid),
-        limit(30)
+        where("userId", "==", uid),
+        orderBy("createdAt", "desc"),
+        limit(LIMIT_USER_ASSESSMENTS)
       );
-      const snap = await getDocs(fallbackRef);
-      appState.history = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-    } catch {
+
+  activeListeners.history = onSnapshot(
+    qRef,
+    (snapshot) => {
+      if (!appState.user || appState.user.uid !== uid) return;
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (useFallbackQuery) {
+        list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      }
+      applyUserHistorySnapshot(list);
+    },
+    (err) => {
+      if (!useFallbackQuery) {
+        // Fallback otomatis tanpa orderBy bila index komposit belum tersedia
+        subscribeUserHistory(uid, true);
+        return;
+      }
       appState.historyError = translateFirebaseError(err);
+      appState.historyLoading = false;
+      renderActivePage();
     }
-  } finally {
-    appState.historyLoading = false;
-    renderActivePage();
-  }
+  );
 }
 
-/** Mengambil seluruh data penilaian semua pengguna (khusus role admin). */
-async function loadAdminRecap() {
+/** Mengamati rekap seluruh penilaian pengguna secara real-time (khusus peran Admin, batas 100 terbaru). */
+function subscribeAdminRecap() {
   if (appState.profile?.role !== "admin") return;
+  stopListener("adminRecap");
   appState.adminRecapLoading = true;
   appState.adminRecapError = null;
   renderActivePage();
 
-  try {
-    const qRef = query(collection(db, "assessments"), orderBy("createdAt", "desc"), limit(100));
-    const snapshot = await getDocs(qRef);
-    appState.adminAssessments = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch (err) {
-    appState.adminRecapError = translateFirebaseError(err);
-  } finally {
-    appState.adminRecapLoading = false;
-    renderActivePage();
-  }
+  const qRef = query(
+    collection(db, "assessments"),
+    orderBy("createdAt", "desc"),
+    limit(LIMIT_ADMIN_ASSESSMENTS)
+  );
+  activeListeners.adminRecap = onSnapshot(
+    qRef,
+    (snapshot) => {
+      appState.adminAssessments = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      appState.adminRecapLoading = false;
+      appState.adminRecapError = null;
+      renderActivePage();
+    },
+    (err) => {
+      appState.adminRecapError = translateFirebaseError(err);
+      appState.adminRecapLoading = false;
+      renderActivePage();
+    }
+  );
 }
 
-/** Mengambil daftar seluruh akun pengguna & admin terdaftar/aktif (khusus role admin). */
-async function loadAdminUsers() {
+/** Mengamati daftar akun pengguna & admin secara real-time (khusus peran Admin, batas 200 akun). */
+function subscribeAdminUsers() {
   if (appState.profile?.role !== "admin") return;
+  stopListener("adminUsers");
   appState.adminUsersLoading = true;
   appState.adminUsersError = null;
   renderActivePage();
 
-  try {
-    const qRef = query(collection(db, "users"), limit(200));
-    const snapshot = await getDocs(qRef);
-    const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-    list.sort((a, b) => {
-      const aAdmin = String(a.role || "").toLowerCase() === "admin" ? 1 : 0;
-      const bAdmin = String(b.role || "").toLowerCase() === "admin" ? 1 : 0;
-      if (bAdmin !== aAdmin) return bAdmin - aAdmin;
-      return String(a.nama || "").toLowerCase().localeCompare(String(b.nama || "").toLowerCase());
-    });
-    appState.adminUsers = list;
-  } catch (err) {
-    appState.adminUsersError = translateFirebaseError(err);
-  } finally {
-    appState.adminUsersLoading = false;
-    renderActivePage();
-  }
+  const qRef = query(collection(db, "users"), limit(LIMIT_ADMIN_USERS));
+  activeListeners.adminUsers = onSnapshot(
+    qRef,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => {
+        const aAdmin = String(a.role || "").toLowerCase() === "admin" ? 1 : 0;
+        const bAdmin = String(b.role || "").toLowerCase() === "admin" ? 1 : 0;
+        if (bAdmin !== aAdmin) return bAdmin - aAdmin;
+        return String(a.nama || "").toLowerCase().localeCompare(String(b.nama || "").toLowerCase());
+      });
+      appState.adminUsers = list;
+      appState.adminUsersLoading = false;
+      appState.adminUsersError = null;
+      renderActivePage();
+    },
+    (err) => {
+      appState.adminUsersError = translateFirebaseError(err);
+      appState.adminUsersLoading = false;
+      renderActivePage();
+    }
+  );
 }
 
 /** Menyimpan hasil pengisian kuesioner ke Firestore dan membuka halaman Hasil. */
@@ -658,11 +948,6 @@ async function handleSubmitAssessment() {
     appState.activeDomainId = 1;
     showToast("Penilaian berhasil disimpan dengan segel SHA-256 V2.");
     navigateTo("result", { force: true });
-
-    await loadUserHistory();
-    if (appState.profile?.role === "admin") {
-      await loadAdminRecap();
-    }
   } catch (err) {
     showToast(translateFirebaseError(err));
   } finally {
@@ -684,7 +969,6 @@ async function handleSeedDefaultQuestions() {
 
     if (missingQuestions.length === 0) {
       showToast("Seluruh 20 soal standar sudah tersedia di Firestore.");
-      await loadQuestions();
       return;
     }
 
@@ -704,7 +988,6 @@ async function handleSeedDefaultQuestions() {
     }
     await batch.commit();
     showToast(`${missingQuestions.length} soal standar berhasil dimuat ke Firestore.`);
-    await loadQuestions();
   } catch (err) {
     showToast(translateFirebaseError(err));
   } finally {
@@ -907,6 +1190,11 @@ function navigateTo(route, options = {}) {
     return;
   }
 
+  if (route === "result" && !appState.activeAssessment && appState.history.length > 0) {
+    appState.activeAssessment = appState.history[0];
+    appState.activeAssessmentIntegrity = null;
+  }
+
   appState.route = route;
 
   document.querySelectorAll("[data-route]").forEach((btn) => {
@@ -1002,13 +1290,13 @@ async function handleAppClick(event) {
   } else if (action === "goto-dashboard") {
     navigateTo("dashboard");
   } else if (action === "retry-history") {
-    await loadUserHistory();
+    if (appState.user) subscribeUserHistory(appState.user.uid);
   } else if (action === "retry-questions") {
-    await loadQuestions();
+    subscribeQuestions();
   } else if (action === "retry-admin-recap") {
-    await loadAdminRecap();
+    subscribeAdminRecap();
   } else if (action === "retry-admin-users") {
-    await loadAdminUsers();
+    subscribeAdminUsers();
   } else if (action === "toggle-admin-filter") {
     appState.adminFilterMenuOpen = !appState.adminFilterMenuOpen;
     renderActivePage();
@@ -1108,7 +1396,6 @@ async function handleAppClick(event) {
         try {
           await deleteDoc(doc(db, "questions", id));
           showToast("Pertanyaan berhasil dihapus.");
-          await loadQuestions();
         } catch (err) {
           showToast(translateFirebaseError(err));
         }
@@ -1126,9 +1413,9 @@ async function handleAppClick(event) {
           await deleteDoc(doc(db, "assessments", id));
           if (appState.activeAssessment?.id === id) {
             appState.activeAssessment = null;
+            appState.activeAssessmentIntegrity = null;
           }
           showToast("Riwayat penilaian berhasil dihapus.");
-          await Promise.all([loadAdminRecap(), loadUserHistory()]);
         } catch (err) {
           showToast(translateFirebaseError(err));
         }
@@ -1193,9 +1480,10 @@ function bindStaticEvents() {
   dom.authForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     setAuthError("");
+    setAuthSessionNotice("");
     clearAllFieldErrors();
 
-    const email = dom.inputEmail.value.trim();
+    const email = dom.inputEmail.value.trim().toLowerCase();
     const password = dom.inputPassword.value;
     const confirmPassword = dom.inputConfirmPassword?.value || "";
     const nama = dom.inputName.value.trim();
@@ -1306,7 +1594,7 @@ function bindStaticEvents() {
   dom.resetPasswordForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isSendingReset || resetPasswordCooldown > 0) return;
-    const targetEmail = (dom.inputResetEmail?.value || "").trim();
+    const targetEmail = (dom.inputResetEmail?.value || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
       setResetFeedback("Masukkan alamat email yang valid.", "error");
       return;
@@ -1388,6 +1676,9 @@ function bindStaticEvents() {
   });
 
   dom.btnVerifyLogout?.addEventListener("click", async () => {
+    idleGuard.pendingTimeoutNotice = false;
+    stopIdleSessionGuard();
+    stopAllListeners();
     pendingRegisterName = "";
     startVerifyResendCooldown(0);
     setVerifyFeedback("");
@@ -1396,9 +1687,44 @@ function bindStaticEvents() {
   });
 
   dom.btnLogout.addEventListener("click", async () => {
+    idleGuard.pendingTimeoutNotice = false;
+    stopIdleSessionGuard();
+    stopAllListeners();
     pendingRegisterName = "";
     await signOut(auth);
     showToast("Anda telah keluar.");
+  });
+
+  // Tombol modal peringatan sesi idle 1 menit & pelacak interaksi global
+  dom.btnIdleStay?.addEventListener("click", () => {
+    resetIdleActivityTimer(true);
+  });
+  dom.btnIdleLogout?.addEventListener("click", () => {
+    triggerIdleLogout(false);
+  });
+
+  const handleGlobalInteraction = () => {
+    resetIdleActivityTimer(false);
+  };
+  ["pointerdown", "keydown", "click", "touchstart", "scroll"].forEach((evtName) => {
+    window.addEventListener(evtName, handleGlobalInteraction, { passive: true });
+  });
+  window.addEventListener(
+    "mousemove",
+    () => {
+      const now = Date.now();
+      if (now - idleGuard.lastThrottledMoveAt >= ACTIVITY_THROTTLE_MS) {
+        idleGuard.lastThrottledMoveAt = now;
+        resetIdleActivityTimer(false);
+      }
+    },
+    { passive: true }
+  );
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) evaluateIdleSession();
+  });
+  window.addEventListener("focus", () => {
+    evaluateIdleSession();
   });
 
   document.querySelectorAll("[data-route]").forEach((btn) => {
@@ -1448,7 +1774,9 @@ function bindStaticEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (dom.resetPasswordModal && !dom.resetPasswordModal.classList.contains("hidden") && !isSendingReset) {
+      if (idleGuard.warningVisible) {
+        resetIdleActivityTimer(true);
+      } else if (dom.resetPasswordModal && !dom.resetPasswordModal.classList.contains("hidden") && !isSendingReset) {
         dom.resetPasswordModal.classList.add("hidden");
       } else if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) {
         closeAboutModal();
@@ -1627,7 +1955,6 @@ function bindStaticEvents() {
         showToast("Pertanyaan baru berhasil ditambahkan.");
       }
       closeQuestionModal();
-      await loadQuestions();
     } catch (err) {
       dom.questionFormError.textContent = translateFirebaseError(err);
       dom.questionFormError.classList.remove("hidden");
@@ -1637,9 +1964,14 @@ function bindStaticEvents() {
   });
 }
 
-/** Membuka shell utama aplikasi setelah pengguna dipastikan login & email terverifikasi. */
+/** Membuka shell utama aplikasi dan mengaktifkan listener real-time setelah pengguna terverifikasi. */
 async function enterVerifiedApp(firebaseUser) {
+  if (verifiedSessionUid === firebaseUser.uid && activeListeners.profile) {
+    return;
+  }
+  verifiedSessionUid = firebaseUser.uid;
   appState.user = firebaseUser;
+  setAuthSessionNotice("");
   const explicitName = pendingRegisterName;
   pendingRegisterName = "";
 
@@ -1659,24 +1991,33 @@ async function enterVerifiedApp(firebaseUser) {
   dom.authView.classList.add("hidden");
   dom.verifyEmailView?.classList.add("hidden");
   dom.appShell.classList.remove("hidden");
-  navigateTo("dashboard");
+  navigateTo("dashboard", { force: true });
 
-  // Jalankan pemuatan data per bagian secara paralel & terisolasi
-  loadQuestions();
-  loadUserHistory();
+  // Aktifkan seluruh listener real-time terisolasi dan penjaga sesi idle 1 menit
+  startIdleSessionGuard();
+  subscribeUserProfile(firebaseUser.uid);
+  subscribeQuestions();
+  subscribeUserHistory(firebaseUser.uid);
   if (appState.profile?.role === "admin") {
-    loadAdminRecap();
-    loadAdminUsers();
+    subscribeAdminRecap();
+    subscribeAdminUsers();
   }
 }
 
-/** Pemantau sesi autentikasi Firebase utama dengan penahanan verifikasi email. */
+/** Pemantau sesi autentikasi Firebase utama dengan penahanan verifikasi email dan auto-logout idle 1 menit. */
 function initAuthListener() {
   onAuthStateChanged(auth, async (firebaseUser) => {
     dom.bootScreen.classList.add("hidden");
     setAuthBusy(false);
 
     if (!firebaseUser) {
+      const showTimeoutMsg = idleGuard.pendingTimeoutNotice;
+      idleGuard.pendingTimeoutNotice = false;
+      verifiedSessionUid = null;
+      stopIdleSessionGuard();
+      stopAllListeners();
+      closeAllModals();
+
       appState.user = null;
       appState.profile = null;
       appState.history = [];
@@ -1693,10 +2034,13 @@ function initAuthListener() {
       dom.appShell.classList.add("hidden");
       dom.verifyEmailView?.classList.add("hidden");
       dom.authView.classList.remove("hidden");
+      setAuthSessionNotice(showTimeoutMsg ? SESSION_TIMEOUT_NOTICE : "");
       return;
     }
 
     if (!isUserEmailVerified(firebaseUser)) {
+      verifiedSessionUid = null;
+      stopAllListeners();
       appState.user = firebaseUser;
       appState.profile = null;
       if (dom.verifyEmailTarget) {
@@ -1706,6 +2050,7 @@ function initAuthListener() {
       dom.appShell.classList.add("hidden");
       dom.authView.classList.add("hidden");
       dom.verifyEmailView?.classList.remove("hidden");
+      startIdleSessionGuard();
       return;
     }
 
