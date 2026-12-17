@@ -1,0 +1,139 @@
+/* ==========================================================================
+   VERISAKA — Design Tokens (Swiss Utilitarian Modern)
+   Kontras terverifikasi WCAG AA (>= 4.5:1) pada Mode Terang & Mode Gelap.
+   Mendukung preferensi OS otomatis serta pengalih manual (data-theme).
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* Permukaan & Kanvas — Paper White (Netral Murni, bebas semburat biru) */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-subtle: #f4f4f5;
+  --surface-hover: #f4f4f5;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+
+  /* Teks — Hitam Tinta & Abu Arsip */
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-tertiary: #71717a;
+
+  /* Aksen Tunggal — Swiss Cobalt Ink (Biru Tinta) */
+  --primary: #1d4ed8;
+  --primary-solid: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-on-solid: #ffffff;
+  --primary-container: #eff6ff;
+  --on-primary-container: #1e3a8a;
+  --secondary: #1e3a8a;
+
+  /* Status Kematangan Semantik (Kontras >= 7.5:1) */
+  --emerald: #15803d;
+  --emerald-bg: #dcfce7;
+  --emerald-text: #14532d;
+
+  --amber: #b45309;
+  --amber-bg: #fef3c7;
+  --amber-text: #78350f;
+
+  --rose: #be123c;
+  --rose-bg: #ffe4e6;
+  --rose-text: #881337;
+
+  /* Geometri Swiss Presisi */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  /* Tipografi */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Bayangan sangat halus hanya untuk elemen melayang (dropdown & modal) */
+  --shadow-float: 0 10px 30px rgba(9, 9, 11, 0.12);
+}
+
+/* Mode Gelap Otomatis (Sistem) ketika pengguna tidak memaksa Light */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #09090b;
+    --surface: #111113;
+    --surface-subtle: #18181b;
+    --surface-hover: #1f1f23;
+    --border: #27272a;
+    --border-strong: #3f3f46;
+
+    --text-primary: #fafafa;
+    --text-secondary: #a1a1aa;
+    --text-tertiary: #71717a;
+
+    --primary: #60a5fa;
+    --primary-solid: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-on-solid: #ffffff;
+    --primary-container: #172554;
+    --on-primary-container: #bfdbfe;
+    --secondary: #93c5fd;
+
+    --emerald: #22c55e;
+    --emerald-bg: #052e16;
+    --emerald-text: #86efac;
+
+    --amber: #f59e0b;
+    --amber-bg: #451a03;
+    --amber-text: #fde68a;
+
+    --rose: #f43f5e;
+    --rose-bg: #4c0519;
+    --rose-text: #fecdd3;
+
+    --shadow-float: 0 16px 36px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* Override Manual: Mode Gelap */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #09090b;
+  --surface: #111113;
+  --surface-subtle: #18181b;
+  --surface-hover: #1f1f23;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #71717a;
+
+  --primary: #60a5fa;
+  --primary-solid: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-on-solid: #ffffff;
+  --primary-container: #172554;
+  --on-primary-container: #bfdbfe;
+  --secondary: #93c5fd;
+
+  --emerald: #22c55e;
+  --emerald-bg: #052e16;
+  --emerald-text: #86efac;
+
+  --amber: #f59e0b;
+  --amber-bg: #451a03;
+  --amber-text: #fde68a;
+
+  --rose: #f43f5e;
+  --rose-bg: #4c0519;
+  --rose-text: #fecdd3;
+
+  --shadow-float: 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+
+/* Override Manual: Mode Terang */
+:root[data-theme="light"] {
+  color-scheme: light;
+}

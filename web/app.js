@@ -1,7 +1,8 @@
 /**
- * Pengendali utama aplikasi Web VERISAKA.
- * Menghubungkan Firebase Auth (Email/Password & Google Sign-In)
- * dan Cloud Firestore dengan UI modular tanpa memerlukan proses build npm.
+ * Pengendali utama aplikasi Web Murni VERISAKA (Swiss Utilitarian Modern).
+ * Menghubungkan Firebase Auth, Cloud Firestore, Hash URL Router, Auto-Save Draft,
+ * Pengalih Tema Manual, Deteksi Offline, Focus Trap Modal, serta Pembaruan DOM Terarah
+ * tanpa memerlukan proses build npm.
  */
 import {
   createUserWithEmailAndPassword,
@@ -49,25 +50,37 @@ import {
   verifyAssessmentIntegrity
 } from "./data-scoring.js";
 import {
+  patchQuestionnaireSelection,
   renderAdminRecapPrintSheet,
   renderAdminView,
   renderDashboardView,
   renderQuestionnaireView,
   renderResultView
 } from "./ui-render.js";
+import {
+  buildHashRoute,
+  clearQuizDraft,
+  loadQuizDraft,
+  parseHashRoute,
+  saveQuizDraft,
+  syncBrowserHash
+} from "./js/draft-router.js";
+import { closeAccessibleModal, openAccessibleModal } from "./js/modal-focus.js";
+import { initNetworkBanner, initThemeManager } from "./js/theme-network.js";
 
 const NEUTRAL_PASSWORD_RESET_MESSAGE =
   "Jika alamat email terdaftar, tautan pengaturan ulang kata sandi telah dikirim ke kotak masuk Anda.";
 const SESSION_TIMEOUT_NOTICE =
-  "Sesi Anda berakhir otomatis setelah 1 menit tanpa aktivitas demi keamanan akun. Silakan masuk kembali.";
+  "Sesi Anda berakhir otomatis setelah 15 menit tanpa aktivitas demi keamanan akun. Draft kuesioner di tab ini tetap tersimpan saat Anda masuk kembali.";
 
 const LIMIT_QUESTIONS = 50;
 const LIMIT_USER_ASSESSMENTS = 50;
 const LIMIT_ADMIN_ASSESSMENTS = 100;
 const LIMIT_ADMIN_USERS = 200;
 
-const SESSION_IDLE_TIMEOUT_MS = 60_000;
-const SESSION_IDLE_WARNING_MS = 45_000;
+/** Kebijakan batas idle Web: 15 menit (peringatan 60 detik pada menit ke-14). */
+const SESSION_IDLE_TIMEOUT_MS = 900_000;
+const SESSION_IDLE_WARNING_MS = 840_000;
 const ACTIVITY_THROTTLE_MS = 800;
 
 const mobileMediaQuery =
@@ -118,6 +131,7 @@ const appState = {
 
 /** Referensi elemen DOM statis. */
 const dom = {
+  offlineBanner: document.getElementById("offline-banner"),
   bootScreen: document.getElementById("boot-screen"),
   authView: document.getElementById("auth-view"),
   verifyEmailView: document.getElementById("verify-email-view"),
@@ -151,6 +165,10 @@ const dom = {
   btnGoogleSignIn: document.getElementById("btn-google-signin"),
   authSessionNotice: document.getElementById("auth-session-notice"),
   authError: document.getElementById("auth-error"),
+
+  btnAuthThemeToggle: document.getElementById("btn-auth-theme-toggle"),
+  btnVerifyThemeToggle: document.getElementById("btn-verify-theme-toggle"),
+  btnThemeToggle: document.getElementById("btn-theme-toggle"),
 
   resetPasswordModal: document.getElementById("reset-password-modal"),
   resetPasswordForm: document.getElementById("reset-password-form"),
@@ -225,6 +243,7 @@ let resetPasswordTimer = null;
 let isSendingReset = false;
 let integrityCheckSeq = 0;
 let verifiedSessionUid = null;
+let pendingDeepLinkAssessmentId = null;
 
 /** Registry listener real-time Firestore agar selalu bersih saat logout atau perubahan peran. */
 const activeListeners = {
@@ -235,7 +254,7 @@ const activeListeners = {
   adminUsers: null
 };
 
-/** State penjaga sesi idle 1 menit (60 detik) untuk Pengguna & Admin. */
+/** State penjaga sesi idle 15 menit (peringatan 60 detik di menit ke-14). */
 const idleGuard = {
   active: false,
   warningVisible: false,
@@ -250,7 +269,6 @@ const idleGuard = {
 // VERIFIKASI EMAIL, RESET SANDI & UTILITAS UI FORM AUTENTIKASI
 // =========================================================================
 
-/** Menentukan apakah akun Firebase telah terverifikasi emailnya (Google OAuth otomatis terverifikasi). */
 function isUserEmailVerified(firebaseUser) {
   if (!firebaseUser) return false;
   const isGoogleProvider = Boolean(
@@ -259,7 +277,6 @@ function isUserEmailVerified(firebaseUser) {
   return firebaseUser.emailVerified === true || isGoogleProvider;
 }
 
-/** Mengatur banner feedback pada layar Verifikasi Email Diperlukan. */
 function setVerifyFeedback(message, tone = "info") {
   if (!dom.verifyEmailFeedback) return;
   if (!message) {
@@ -273,7 +290,6 @@ function setVerifyFeedback(message, tone = "info") {
   dom.verifyEmailFeedback.className = `alert ${toneClass}`;
 }
 
-/** Memperbarui label & status tombol Kirim Ulang Tautan Verifikasi. */
 function updateVerifyResendButton() {
   if (!dom.btnVerifyResend) return;
   if (verifyResendCooldown > 0) {
@@ -285,7 +301,6 @@ function updateVerifyResendButton() {
   }
 }
 
-/** Memulai timer anti-spam 60 detik untuk kirim ulang verifikasi email. */
 function startVerifyResendCooldown(seconds = 60) {
   if (verifyResendTimer) {
     clearInterval(verifyResendTimer);
@@ -305,7 +320,6 @@ function startVerifyResendCooldown(seconds = 60) {
   }
 }
 
-/** Mengatur banner feedback pada modal Lupa Kata Sandi. */
 function setResetFeedback(message, tone = "info") {
   if (!dom.resetPasswordFeedback) return;
   if (!message) {
@@ -319,7 +333,6 @@ function setResetFeedback(message, tone = "info") {
   dom.resetPasswordFeedback.className = `alert ${toneClass}`;
 }
 
-/** Memperbarui tombol Kirim Tautan pada modal Lupa Kata Sandi. */
 function updateResetSubmitButton() {
   if (!dom.btnSendReset) return;
   if (isSendingReset) {
@@ -334,7 +347,6 @@ function updateResetSubmitButton() {
   }
 }
 
-/** Memulai timer anti-spam 60 detik untuk permintaan reset kata sandi. */
 function startResetPasswordCooldown(seconds = 60) {
   if (resetPasswordTimer) {
     clearInterval(resetPasswordTimer);
@@ -354,8 +366,8 @@ function startResetPasswordCooldown(seconds = 60) {
   }
 }
 
-/** Menampilkan pesan toast singkat dengan animasi keluar halus di pojok layar. */
 function showToast(message) {
+  if (!dom.toastContainer) return;
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = message;
@@ -366,23 +378,23 @@ function showToast(message) {
   }, 3200);
 }
 
-/** Membuka modal konfirmasi khusus pengganti window.confirm(). */
 function openConfirmModal({ title, message, confirmLabel = "Hapus", onConfirm }) {
   dom.confirmModalTitle.textContent = title;
   dom.confirmModalMessage.textContent = message;
   dom.btnConfirmOk.textContent = confirmLabel;
   dom.btnConfirmOk.disabled = false;
   pendingConfirmAction = onConfirm;
-  dom.confirmModal.classList.remove("hidden");
+  openAccessibleModal(dom.confirmModal, {
+    initialFocusEl: dom.btnConfirmCancel,
+    onEscape: closeConfirmModal
+  });
 }
 
-/** Menutup modal konfirmasi dan mengosongkan callback aksi tertunda agar tidak terpanggil ganda. */
 function closeConfirmModal() {
   pendingConfirmAction = null;
-  dom.confirmModal.classList.add("hidden");
+  closeAccessibleModal(dom.confirmModal);
 }
 
-/** Menampilkan atau menyembunyikan error pada halaman Auth. */
 function setAuthError(message) {
   if (!message) {
     dom.authError.textContent = "";
@@ -393,7 +405,6 @@ function setAuthError(message) {
   }
 }
 
-/** Menampilkan atau menyembunyikan informasi pengakhiran sesi otomatis pada halaman Auth. */
 function setAuthSessionNotice(message) {
   if (!dom.authSessionNotice) return;
   if (!message) {
@@ -406,35 +417,37 @@ function setAuthSessionNotice(message) {
 }
 
 // =========================================================================
-// PENJAGA SESI IDLE 1 MENIT (AUTO-LOGOUT OTOMATIS PENGGUNA & ADMIN)
+// PENJAGA SESI IDLE 15 MENIT (AUTO-LOGOUT + AUTO-SAVE DRAFT)
 // =========================================================================
 
-/** Menutup semua modal terbuka saat sesi berakhir karena idle atau logout. */
 function closeAllModals() {
   closeConfirmModal();
   closeQuestionModal();
-  dom.aboutModal?.classList.add("hidden");
-  dom.resetPasswordModal?.classList.add("hidden");
-  dom.idleWarningModal?.classList.add("hidden");
+  closeAdminExportModal();
+  closeAccessibleModal(dom.aboutModal, { restoreFocus: false });
+  closeAccessibleModal(dom.resetPasswordModal, { restoreFocus: false });
+  closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
   idleGuard.warningVisible = false;
 }
 
-/** Menutup modal peringatan sesi idle dan mereset timer ke 60 detik penuh. */
 function resetIdleActivityTimer(force = false) {
   if (!idleGuard.active) return;
   if (!force && idleGuard.warningVisible) return;
   idleGuard.lastActivityAt = Date.now();
   if (idleGuard.warningVisible) {
     idleGuard.warningVisible = false;
-    dom.idleWarningModal?.classList.add("hidden");
+    closeAccessibleModal(dom.idleWarningModal);
   }
 }
 
-/** Mengeluarkan akun secara resmi ketika batas idle 1 menit tercapai. */
 async function triggerIdleLogout(showTimeoutNotice = true) {
   if (idleGuard.loggingOut) return;
   idleGuard.loggingOut = true;
   idleGuard.pendingTimeoutNotice = Boolean(showTimeoutNotice);
+  // Pastikan draft terakhir tersimpan ke sessionStorage sebelum keluar karena idle
+  if (appState.user?.uid && Object.keys(appState.selectedAnswers || {}).length > 0) {
+    saveQuizDraft(appState.user.uid, appState.selectedAnswers);
+  }
   stopIdleSessionGuard();
   stopAllListeners();
   closeAllModals();
@@ -444,13 +457,12 @@ async function triggerIdleLogout(showTimeoutNotice = true) {
   try {
     await signOut(auth);
   } catch {
-    /* Tetap tampilkan layar login bila sesi sudah berakhir di sisi klien */
+    /* Tetap kembali ke layar masuk bila token sudah berakhir di klien */
   } finally {
     idleGuard.loggingOut = false;
   }
 }
 
-/** Memeriksa selisih waktu sejak interaksi terakhir dan memicu peringatan atau auto-logout. */
 function evaluateIdleSession() {
   if (!idleGuard.active || idleGuard.loggingOut) return;
   const elapsed = Date.now() - idleGuard.lastActivityAt;
@@ -462,33 +474,34 @@ function evaluateIdleSession() {
   }
 
   if (elapsed >= SESSION_IDLE_WARNING_MS) {
-    const secsLeft = Math.max(1, Math.min(15, Math.ceil(remainingMs / 1000)));
+    const secsLeft = Math.max(1, Math.min(60, Math.ceil(remainingMs / 1000)));
     if (dom.idleCountdownSec) {
       dom.idleCountdownSec.textContent = String(secsLeft);
     }
     if (!idleGuard.warningVisible) {
       idleGuard.warningVisible = true;
-      dom.idleWarningModal?.classList.remove("hidden");
+      openAccessibleModal(dom.idleWarningModal, {
+        initialFocusEl: dom.btnIdleStay,
+        onEscape: () => resetIdleActivityTimer(true)
+      });
     }
   } else if (idleGuard.warningVisible) {
     idleGuard.warningVisible = false;
-    dom.idleWarningModal?.classList.add("hidden");
+    closeAccessibleModal(dom.idleWarningModal);
   }
 }
 
-/** Mengaktifkan pengawas sesi idle 1 menit saat akun terautentikasi aktif. */
 function startIdleSessionGuard() {
   idleGuard.active = true;
   idleGuard.warningVisible = false;
   idleGuard.lastActivityAt = Date.now();
-  dom.idleWarningModal?.classList.add("hidden");
+  closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
   if (idleGuard.intervalId) {
     clearInterval(idleGuard.intervalId);
   }
-  idleGuard.intervalId = setInterval(evaluateIdleSession, 500);
+  idleGuard.intervalId = setInterval(evaluateIdleSession, 1000);
 }
 
-/** Menghentikan pengawas sesi idle saat kembali ke halaman Masuk (Login). */
 function stopIdleSessionGuard() {
   idleGuard.active = false;
   idleGuard.warningVisible = false;
@@ -496,10 +509,9 @@ function stopIdleSessionGuard() {
     clearInterval(idleGuard.intervalId);
     idleGuard.intervalId = null;
   }
-  dom.idleWarningModal?.classList.add("hidden");
+  closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
 }
 
-/** Mengaktifkan / menonaktifkan tombol form saat proses autentikasi berlangsung. */
 function setAuthBusy(busy) {
   dom.btnAuthSubmit.disabled = busy;
   dom.btnGoogleSignIn.disabled = busy;
@@ -512,7 +524,6 @@ const DEFAULT_FIELD_HINTS = {
   confirm: "Harus sama persis dengan kata sandi di atas."
 };
 
-/** Menandai error inline hanya pada kolom yang tidak valid. */
 function setFieldError(fieldKey, errorMessage) {
   const map = {
     name: { wrap: dom.fieldNameWrap, hint: dom.hintName },
@@ -540,7 +551,6 @@ function setFieldError(fieldKey, errorMessage) {
   }
 }
 
-/** Menghapus penanda error pada seluruh kolom form autentikasi (nama, email, sandi, konfirmasi). */
 function clearAllFieldErrors() {
   setFieldError("name", "");
   setFieldError("email", "");
@@ -548,7 +558,6 @@ function clearAllFieldErrors() {
   setFieldError("confirm", "");
 }
 
-/** Memperbarui checklist ketentuan kata sandi secara real-time pada tab Daftar Akun. */
 function updatePasswordChecklistUi() {
   if (!dom.passwordChecklist) return;
   const check = evaluatePasswordPolicy(dom.inputPassword?.value || "");
@@ -564,7 +573,6 @@ function updatePasswordChecklistUi() {
   });
 }
 
-/** Mengubah mode tab Masuk vs Daftar Akun. */
 function setAuthMode(mode) {
   appState.authMode = mode;
   const isRegister = mode === "register";
@@ -601,20 +609,18 @@ function setAuthMode(mode) {
 // SINKRONISASI DATA FIRESTORE (PROFIL, SOAL, RIWAYAT, REKAP & AKUN ADMIN)
 // =========================================================================
 
-/** Menghentikan satu listener Firestore tertentu dengan aman. */
 function stopListener(key) {
   const unsub = activeListeners[key];
   if (typeof unsub === "function") {
     try {
       unsub();
     } catch {
-      /* Abaikan error unsubscribe saat sesi sudah tertutup */
+      /* Abaikan */
     }
   }
   activeListeners[key] = null;
 }
 
-/** Menghentikan seluruh listener khusus Admin (rekap penilaian & daftar akun). */
 function stopAdminListeners() {
   stopListener("adminRecap");
   stopListener("adminUsers");
@@ -626,7 +632,6 @@ function stopAdminListeners() {
   appState.adminUsersError = null;
 }
 
-/** Menghentikan seluruh listener real-time Firestore ketika pengguna logout atau berganti akun. */
 function stopAllListeners() {
   stopListener("profile");
   stopListener("questions");
@@ -634,10 +639,6 @@ function stopAllListeners() {
   stopAdminListeners();
 }
 
-/**
- * Memastikan dokumen profil di koleksi `users/{uid}` tersedia dan sinkron dengan akun Firebase Auth aktif.
- * Menyelaraskan perubahan nama/email saat login ulang tanpa pernah menyentuh field `role` (patuh firestore.rules).
- */
 async function ensureUserProfile(firebaseUser, explicitName = "") {
   const userRef = doc(db, "users", firebaseUser.uid);
   const snap = await getDoc(userRef);
@@ -657,7 +658,8 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
       resolvedExplicitName && existingNama !== resolvedExplicitName
         ? resolvedExplicitName
         : existingNama || cleanFallbackName;
-    const nextEmail = normalizedEmail && existingEmail !== normalizedEmail ? safeEmail : existing.email || safeEmail;
+    const nextEmail =
+      normalizedEmail && existingEmail !== normalizedEmail ? safeEmail : existing.email || safeEmail;
 
     const updates = {};
     if (nextName && nextName !== existing.nama) {
@@ -672,13 +674,9 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
       try {
         await updateDoc(userRef, updates);
       } catch {
-        /* Tetap gunakan data profil yang tersedia bila pembaruan opsional terkendala jaringan */
+        /* Tetap pakai profil lokal jika update opsional terkendala jaringan */
       }
-      return {
-        ...existing,
-        nama: nextName,
-        email: nextEmail
-      };
+      return { ...existing, nama: nextName, email: nextEmail };
     }
 
     return existing;
@@ -698,7 +696,6 @@ async function ensureUserProfile(firebaseUser, explicitName = "") {
   return payload;
 }
 
-/** Mengamati perubahan profil pengguna secara real-time (termasuk aktivasi/pencabutan peran Admin). */
 function subscribeUserProfile(uid) {
   stopListener("profile");
   const userRef = doc(db, "users", uid);
@@ -719,7 +716,7 @@ function subscribeUserProfile(uid) {
         } else if (!isNowAdmin && (wasAdmin || activeListeners.adminRecap || activeListeners.adminUsers)) {
           stopAdminListeners();
           if (appState.route === "admin") {
-            navigateTo("dashboard", { force: true });
+            navigateTo("dashboard", { force: true, replaceHash: true });
             return;
           }
         }
@@ -727,12 +724,11 @@ function subscribeUserProfile(uid) {
       }
     },
     () => {
-      /* Pertahankan profil yang sudah tersinkron saat koneksi sementara terputus */
+      /* Pertahankan profil lokal saat koneksi terputus sementara */
     }
   );
 }
 
-/** Mengamati bank pertanyaan secara real-time (batas 50 soal); fallback ke 20 soal bawaan jika kosong. */
 function subscribeQuestions() {
   stopListener("questions");
   appState.questionsLoading = true;
@@ -753,9 +749,22 @@ function subscribeQuestions() {
         );
         appState.usingStarterFallback = false;
       }
+      // Bersihkan draft untuk soal yang sudah tidak ada di bank soal aktif
+      const validIds = new Set(appState.questions.map((q) => q.id));
+      let draftTrimmed = false;
+      for (const qId of Object.keys(appState.selectedAnswers || {})) {
+        if (!validIds.has(qId)) {
+          delete appState.selectedAnswers[qId];
+          draftTrimmed = true;
+        }
+      }
+      if (draftTrimmed && appState.user?.uid) {
+        saveQuizDraft(appState.user.uid, appState.selectedAnswers);
+      }
+
       appState.questionsLoading = false;
       appState.questionsError = null;
-      renderActivePage({ animateCards: false });
+      renderActivePage();
     },
     (err) => {
       appState.questionsError = translateFirebaseError(err);
@@ -769,11 +778,19 @@ function subscribeQuestions() {
   );
 }
 
-/** Menyinkronkan daftar riwayat pribadi dari snapshot dan memastikan laporan aktif selalu valid. */
 function applyUserHistorySnapshot(items) {
   appState.history = items;
   appState.historyLoading = false;
   appState.historyError = null;
+
+  if (pendingDeepLinkAssessmentId) {
+    const deepMatch = items.find((i) => i.id === pendingDeepLinkAssessmentId);
+    if (deepMatch) {
+      appState.activeAssessment = deepMatch;
+      appState.activeAssessmentIntegrity = null;
+      pendingDeepLinkAssessmentId = null;
+    }
+  }
 
   if (!appState.activeAssessment && items.length > 0) {
     appState.activeAssessment = items[0];
@@ -793,7 +810,6 @@ function applyUserHistorySnapshot(items) {
   renderActivePage();
 }
 
-/** Mengamati riwayat penilaian pribadi secara real-time (batas 50 dokumen terbaru, identik dengan Android). */
 function subscribeUserHistory(uid, useFallbackQuery = false) {
   if (!uid) return;
   stopListener("history");
@@ -822,7 +838,6 @@ function subscribeUserHistory(uid, useFallbackQuery = false) {
     },
     (err) => {
       if (!useFallbackQuery) {
-        // Fallback otomatis tanpa orderBy bila index komposit belum tersedia
         subscribeUserHistory(uid, true);
         return;
       }
@@ -833,7 +848,6 @@ function subscribeUserHistory(uid, useFallbackQuery = false) {
   );
 }
 
-/** Mengamati rekap seluruh penilaian pengguna secara real-time (khusus peran Admin, batas 100 terbaru). */
 function subscribeAdminRecap() {
   if (appState.profile?.role !== "admin") return;
   stopListener("adminRecap");
@@ -850,6 +864,14 @@ function subscribeAdminRecap() {
     qRef,
     (snapshot) => {
       appState.adminAssessments = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (pendingDeepLinkAssessmentId) {
+        const deepMatch = appState.adminAssessments.find((i) => i.id === pendingDeepLinkAssessmentId);
+        if (deepMatch) {
+          appState.activeAssessment = deepMatch;
+          appState.activeAssessmentIntegrity = null;
+          pendingDeepLinkAssessmentId = null;
+        }
+      }
       appState.adminRecapLoading = false;
       appState.adminRecapError = null;
       renderActivePage();
@@ -862,7 +884,6 @@ function subscribeAdminRecap() {
   );
 }
 
-/** Mengamati daftar akun pengguna & admin secara real-time (khusus peran Admin, batas 200 akun). */
 function subscribeAdminUsers() {
   if (appState.profile?.role !== "admin") return;
   stopListener("adminUsers");
@@ -894,7 +915,34 @@ function subscribeAdminUsers() {
   );
 }
 
-/** Menyimpan hasil pengisian kuesioner ke Firestore dan membuka halaman Hasil. */
+/** Memuat dokumen penilaian secara langsung saat pengguna membuka tautan #/hasil/:id. */
+async function hydrateAssessmentById(assessmentId) {
+  if (!assessmentId || !isValidDocId(assessmentId) || !appState.user) return;
+  const localMatch =
+    appState.history.find((h) => h.id === assessmentId) ||
+    appState.adminAssessments.find((h) => h.id === assessmentId);
+  if (localMatch) {
+    appState.activeAssessment = localMatch;
+    appState.activeAssessmentIntegrity = null;
+    pendingDeepLinkAssessmentId = null;
+    renderActivePage();
+    return;
+  }
+
+  pendingDeepLinkAssessmentId = assessmentId;
+  try {
+    const snap = await getDoc(doc(db, "assessments", assessmentId));
+    if (snap.exists()) {
+      appState.activeAssessment = { id: snap.id, ...snap.data() };
+      appState.activeAssessmentIntegrity = null;
+      pendingDeepLinkAssessmentId = null;
+      if (appState.route === "result") renderActivePage();
+    }
+  } catch {
+    /* Akses ditolak atau offline — biarkan fallback riwayat terbaru */
+  }
+}
+
 async function handleSubmitAssessment() {
   if (!appState.user || appState.questions.length === 0) return;
 
@@ -965,8 +1013,10 @@ async function handleSubmitAssessment() {
     appState.activeAssessmentIntegrity = null;
     appState.selectedAnswers = {};
     appState.activeDomainId = 1;
+    appState.mobileDomainFilter = 0;
+    clearQuizDraft(appState.user.uid);
     showToast("Penilaian berhasil disimpan dengan segel SHA-256 V2.");
-    navigateTo("result", { force: true });
+    navigateTo("result", { force: true, assessmentId: newDocRef.id });
   } catch (err) {
     showToast(translateFirebaseError(err));
   } finally {
@@ -975,7 +1025,6 @@ async function handleSubmitAssessment() {
   }
 }
 
-/** Men-seed 20 pertanyaan bawaan yang belum ada ke koleksi `questions` Firestore (khusus Admin). */
 async function handleSeedDefaultQuestions() {
   if (appState.profile?.role !== "admin") return;
   appState.seedingQuestions = true;
@@ -1015,7 +1064,6 @@ async function handleSeedDefaultQuestions() {
   }
 }
 
-/** Merender daftar editor opsi jawaban (2–5 pilihan) bersih tanpa kartu bersarang. */
 function renderQuestionOptionsEditor() {
   const container = dom.qOptionsList;
   const rows = modalOptionsDraft.map((opt, idx) => {
@@ -1093,7 +1141,6 @@ function renderQuestionOptionsEditor() {
   }
 }
 
-/** Membuka modal tambah/edit pertanyaan admin. */
 function openQuestionModal(existingQuestion = null) {
   dom.questionFormError.classList.add("hidden");
   dom.questionFormError.textContent = "";
@@ -1130,21 +1177,22 @@ function openQuestionModal(existingQuestion = null) {
     }));
   }
   renderQuestionOptionsEditor();
-  dom.questionModal.classList.remove("hidden");
+  openAccessibleModal(dom.questionModal, {
+    initialFocusEl: dom.qTeks,
+    onEscape: closeQuestionModal
+  });
 }
 
-/** Menutup modal editor tambah/ubah pertanyaan audit. */
 function closeQuestionModal() {
-  dom.questionModal.classList.add("hidden");
+  closeAccessibleModal(dom.questionModal);
 }
 
 // =========================================================================
-// NAVIGASI HALAMAN, ANIMASI HASIL & VERIFIKASI INTEGRITAS AKTIF
+// NAVIGASI HASH URL, ANIMASI HASIL & VERIFIKASI INTEGRITAS AKTIF
 // =========================================================================
 
-/** Memicu animasi angka skor, cincin SVG, dan grafik batang setelah halaman Hasil dirender. */
 function animateResultVisuals() {
-  const scoreEl = dom.viewResult.querySelector(".score-number[data-score-target]");
+  const scoreEl = dom.viewResult.querySelector("[data-score-target]");
   const ringEl = dom.viewResult.querySelector(".score-ring-progress[data-ring-offset]");
   const fills = dom.viewResult.querySelectorAll(".bar-fill[data-target-width]");
 
@@ -1154,7 +1202,7 @@ function animateResultVisuals() {
     if (prefersReduced) {
       scoreEl.textContent = target.toLocaleString("id-ID", { maximumFractionDigits: 1 });
     } else {
-      const duration = 620;
+      const duration = 540;
       const start = performance.now();
       const tick = (now) => {
         const progress = Math.min(1, (now - start) / duration);
@@ -1183,54 +1231,60 @@ function animateResultVisuals() {
   });
 }
 
-/** Berpindah antar halaman utama dan menahan perpindahan bila pengguna masih mengisi kuesioner. */
 function navigateTo(route, options = {}) {
-  if (route === "admin" && appState.profile?.role !== "admin") {
-    route = "dashboard";
-  }
-  const hasUnsavedAnswers =
-    appState.route === "questionnaire" &&
-    route !== "questionnaire" &&
-    !options.force &&
-    Object.keys(appState.selectedAnswers || {}).length > 0;
-
-  if (hasUnsavedAnswers) {
-    const answeredCount = Object.keys(appState.selectedAnswers).length;
-    openConfirmModal({
-      title: "Tinggalkan Kuesioner?",
-      message: `Anda sudah memilih ${answeredCount} jawaban yang belum disimpan. Yakin ingin keluar dari halaman kuesioner?`,
-      confirmLabel: "Ya, Keluar",
-      onConfirm: () => {
-        appState.selectedAnswers = {};
-        appState.activeDomainId = 1;
-        appState.mobileDomainFilter = 0;
-        navigateTo(route, { force: true });
-      }
-    });
-    return;
+  let resolvedRoute = route;
+  if (resolvedRoute === "admin" && appState.profile?.role !== "admin") {
+    resolvedRoute = "dashboard";
   }
 
-  if (route === "result" && !appState.activeAssessment && appState.history.length > 0) {
-    appState.activeAssessment = appState.history[0];
-    appState.activeAssessmentIntegrity = null;
+  if (resolvedRoute === "admin" && (options.adminTab === "recap" || options.adminTab === "questions")) {
+    appState.adminTab = options.adminTab;
   }
 
-  appState.route = route;
+  if (resolvedRoute === "result") {
+    if (options.assessmentId) {
+      hydrateAssessmentById(options.assessmentId);
+    } else if (!appState.activeAssessment && appState.history.length > 0) {
+      appState.activeAssessment = appState.history[0];
+      appState.activeAssessmentIntegrity = null;
+    }
+  }
+
+  appState.route = resolvedRoute;
 
   document.querySelectorAll("[data-route]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.route === route);
+    const isActive = btn.dataset.route === resolvedRoute;
+    btn.classList.toggle("active", isActive);
+    if (isActive) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
   });
 
-  dom.viewDashboard.classList.toggle("hidden", route !== "dashboard");
-  dom.viewQuestionnaire.classList.toggle("hidden", route !== "questionnaire");
-  dom.viewResult.classList.toggle("hidden", route !== "result");
-  dom.viewAdmin.classList.toggle("hidden", route !== "admin");
+  dom.viewDashboard.classList.toggle("hidden", resolvedRoute !== "dashboard");
+  dom.viewQuestionnaire.classList.toggle("hidden", resolvedRoute !== "questionnaire");
+  dom.viewResult.classList.toggle("hidden", resolvedRoute !== "result");
+  dom.viewAdmin.classList.toggle("hidden", resolvedRoute !== "admin");
+
+  if (!options.skipHashSync) {
+    const nextHash = buildHashRoute({
+      route: resolvedRoute,
+      adminTab: appState.adminTab,
+      assessmentId:
+        resolvedRoute === "result"
+          ? options.assessmentId || appState.activeAssessment?.id || null
+          : null
+    });
+    syncBrowserHash(nextHash, { replace: Boolean(options.replaceHash) });
+  }
 
   renderActivePage();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (!options.preserveScroll) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 }
 
-/** Memverifikasi hash SHA-256 laporan yang sedang dibuka secara asinkron. */
 async function ensureActiveAssessmentIntegrity() {
   const assessment = appState.activeAssessment;
   if (!assessment) {
@@ -1254,19 +1308,16 @@ async function ensureActiveAssessmentIntegrity() {
       animateResultVisuals();
     }
   } catch {
-    /* Jika Web Crypto tidak tersedia pada konteks HTTP non-localhost */
+    /* Jika Web Crypto tidak tersedia pada konteks non-HTTPS */
   }
 }
 
-/** Merender konten hanya untuk halaman yang sedang aktif menggunakan DOM nodes aman (tanpa innerHTML). */
-function renderActivePage(options = {}) {
+function renderActivePage() {
   if (!appState.user || !isUserEmailVerified(appState.user)) return;
   if (appState.route === "dashboard") {
     dom.viewDashboard.replaceChildren(renderDashboardView(appState));
   } else if (appState.route === "questionnaire") {
-    dom.viewQuestionnaire.replaceChildren(
-      renderQuestionnaireView(appState, { animateCards: options.animateCards !== false })
-    );
+    dom.viewQuestionnaire.replaceChildren(renderQuestionnaireView(appState));
   } else if (appState.route === "result") {
     const grouped = groupRecommendations(appState.activeAssessment);
     const cachedIntegrity =
@@ -1283,7 +1334,6 @@ function renderActivePage(options = {}) {
   }
 }
 
-/** Memperbarui identitas header dan visibilitas navigasi Admin berdasarkan role. */
 function syncHeaderUi() {
   const isAdmin = appState.profile?.role === "admin";
   dom.headerUserName.textContent = appState.profile?.nama || appState.user?.email || "Pengguna";
@@ -1293,11 +1343,33 @@ function syncHeaderUi() {
   dom.navAdminMobile.classList.toggle("hidden", !isAdmin);
 }
 
+/** Memilih jawaban kuesioner, menyimpan draft otomatis, dan menerapkan targeted DOM patching. */
+function applyQuestionnaireChoice(qId, optionKey) {
+  if (!qId || !optionKey) return;
+  const q = appState.questions.find((item) => item.id === qId);
+  if (!q) return;
+  const chosenOpt = resolveQuestionOptions(q).find((o) => o.key === optionKey);
+  if (!chosenOpt) return;
+
+  appState.selectedAnswers[qId] = {
+    key: chosenOpt.key,
+    label: chosenOpt.label,
+    score: chosenOpt.score
+  };
+  if (appState.user?.uid) {
+    saveQuizDraft(appState.user.uid, appState.selectedAnswers);
+  }
+
+  const patched = patchQuestionnaireSelection(dom.viewQuestionnaire, appState, qId);
+  if (!patched) {
+    renderActivePage();
+  }
+}
+
 // =========================================================================
-// DELEGASI EVENT INTERAKSI & PENGIKAT EVENT STATIS
+// EKSPOR PDF REKAP ADMIN & DELEGASI EVENT INTERAKSI
 // =========================================================================
 
-/** Menghitung daftar user dan rekap audit terfilter untuk Panel Admin & Ekspor PDF. */
 function computeFilteredAdminData() {
   const allUsers = appState.adminUsers ?? [];
   const allAssessments = appState.adminAssessments ?? [];
@@ -1363,12 +1435,10 @@ function computeFilteredAdminData() {
   return { allUsers, allAssessments, filteredUsers, filteredAssessments, hasActiveFilter };
 }
 
-/** Menutup dialog pilih cakupan ekspor PDF Rekap Admin. */
 function closeAdminExportModal() {
-  dom.adminExportModal?.classList.add("hidden");
+  closeAccessibleModal(dom.adminExportModal);
 }
 
-/** Merender lembar cetak A4 lengkap khusus Rekap Admin dan memicu dialog cetak/simpan PDF browser. */
 function printAdminRecapPdf(useFiltered) {
   if (appState.profile?.role !== "admin" || !dom.adminPrintSheet) return;
   const { allUsers, allAssessments, filteredUsers, filteredAssessments } = computeFilteredAdminData();
@@ -1402,24 +1472,38 @@ function printAdminRecapPdf(useFiltered) {
 
   requestAnimationFrame(() => {
     window.print();
-    // Cadangan pembersihan bila browser tertentu tidak memicu afterprint
     setTimeout(cleanup, 1200);
   });
 }
 
-/** Delegasi event klik untuk elemen dinamis di seluruh halaman aplikasi. */
 async function handleAppClick(event) {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
 
-  if (action === "start-assessment") {
-    appState.selectedAnswers = {};
-    appState.activeDomainId = 1;
-    appState.mobileDomainFilter = 0;
+  if (action === "resume-assessment") {
     navigateTo("questionnaire");
-  } else if (action === "goto-dashboard") {
-    navigateTo("dashboard");
+  } else if (action === "start-assessment") {
+    const existingCount = Object.keys(appState.selectedAnswers || {}).length;
+    if (existingCount > 0) {
+      openConfirmModal({
+        title: "Mulai Penilaian Baru?",
+        message: `Anda memiliki draft ${existingCount} jawaban tersimpan. Memulai penilaian baru akan mengosongkan draft tersebut.`,
+        confirmLabel: "Ya, Mulai Baru",
+        onConfirm: () => {
+          appState.selectedAnswers = {};
+          appState.activeDomainId = 1;
+          appState.mobileDomainFilter = 0;
+          if (appState.user?.uid) clearQuizDraft(appState.user.uid);
+          navigateTo("questionnaire");
+        }
+      });
+    } else {
+      appState.selectedAnswers = {};
+      appState.activeDomainId = 1;
+      appState.mobileDomainFilter = 0;
+      navigateTo("questionnaire");
+    }
   } else if (action === "retry-history") {
     if (appState.user) subscribeUserHistory(appState.user.uid);
   } else if (action === "retry-questions") {
@@ -1464,14 +1548,14 @@ async function handleAppClick(event) {
     if (found) {
       appState.activeAssessment = found;
       appState.activeAssessmentIntegrity = null;
-      navigateTo("result");
+      navigateTo("result", { assessmentId: found.id });
     }
   } else if (action === "open-admin-assessment") {
     const found = appState.adminAssessments.find((h) => h.id === target.dataset.id);
     if (found) {
       appState.activeAssessment = found;
       appState.activeAssessmentIntegrity = null;
-      navigateTo("result");
+      navigateTo("result", { assessmentId: found.id });
     }
   } else if (action === "copy-sha256") {
     const hash = target.dataset.hash || "";
@@ -1489,7 +1573,7 @@ async function handleAppClick(event) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (action === "select-mobile-domain") {
     appState.mobileDomainFilter = Number(target.dataset.domainId || 0);
-    renderActivePage({ animateCards: false });
+    renderActivePage();
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (action === "select-admin-question-domain") {
     appState.adminQuestionDomainFilter = Number(target.dataset.domainId || 0);
@@ -1509,32 +1593,24 @@ async function handleAppClick(event) {
       if (dom.btnAdminExportAll) {
         dom.btnAdminExportAll.textContent = `Semua (${allAssessments.length})`;
       }
-      dom.adminExportModal.classList.remove("hidden");
+      openAccessibleModal(dom.adminExportModal, {
+        initialFocusEl: dom.btnAdminExportAll,
+        onEscape: closeAdminExportModal
+      });
     } else {
       printAdminRecapPdf(false);
     }
   } else if (action === "select-answer") {
-    const qId = target.dataset.questionId;
-    const optionKey = target.dataset.optionKey;
-    if (qId && optionKey) {
-      const q = appState.questions.find((item) => item.id === qId);
-      const chosenOpt = resolveQuestionOptions(q).find((o) => o.key === optionKey);
-      if (chosenOpt) {
-        appState.selectedAnswers[qId] = {
-          key: chosenOpt.key,
-          label: chosenOpt.label,
-          score: chosenOpt.score
-        };
-        renderActivePage({ animateCards: false });
-      }
-    }
+    applyQuestionnaireChoice(target.dataset.questionId, target.dataset.optionKey);
   } else if (action === "submit-assessment") {
     await handleSubmitAssessment();
   } else if (action === "print-report") {
     document.body.classList.remove("printing-admin-recap");
     window.print();
   } else if (action === "switch-admin-tab") {
-    appState.adminTab = target.dataset.tab || "recap";
+    const nextTab = target.dataset.tab === "questions" ? "questions" : "recap";
+    appState.adminTab = nextTab;
+    syncBrowserHash(buildHashRoute({ route: "admin", adminTab: nextTab }));
     renderActivePage();
   } else if (action === "seed-default-questions") {
     await handleSeedDefaultQuestions();
@@ -1582,8 +1658,13 @@ async function handleAppClick(event) {
   }
 }
 
-/** Pendaftaran listener UI statis. */
+/** Pendaftaran listener UI statis, pengalih tema, jaringan offline, keyboard radio, dan hash router. */
 function bindStaticEvents() {
+  initThemeManager([dom.btnAuthThemeToggle, dom.btnVerifyThemeToggle, dom.btnThemeToggle]);
+  initNetworkBanner(dom.offlineBanner, (online) => {
+    showToast(online ? "Koneksi internet tersambung kembali." : "Anda sedang dalam mode offline.");
+  });
+
   dom.tabLogin.addEventListener("click", () => setAuthMode("login"));
   dom.tabRegister.addEventListener("click", () => setAuthMode("register"));
 
@@ -1610,6 +1691,26 @@ function bindStaticEvents() {
     setFieldError("confirm", "");
   });
 
+  // Navigasi tombol panah aksesibel pada radiogroup kuesioner (ARIA standard)
+  dom.viewQuestionnaire?.addEventListener("keydown", (e) => {
+    if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) return;
+    const radioBtn = e.target.closest('[role="radio"][data-action="select-answer"]');
+    if (!radioBtn) return;
+    const group = radioBtn.closest('[role="radiogroup"]');
+    if (!group) return;
+    const radios = Array.from(group.querySelectorAll('[role="radio"][data-action="select-answer"]'));
+    const idx = radios.indexOf(radioBtn);
+    if (idx === -1 || radios.length === 0) return;
+
+    e.preventDefault();
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+    const nextBtn = radios[(idx + step + radios.length) % radios.length];
+    if (nextBtn) {
+      applyQuestionnaireChoice(nextBtn.dataset.questionId, nextBtn.dataset.optionKey);
+      nextBtn.focus();
+    }
+  });
+
   // Pencarian terpadu Admin dengan mempertahankan fokus & posisi kursor input
   dom.viewAdmin?.addEventListener("input", (e) => {
     const searchEl = e.target.closest("[data-admin-search='true']");
@@ -1633,6 +1734,21 @@ function bindStaticEvents() {
       appState.adminFilterMenuOpen = false;
       if (appState.route === "admin") renderActivePage();
     }
+  });
+
+  // Hash URL Router (mendukung Back/Forward browser & deep-link)
+  window.addEventListener("hashchange", () => {
+    if (!appState.user || !isUserEmailVerified(appState.user)) return;
+    const parsed = parseHashRoute(window.location.hash);
+    if (parsed.route === "auth" || parsed.route === "verify") {
+      navigateTo("dashboard", { replaceHash: true });
+      return;
+    }
+    navigateTo(parsed.route, {
+      adminTab: parsed.adminTab,
+      assessmentId: parsed.assessmentId,
+      skipHashSync: true
+    });
   });
 
   dom.authForm.addEventListener("submit", async (e) => {
@@ -1730,18 +1846,20 @@ function bindStaticEvents() {
     }
   });
 
-  // Tombol Lupa Kata Sandi & Modal Reset Password (cooldown 60 detik + pesan netral anti-enumerasi)
   const openResetModal = () => {
     if (dom.inputResetEmail) {
       dom.inputResetEmail.value = dom.inputEmail.value.trim();
     }
     setResetFeedback("");
     updateResetSubmitButton();
-    dom.resetPasswordModal?.classList.remove("hidden");
+    openAccessibleModal(dom.resetPasswordModal, {
+      initialFocusEl: dom.inputResetEmail,
+      onEscape: closeResetModal
+    });
   };
   const closeResetModal = () => {
     if (isSendingReset) return;
-    dom.resetPasswordModal?.classList.add("hidden");
+    closeAccessibleModal(dom.resetPasswordModal);
   };
   dom.btnForgotPassword?.addEventListener("click", openResetModal);
   dom.btnCloseResetModal?.addEventListener("click", closeResetModal);
@@ -1783,7 +1901,6 @@ function bindStaticEvents() {
     }
   });
 
-  // Tombol pada layar Verifikasi Email Diperlukan
   dom.btnVerifyCheck?.addEventListener("click", async () => {
     const user = auth.currentUser;
     if (!user) {
@@ -1798,7 +1915,7 @@ function bindStaticEvents() {
       const refreshed = auth.currentUser;
       if (isUserEmailVerified(refreshed)) {
         await refreshed.getIdToken(true);
-        showToast("Email berhasil diverifikasi! Membuka Dashboard...");
+        showToast("Email berhasil diverifikasi! Membuka Beranda...");
         await enterVerifiedApp(refreshed);
       } else {
         setVerifyFeedback(
@@ -1845,6 +1962,9 @@ function bindStaticEvents() {
   });
 
   dom.btnLogout.addEventListener("click", async () => {
+    if (appState.user?.uid) {
+      clearQuizDraft(appState.user.uid);
+    }
     idleGuard.pendingTimeoutNotice = false;
     stopIdleSessionGuard();
     stopAllListeners();
@@ -1853,7 +1973,6 @@ function bindStaticEvents() {
     showToast("Anda telah keluar.");
   });
 
-  // Tombol modal peringatan sesi idle 1 menit & pelacak interaksi global
   dom.btnIdleStay?.addEventListener("click", () => {
     resetIdleActivityTimer(true);
   });
@@ -1917,10 +2036,13 @@ function bindStaticEvents() {
   });
 
   const openAboutModal = () => {
-    dom.aboutModal?.classList.remove("hidden");
+    openAccessibleModal(dom.aboutModal, {
+      initialFocusEl: dom.btnAboutOk,
+      onEscape: closeAboutModal
+    });
   };
   const closeAboutModal = () => {
-    dom.aboutModal?.classList.add("hidden");
+    closeAccessibleModal(dom.aboutModal);
   };
   dom.btnAuthAbout?.addEventListener("click", openAboutModal);
   dom.btnTopbarAbout?.addEventListener("click", openAboutModal);
@@ -1944,13 +2066,12 @@ function bindStaticEvents() {
     printAdminRecapPdf(false);
   });
 
-  // Sinkronkan mode tampilan Mobile vs Desktop otomatis bila ukuran jendela melewati batas 820px
   const handleViewportModeChange = (evt) => {
     const nextMobile = Boolean(evt.matches);
     if (appState.isMobileViewport !== nextMobile) {
       appState.isMobileViewport = nextMobile;
       if (appState.route === "questionnaire" || appState.route === "admin") {
-        renderActivePage({ animateCards: false });
+        renderActivePage();
       }
     }
   };
@@ -1959,24 +2080,6 @@ function bindStaticEvents() {
   } else if (typeof mobileMediaQuery.addListener === "function") {
     mobileMediaQuery.addListener(handleViewportModeChange);
   }
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (idleGuard.warningVisible) {
-        resetIdleActivityTimer(true);
-      } else if (dom.adminExportModal && !dom.adminExportModal.classList.contains("hidden")) {
-        closeAdminExportModal();
-      } else if (dom.resetPasswordModal && !dom.resetPasswordModal.classList.contains("hidden") && !isSendingReset) {
-        dom.resetPasswordModal.classList.add("hidden");
-      } else if (dom.aboutModal && !dom.aboutModal.classList.contains("hidden")) {
-        closeAboutModal();
-      } else if (!dom.confirmModal.classList.contains("hidden")) {
-        closeConfirmModal();
-      } else if (!dom.questionModal.classList.contains("hidden")) {
-        closeQuestionModal();
-      }
-    }
-  });
 
   dom.btnAddOption?.addEventListener("click", () => {
     if (modalOptionsDraft.length >= 5) return;
@@ -2154,7 +2257,6 @@ function bindStaticEvents() {
   });
 }
 
-/** Membuka shell utama aplikasi dan mengaktifkan listener real-time setelah pengguna terverifikasi. */
 async function enterVerifiedApp(firebaseUser) {
   if (verifiedSessionUid === firebaseUser.uid && activeListeners.profile) {
     return;
@@ -2164,6 +2266,9 @@ async function enterVerifiedApp(firebaseUser) {
   setAuthSessionNotice("");
   const explicitName = pendingRegisterName;
   pendingRegisterName = "";
+
+  // Pulihkan draft kuesioner dari sessionStorage untuk akun ini bila ada
+  appState.selectedAnswers = loadQuizDraft(firebaseUser.uid);
 
   try {
     appState.profile = await ensureUserProfile(firebaseUser, explicitName);
@@ -2181,9 +2286,18 @@ async function enterVerifiedApp(firebaseUser) {
   dom.authView.classList.add("hidden");
   dom.verifyEmailView?.classList.add("hidden");
   dom.appShell.classList.remove("hidden");
-  navigateTo("dashboard", { force: true });
 
-  // Aktifkan seluruh listener real-time terisolasi dan penjaga sesi idle 1 menit
+  // Hormati hash URL saat reload halaman (mis. #/kuesioner, #/hasil/:id, #/admin/soal)
+  const initialHash = parseHashRoute(window.location.hash);
+  const initialRoute =
+    initialHash.route === "auth" || initialHash.route === "verify" ? "dashboard" : initialHash.route;
+  navigateTo(initialRoute, {
+    force: true,
+    adminTab: initialHash.adminTab,
+    assessmentId: initialHash.assessmentId,
+    replaceHash: true
+  });
+
   startIdleSessionGuard();
   subscribeUserProfile(firebaseUser.uid);
   subscribeQuestions();
@@ -2194,7 +2308,6 @@ async function enterVerifiedApp(firebaseUser) {
   }
 }
 
-/** Pemantau sesi autentikasi Firebase utama dengan penahanan verifikasi email dan auto-logout idle 1 menit. */
 function initAuthListener() {
   onAuthStateChanged(auth, async (firebaseUser) => {
     dom.bootScreen.classList.add("hidden");
@@ -2204,6 +2317,7 @@ function initAuthListener() {
       const showTimeoutMsg = idleGuard.pendingTimeoutNotice;
       idleGuard.pendingTimeoutNotice = false;
       verifiedSessionUid = null;
+      pendingDeepLinkAssessmentId = null;
       stopIdleSessionGuard();
       stopAllListeners();
       closeAllModals();
@@ -2224,6 +2338,7 @@ function initAuthListener() {
       dom.appShell.classList.add("hidden");
       dom.verifyEmailView?.classList.add("hidden");
       dom.authView.classList.remove("hidden");
+      syncBrowserHash("#/masuk", { replace: true });
       setAuthSessionNotice(showTimeoutMsg ? SESSION_TIMEOUT_NOTICE : "");
       return;
     }
@@ -2240,6 +2355,7 @@ function initAuthListener() {
       dom.appShell.classList.add("hidden");
       dom.authView.classList.add("hidden");
       dom.verifyEmailView?.classList.remove("hidden");
+      syncBrowserHash("#/verifikasi", { replace: true });
       startIdleSessionGuard();
       return;
     }

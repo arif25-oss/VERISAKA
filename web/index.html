@@ -8,34 +8,52 @@
     content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src 'self' https://gen-lang-client-0241660854.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';"
   />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#1d4ed8" />
   <title>VERISAKA — Verifikasi 5 Pilar Keamanan Informasi</title>
   <meta
     name="description"
-    content="VERISAKA — Aplikasi penilaian dan verifikasi tingkat kematangan 5 pilar kontrol keamanan informasi berbasis ISO/IEC 27001."
+    content="VERISAKA — Aplikasi web penilaian dan verifikasi tingkat kematangan 5 pilar kontrol keamanan informasi berbasis ISO/IEC 27001."
   />
   <link rel="icon" type="image/png" href="./verisaka-logo.png" />
-  <!-- Tipografi Enterprise Security Audit: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="apple-touch-icon" href="./verisaka-logo.png" />
+  <link rel="manifest" href="./manifest.json?v=20261217" />
+  <!-- Inisialisasi Tema Pra-Render (eksternal & sinkron, patuh CSP tanpa inline script) -->
+  <script src="./js/theme-init.js?v=20261217"></script>
+  <!-- Tipografi Swiss Audit: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20261217" />
 </head>
 <body>
+  <a href="#main-content" class="skip-link no-print">Lewati ke konten utama</a>
+
+  <!-- Banner Status Jaringan Offline Real-Time -->
+  <div id="offline-banner" class="offline-banner hidden no-print" role="status" aria-live="polite">
+    <span class="offline-dot" aria-hidden="true"></span>
+    <span>Koneksi internet terputus. Perubahan menunggu jaringan kembali aktif; draft kuesioner tetap aman di tab ini.</span>
+  </div>
+
   <!-- Layar Memuat Sesi Awal -->
   <div id="boot-screen" class="boot-screen" aria-live="polite">
     <div class="boot-card">
       <div class="spinner" aria-hidden="true"></div>
-      <p class="boot-text">Memeriksa sesi autentikasi Firebase...</p>
+      <p class="boot-text">Memeriksa sesi autentikasi...</p>
     </div>
   </div>
 
   <!-- Layar Autentikasi (Masuk / Daftar Email & Password + Google Sign-In) -->
   <main id="auth-view" class="auth-layout hidden" aria-label="Halaman Autentikasi">
+    <div class="auth-topbar-tools no-print">
+      <button id="btn-auth-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
+        <span class="theme-label">Sistem</span>
+      </button>
+    </div>
+
     <section class="auth-container">
-      <!-- Header Logo Resmi VERISAKA (terbuka tanpa kartu bertumpuk) -->
       <header class="auth-hero">
         <div class="shield-emblem">
           <img
@@ -47,12 +65,12 @@
         <span class="eyebrow-pill">ISO/IEC 27001 · 5 PILAR SAKA</span>
         <h1>VERISAKA</h1>
         <p class="auth-subtitle">
-          Verifikasi objektif 5 pilar keamanan informasi—terukur, tervalidasi, dan siap terbit laporan audit PDF resmi.
+          Verifikasi objektif 5 pilar keamanan informasi—terukur, tervalidasi, dan siap terbit laporan audit PDF A4 resmi.
         </p>
         <ul class="auth-hero-highlights" aria-label="Keunggulan VERISAKA">
           <li>Audit terstruktur 5 domain ISO/IEC 27001</li>
           <li>Skor kematangan otomatis &amp; rekomendasi prioritas</li>
-          <li>Segel integritas kriptografi SHA-256 lintas platform</li>
+          <li>Segel integritas kriptografi SHA-256 V2</li>
         </ul>
         <button id="btn-auth-about" type="button" class="btn btn-ghost btn-sm about-trigger-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -64,7 +82,6 @@
         </button>
       </header>
 
-      <!-- Satu Kartu Form Utama Masuk & Daftar -->
       <div class="card auth-card">
         <div class="segmented-tabs" role="tablist" aria-label="Mode Autentikasi">
           <button
@@ -141,7 +158,7 @@
                 class="icon-btn"
                 aria-label="Tampilkan atau sembunyikan kata sandi"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
@@ -188,7 +205,7 @@
         <button
           id="btn-google-signin"
           type="button"
-          class="btn btn-ghost btn-block mt-sm"
+          class="btn btn-outline btn-block"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
@@ -203,6 +220,12 @@
 
   <!-- Layar Penahanan Verifikasi Email Diperlukan -->
   <main id="verify-email-view" class="auth-layout hidden" aria-label="Verifikasi Email Diperlukan">
+    <div class="auth-topbar-tools no-print">
+      <button id="btn-verify-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
+        <span class="theme-label">Sistem</span>
+      </button>
+    </div>
+
     <section class="auth-container">
       <header class="auth-hero">
         <div class="shield-emblem">
@@ -227,7 +250,7 @@
           <div>
             <h2 style="margin: 0; font-size: 1.12rem;">Verifikasi Email Diperlukan</h2>
             <p class="history-meta" style="margin: 2px 0 0;">
-              Verifikasi email wajib diselesaikan sebelum mengakses Dashboard dan kuesioner.
+              Verifikasi email wajib diselesaikan sebelum mengakses Beranda dan kuesioner.
             </p>
           </div>
         </div>
@@ -261,7 +284,6 @@
 
   <!-- Shell Aplikasi Terautentikasi -->
   <div id="app-shell" class="app-shell hidden">
-    <!-- Topbar Desktop & Mobile -->
     <header class="topbar no-print">
       <div class="topbar-inner">
         <div class="brand-wrap">
@@ -279,6 +301,9 @@
         </div>
 
         <div class="user-menu">
+          <button id="btn-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
+            <span class="theme-label">Sistem</span>
+          </button>
           <button id="btn-topbar-about" type="button" class="btn btn-ghost btn-sm" aria-label="Tentang VERISAKA">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -303,7 +328,6 @@
       </div>
     </header>
 
-    <!-- Kerangka Utama: Left Navigation Rail (Desktop/Tablet) + Konten Halaman -->
     <div class="app-body">
       <nav class="side-rail no-print" aria-label="Navigasi Utama">
         <button type="button" class="rail-link" data-route="dashboard">
@@ -341,8 +365,7 @@
         </button>
       </nav>
 
-      <!-- Konten Utama per Halaman -->
-      <main class="main-content">
+      <main id="main-content" class="main-content" tabindex="-1">
         <section id="view-dashboard" class="page-section hidden" aria-label="Beranda Penilaian"></section>
         <section id="view-questionnaire" class="page-section hidden" aria-label="Kuesioner Audit"></section>
         <section id="view-result" class="page-section hidden" aria-label="Hasil dan Laporan Audit"></section>
@@ -350,7 +373,6 @@
       </main>
     </div>
 
-    <!-- Navigasi Bawah Khusus Mobile -->
     <nav class="mobile-nav no-print" aria-label="Navigasi Seluler">
       <button type="button" class="mob-link" data-route="dashboard">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -388,7 +410,7 @@
     </nav>
   </div>
 
-  <!-- Modal Tambah / Edit Soal (Khusus Admin — Lega di Ponsel & 2 Kolom di Layar Besar) -->
+  <!-- Modal Tambah / Edit Soal (Khusus Admin) -->
   <div id="question-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="modal-question-title">
     <div class="modal-card modal-editor">
       <div class="modal-header modal-editor-header">
@@ -397,7 +419,7 @@
           <p class="history-meta" style="margin: 2px 0 0;">Lengkapi butir pertanyaan beserta 2–5 pilihan jawaban dan bobot skor.</p>
         </div>
         <button id="btn-close-question-modal" type="button" class="icon-btn" aria-label="Tutup modal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -456,7 +478,7 @@
       <div class="modal-header">
         <h2 id="confirm-modal-title">Konfirmasi Tindakan</h2>
         <button id="btn-close-confirm-modal" type="button" class="icon-btn" aria-label="Tutup dialog konfirmasi">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -482,7 +504,7 @@
           </div>
         </div>
         <button id="btn-close-about-modal" type="button" class="icon-btn" aria-label="Tutup dialog Tentang VERISAKA">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -517,7 +539,7 @@
       <div class="modal-header">
         <h2 id="reset-modal-title">Atur Ulang Kata Sandi</h2>
         <button id="btn-close-reset-modal" type="button" class="icon-btn" aria-label="Tutup dialog atur ulang kata sandi">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -547,15 +569,15 @@
     </div>
   </div>
 
-  <!-- Modal Peringatan Sesi Idle (Auto-Logout 1 Menit) -->
+  <!-- Modal Peringatan Sesi Idle (Auto-Logout 15 Menit, Peringatan 60 Detik) -->
   <div id="idle-warning-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="idle-modal-title">
     <div class="modal-card modal-card-sm">
       <div class="modal-header">
         <h2 id="idle-modal-title">Sesi Akan Berakhir</h2>
       </div>
       <p class="confirm-message">
-        Tidak ada aktivitas terdeteksi. Demi keamanan akun, Anda akan keluar otomatis dalam
-        <strong id="idle-countdown-sec" class="mono">15</strong> detik.
+        Tidak ada aktivitas selama 14 menit. Demi keamanan akun, Anda akan keluar otomatis dalam
+        <strong id="idle-countdown-sec" class="mono">60</strong> detik. Draft kuesioner pada tab ini tetap tersimpan.
       </p>
       <div class="modal-actions mt-md">
         <button id="btn-idle-logout" type="button" class="btn btn-outline">Keluar Sekarang</button>
@@ -570,7 +592,7 @@
       <div class="modal-header">
         <h2 id="admin-export-modal-title">Pilih Cakupan Ekspor PDF</h2>
         <button id="btn-close-admin-export-modal" type="button" class="icon-btn" aria-label="Tutup dialog ekspor PDF">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -593,6 +615,6 @@
   <!-- Notifikasi Toast -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261217"></script>
 </body>
 </html>

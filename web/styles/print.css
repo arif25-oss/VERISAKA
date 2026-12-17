@@ -1,0 +1,298 @@
+/* ==========================================================================
+   Tata Letak Cetak Laporan PDF A4 (@media print) — Individu & Rekap Admin
+   ========================================================================== */
+
+.print-only-header {
+  display: none;
+}
+
+.admin-print-sheet {
+  background: #ffffff;
+  color: #09090b;
+}
+
+.admin-print-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #09090b;
+}
+
+.admin-print-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  border-bottom: 2px solid #1d4ed8;
+  padding-bottom: 10px;
+}
+
+.admin-print-header h1 {
+  margin: 0;
+  font-size: 14pt;
+  color: #09090b;
+}
+
+.admin-print-header p {
+  margin: 2px 0 0;
+  font-size: 9pt;
+  color: #52525b;
+}
+
+.admin-print-meta-right {
+  text-align: right;
+  font-size: 8.6pt;
+}
+
+.admin-print-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-print-h2 {
+  margin: 0;
+  font-size: 11pt;
+  color: #1d4ed8;
+  border-bottom: 1px solid #d4d4d8;
+  padding-bottom: 4px;
+}
+
+.admin-print-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.admin-print-kpi-box {
+  border: 1px solid #d4d4d8;
+  border-radius: 4px;
+  padding: 8px 10px;
+  background: #fafafa;
+}
+
+.admin-print-kpi-box strong {
+  display: block;
+  font-size: 11.5pt;
+  margin: 2px 0;
+}
+
+.admin-print-pillars-summary {
+  font-size: 8.5pt;
+  color: #27272a;
+  background: #f4f4f5;
+  border: 1px solid #d4d4d8;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+
+.admin-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.6pt;
+}
+
+.admin-print-table th,
+.admin-print-table td {
+  border: 1px solid #d4d4d8;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-print-table thead th {
+  background: #f4f4f5;
+  font-weight: 700;
+}
+
+.admin-print-audits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-print-audit-block {
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  padding: 10px 12px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-print-audit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border-bottom: 1px solid #e4e4e7;
+  padding-bottom: 6px;
+}
+
+.admin-print-audit-score {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.admin-print-domain-line {
+  font-size: 8.2pt;
+  color: #27272a;
+  background: #fafafa;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid #e4e4e7;
+}
+
+.admin-print-clean-note {
+  margin: 2px 0 0;
+  font-size: 8.6pt;
+  color: #14532d;
+}
+
+.admin-print-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-print-findings-title {
+  font-size: 8.8pt;
+  font-weight: 700;
+  color: #09090b;
+}
+
+.admin-print-domain-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 2px solid #d4d4d8;
+}
+
+.admin-print-domain-name {
+  font-size: 8.6pt;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.admin-print-finding-item {
+  font-size: 8.4pt;
+  line-height: 1.4;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 14mm 16mm 14mm;
+  }
+
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #09090b !important;
+    font-size: 10.5pt;
+  }
+
+  .no-print,
+  .topbar,
+  .side-rail,
+  .mobile-nav,
+  .offline-banner,
+  .skip-link,
+  .toast-container,
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  .app-body {
+    display: block;
+  }
+
+  .main-content {
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .print-only-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #1d4ed8;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+  }
+
+  .print-brand-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .print-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .print-only-header h1 {
+    margin: 0;
+    font-size: 14.5pt;
+    color: #09090b;
+  }
+
+  .print-only-header p {
+    margin: 2px 0 0;
+    font-size: 9pt;
+    color: #52525b;
+  }
+
+  .card,
+  .rec-domain-card {
+    background: #ffffff !important;
+    border: 1px solid #d4d4d8 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .integrity-hash-box {
+    background: #fafafa !important;
+    border: 1px solid #d4d4d8 !important;
+  }
+
+  .bar-fill {
+    width: var(--target-width, 0%) !important;
+  }
+
+  .score-ring-progress {
+    stroke-dashoffset: var(--ring-offset, 0) !important;
+  }
+
+  .bar-fill,
+  .badge {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Mode cetak khusus Rekapitulasi Semua User Admin */
+  body.printing-admin-recap #app-shell,
+  body.printing-admin-recap #auth-view,
+  body.printing-admin-recap #verify-email-view,
+  body.printing-admin-recap #boot-screen {
+    display: none !important;
+  }
+
+  body.printing-admin-recap #admin-print-sheet {
+    display: block !important;
+  }
+}
