@@ -35,7 +35,7 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis **VERISAKA** (*Verification / V
    - **Auto-Save Draft (`sessionStorage`):** progres disimpan otomatis per `uid` (hanya `{ key, label, score }`, tanpa token/PII), dilindungi peringatan `beforeunload` saat meninggalkan halaman dengan draft belum disimpan, dan dibersihkan otomatis apabila opsi soal diperbarui Admin.
    - **Pembaruan DOM Terarah (*Targeted DOM Patching*):** memilih opsi hanya memperbarui node terkait sehingga fokus keyboard (`ARIA radiogroup` + tombol panah) dan posisi gulir tetap terjaga.
    - **Konfirmasi Final Sebelum Penyegelan:** sebelum mengirim penilaian ke Firestore, modal konfirmasi memperingatkan bahwa hasil akan disegel permanen (tidak dapat diubah) setelah disimpan; dilengkapi batas tunggu simpan (*timeout*) 15 detik.
-   - Pada tampilan Mobile Web (`<= 820px`), bilah bawah kuesioner tetap ringkas hingga 100% soal terjawab, lalu menampilkan tombol **Simpan & Hitung Skor**.
+   - Pada tampilan Mobile/Tablet Web (`<= 1023px`), bilah bawah kuesioner tetap ringkas hingga 100% soal terjawab, lalu menampilkan tombol **Simpan & Hitung Skor**.
 3. **Perhitungan Skor & Kategori Kematangan**
    - Skor domain = rata-rata skor seluruh pertanyaan terjawab pada domain tersebut (dibulatkan 1 desimal).
    - Skor total = rata-rata skor seluruh domain aktif.
@@ -82,14 +82,17 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis **VERISAKA** (*Verification / V
 
 ---
 
-## 6. Standar Desain UI/UX (Swiss Utilitarian Modern — VERISAKA Emerald)
+## 6. Standar Desain UI/UX (Flat Arsitektural — VERISAKA Emerald)
 
 - **Identitas Visual Terverifikasi (`web/styles/tokens.css`):**
-  - Mode Terang: kanvas `--bg: #f1f5f9`, kartu `--surface: #ffffff`, batas `--border: #cbd5e1`, elevasi halus `--shadow-card`, aksen primer tunggal **VERISAKA Emerald** (`--primary: #047857`, `--quiz-accent: #059669`).
-  - Mode Gelap: kanvas `--bg: #09090b`, kartu `--surface: #12151c`, aksen `--primary: #34d399`, `--primary-solid: #047857`.
-  - Sudut presisi (`6px–10px`), tanpa dot-grid, tanpa gradasi hero dekoratif, tanpa kartu bertumpuk.
-- **Tipografi & Hierarki:** *Plus Jakarta Sans* untuk keterbacaan antarmuka dan *JetBrains Mono* (`tabular-nums`) untuk angka skor, label `Opsi A`–`Opsi E`, kode verifikasi, dan metrik audit.
-- **Kontras & Responsivitas:** Seluruh kombinasi warna teks, tombol, dan status semantik (*Emerald / Amber / Rose*) memenuhi kontras **WCAG AA ≥ 4.5:1** pada Mode Terang dan Gelap; tata letak adaptif dari ponsel sempit (`<= 820px`) hingga desktop lebar.
+  - Mode Terang: kanvas `--bg: #f5f7f6`, kartu `--surface: #ffffff`, batas tegas `1px` (`--border: #dce3e0`), gaya permukaan *flat* tanpa bayangan kabur (`--shadow-card: none`), aksen primer tunggal **VERISAKA Emerald** berstandar **WCAG AA** (`--primary: #047857` dan `--primary-solid: #047857` untuk teks aksen serta tombol utama berteks putih; `--quiz-accent: #059669` khusus elemen non-teks seperti ikon, border, dan indikator progres).
+  - Mode Gelap: kanvas `--bg: #0b0f13`, kartu `--surface: #11171e`, batas `--border: #222d38`, permukaan *flat* (`--shadow-card: none`), aksen `--primary: #34d399`, `--primary-solid: #047857`.
+  - Sudut presisi (`6px–10px`), tanpa dot-grid, tanpa gradasi hero dekoratif, tanpa kartu bertumpuk, dan mempertahankan logo asli VERISAKA (`web/verisaka-logo.png`).
+- **Tipografi & Hierarki:** *Plus Jakarta Sans* (`tabular-nums`) untuk keterbacaan antarmuka, angka skor, progres, dan statistik; *JetBrains Mono* dibatasi khusus untuk digest kriptografi `SHA-256` serta kode/ID laporan verifikasi.
+- **Kontras & Tata Letak Responsif (Desktop & Mobile):**
+  - Seluruh kombinasi warna teks, tombol, dan status semantik (*Emerald / Amber / Rose*) memenuhi kontras **WCAG AA ≥ 4.5:1** pada Mode Terang dan Gelap.
+  - **Desktop (`>= 1024px`):** Layar autentikasi *split-screen* 40/60 minimalis; kerangka aplikasi memakai sidebar navigasi kiri penuh (`244px`) + topbar breadcrumb (`60px`); sub-grid 2 kolom (Beranda, Kuesioner `1fr + 296px`, dan Hasil) otomatis menumpuk menjadi 1 kolom pada layar `< 1080px` agar ruang konten tetap lega.
+  - **Mobile / Tablet (`<= 1023px`):** Topbar ringkas (`54px`), bilah navigasi bawah 4 tab (`58px`), form autentikasi tampil langsung *above-the-fold*, serta tata letak 1 kolom penuh tanpa duplikasi ID DOM.
 
 ---
 

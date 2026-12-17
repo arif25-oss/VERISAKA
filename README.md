@@ -38,8 +38,10 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
   - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis *Saka Terlemah* & *Pilar Terkuat*, grafik batang 5 pilar (ambang 40% & 70%), rekomendasi perbaikan terkelompok untuk seluruh skor `< 100`, dan ekspor **PDF A4** melalui `@media print`.
 - **Panel Administrator (`role == "admin"`)**
   - Rekap penilaian lintas pengguna dengan pencarian & filter terpadu, direktori akun terdaftar, ekspor PDF A4 rekap seluruh audit, penghapusan riwayat penilaian, manajemen CRUD bank soal (Desktop & Mobile), serta tombol **Sinkronkan 20 Soal Baru** berbasis transaksi `writeBatch`.
-- **Desain Swiss Utilitarian Modern — VERISAKA Emerald**
-  - Kanvas terang netral (`#f1f5f9`) dengan kartu putih (`#ffffff`), kanvas gelap (`#09090b`), aksen primer tunggal **VERISAKA Emerald** (`#047857` / `#059669` terang; `#34d399` gelap), tipografi *Plus Jakarta Sans* + *JetBrains Mono* (`tabular-nums`), dan kontras terverifikasi **WCAG AA ≥ 4.5:1**.
+- **Desain Arsitektural Flat — VERISAKA Emerald**
+  - Permukaan datar (*flat*) berbingkai `1px` tegas tanpa bayangan kabur (`--shadow-card: none`): Mode Terang memakai kanvas `#f5f7f6`, permukaan kartu `#ffffff`, batas `#dce3e0`, dan aksen hijau **WCAG AA** `#047857` untuk teks aksen serta tombol utama berteks putih (`#059669` khusus elemen non-teks); Mode Gelap memakai kanvas `#0b0f13`, permukaan `#11171e`, batas `#222d38`, dan aksen `#34d399` (tombol solid `#047857`).
+  - Tipografi *Plus Jakarta Sans* (`tabular-nums`) untuk antarmuka dan angka metrik/skor biasa, serta *JetBrains Mono* khusus untuk digest `SHA-256` dan ID laporan/verifikasi.
+  - Tata letak responsif Desktop (`>= 1024px`: autentikasi *split-screen* 40/60, sidebar navigasi kiri penuh `244px` + topbar breadcrumb `60px`, sub-grid 2 kolom otomatis menumpuk 1 kolom di `< 1080px`) dan Mobile/Tablet (`<= 1023px`: topbar ringkas `54px`, navigasi bawah 4 tab `58px`, form autentikasi langsung *above-the-fold*).
   - Pengalih tema **Sistem / Terang / Gelap** bebas kedipan (`web/js/theme-init.js`), *Hash URL Router* (`#/beranda`, `#/kuesioner`, `#/hasil/:id`, `#/admin/rekap`, `#/admin/soal`), banner deteksi *offline* real-time, serta isolasi modal (`inert`, kunci gulir latar, *focus trap* keyboard).
 
 ---
