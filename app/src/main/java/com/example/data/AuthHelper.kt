@@ -138,7 +138,7 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Gagal masuk dengan akun Google.")
+            onAuthError("Gagal masuk dengan akun Google. Periksa koneksi internet Anda lalu coba lagi.")
         }
     }
 }

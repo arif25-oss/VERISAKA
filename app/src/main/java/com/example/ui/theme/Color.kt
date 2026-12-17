@@ -26,18 +26,18 @@ val DarkPrimaryContainer = Color(0xFF115E59)
 val DarkOnPrimaryContainer = Color(0xFFCCFBF1)
 val DarkSecondary = Color(0xFF60A5FA)        // Blue 400
 
-// Semantic Status Colors (Tingkat Kematangan)
-val EmeraldLight = Color(0xFF059669)
+// Semantic Status Colors (Tingkat Kematangan — terverifikasi kontras WCAG AA >= 4.5:1)
+val EmeraldLight = Color(0xFF047857)
 val EmeraldContainerLight = Color(0xFFD1FAE5)
 val EmeraldDark = Color(0xFF34D399)
 val EmeraldContainerDark = Color(0xFF064E3B)
 
-val AmberLight = Color(0xFFD97706)
+val AmberLight = Color(0xFF92400E)
 val AmberContainerLight = Color(0xFFFEF3C7)
 val AmberDark = Color(0xFFFBBF24)
 val AmberContainerDark = Color(0xFF78350F)
 
-val RoseLight = Color(0xFFE11D48)
+val RoseLight = Color(0xFFBE123C)
 val RoseContainerLight = Color(0xFFFFE4E6)
-val RoseDark = Color(0xFFFB7185)
+val RoseDark = Color(0xFFFDA4AF)
 val RoseContainerDark = Color(0xFF881337)

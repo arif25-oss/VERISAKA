@@ -108,13 +108,21 @@
           "type": "array",
           "description": "Daftar snapshot jawaban per pertanyaan."
         },
+        "integrityHash": {
+          "type": "string",
+          "description": "Digest SHA-256 (64 karakter hex huruf kecil) hasil penyegelan payload kanonis VERISAKA-SHA256-V2."
+        },
+        "sealedAtMillis": {
+          "type": "integer",
+          "description": "Stempel waktu penyegelan dalam milidetik epoch yang diikat ke dalam hash SHA-256 V2."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
           "description": "Waktu penilaian diselesaikan (FieldValue.serverTimestamp())."
         }
       },
-      "required": ["userId", "userNama", "skorTotal", "tingkat", "skorDomain", "answers", "createdAt"]
+      "required": ["userId", "userNama", "skorTotal", "tingkat", "skorDomain", "answers", "integrityHash", "sealedAtMillis", "createdAt"]
     }
   },
   "firestore": {

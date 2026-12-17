@@ -446,20 +446,27 @@ export function formatTimestamp(ts) {
 }
 
 // =========================================================================
-// INTEGRITAS KRIPTOGRAFI SHA-256 (VERISAKA-SHA256-V1)
+// INTEGRITAS KRIPTOGRAFI SHA-256 (VERISAKA-SHA256-V2 + KOMPATIBILITAS V1)
 // =========================================================================
 
 /**
  * Header protokol kanonis integritas laporan VERISAKA (identik byte-per-byte dengan Android).
  */
-const INTEGRITY_PROTOCOL_HEADER = "VERISAKA-SHA256-V1";
+const INTEGRITY_PROTOCOL_HEADER_V1 = "VERISAKA-SHA256-V1";
+const INTEGRITY_PROTOCOL_HEADER_V2 = "VERISAKA-SHA256-V2";
 const HEX_64_REGEX = /^[a-f0-9]{64}$/;
+const SEAL_DELIMITER_REGEX = /[\r\n|;]+/g;
 
 /** Membandingkan dua string berdasarkan urutan code-point biner agar pengurutan identik dengan Kotlin. */
 function compareCodePoint(a, b) {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
+}
+
+/** Menormalisasi karakter pemisah (`|`, `;`, baris baru) agar serialisasi V2 identik dengan Kotlin. */
+function normalizeSealField(value) {
+  return String(value ?? "").trim().replace(SEAL_DELIMITER_REGEX, " ");
 }
 
 /** Memformat angka menjadi 1 desimal deterministik (locale US) untuk payload kanonis SHA-256. */
@@ -479,9 +486,63 @@ export function formatVerificationCode(hash) {
 }
 
 /**
- * Menyusun payload kanonis deterministik (VERISAKA-SHA256-V1) yang identik dengan implementasi Kotlin Android.
+ * Menyusun payload kanonis V2 (`VERISAKA-SHA256-V2`) yang mencakup waktu penyegelan,
+ * nama domain, teks pertanyaan, jawaban, skor, dan rekomendasi (identik dengan Kotlin).
  */
-export function buildCanonicalIntegrityPayload(data) {
+export function buildCanonicalIntegrityPayloadV2(data) {
+  const userId = normalizeSealField(data?.userId);
+  const userNama = normalizeSealField(data?.userNama);
+  const sealedAtMillis = Math.trunc(Number(data?.sealedAtMillis) || 0);
+  const skor = formatFixedOne(data?.skorTotal);
+  const tingkat = normalizeSealField(data?.tingkat);
+
+  const domainsPart = Object.entries(data?.skorDomain ?? {})
+    .map(([k, v]) => [String(k).trim(), v])
+    .sort((a, b) => compareCodePoint(a[0], b[0]))
+    .map(([k, v]) => `${normalizeSealField(k)}=${formatFixedOne(v)}`)
+    .join(",");
+
+  const answersPart = [...(data?.answers ?? [])]
+    .sort((a, b) => {
+      const dDiff = (Number(a?.domainId) || 0) - (Number(b?.domainId) || 0);
+      if (dDiff !== 0) return dDiff;
+      const uDiff = (Number(a?.urutan) || 0) - (Number(b?.urutan) || 0);
+      if (uDiff !== 0) return uDiff;
+      return compareCodePoint(
+        String(a?.questionId ?? "").trim(),
+        String(b?.questionId ?? "").trim()
+      );
+    })
+    .map((ans) =>
+      [
+        normalizeSealField(ans?.questionId),
+        String(Number(ans?.domainId) || 0),
+        normalizeSealField(ans?.domainNama),
+        String(Number(ans?.urutan) || 0),
+        normalizeSealField(ans?.teksPertanyaan),
+        normalizeSealField(ans?.jawaban),
+        String(Math.round(Number(ans?.skor) || 0)),
+        normalizeSealField(ans?.rekomendasi)
+      ].join("|")
+    )
+    .join(";");
+
+  return [
+    INTEGRITY_PROTOCOL_HEADER_V2,
+    `uid=${userId}`,
+    `nama=${userNama}`,
+    `sealedAt=${sealedAtMillis}`,
+    `skor=${skor}`,
+    `tingkat=${tingkat}`,
+    `domains=${domainsPart}`,
+    `answers=${answersPart}`
+  ].join("\n");
+}
+
+/**
+ * Menyusun payload kanonis V1 (`VERISAKA-SHA256-V1`) untuk kompatibilitas mundur dokumen terdahulu.
+ */
+export function buildCanonicalIntegrityPayloadV1(data) {
   const userId = String(data?.userId ?? "").trim();
   const userNama = String(data?.userNama ?? "").trim();
   const skor = formatFixedOne(data?.skorTotal);
@@ -515,7 +576,7 @@ export function buildCanonicalIntegrityPayload(data) {
     .join(";");
 
   return [
-    INTEGRITY_PROTOCOL_HEADER,
+    INTEGRITY_PROTOCOL_HEADER_V1,
     `uid=${userId}`,
     `nama=${userNama}`,
     `skor=${skor}`,
@@ -523,6 +584,16 @@ export function buildCanonicalIntegrityPayload(data) {
     `domains=${domainsPart}`,
     `answers=${answersPart}`
   ].join("\n");
+}
+
+/**
+ * Memilih format payload kanonis V2 bila `sealedAtMillis > 0`, atau V1 untuk dokumen lama.
+ */
+export function buildCanonicalIntegrityPayload(data) {
+  const sealedAtMillis = Math.trunc(Number(data?.sealedAtMillis) || 0);
+  return sealedAtMillis > 0
+    ? buildCanonicalIntegrityPayloadV2(data)
+    : buildCanonicalIntegrityPayloadV1(data);
 }
 
 /**
@@ -553,8 +624,8 @@ function constantTimeHexEqual(a, b) {
 }
 
 /**
- * Memverifikasi keutuhan laporan penilaian dengan menghitung ulang SHA-256 dan membandingkannya
- * secara constant-time terhadap `integrityHash` yang tersimpan di Firestore.
+ * Memverifikasi keutuhan laporan penilaian dengan menghitung ulang SHA-256 (V2/V1)
+ * dan membandingkannya secara constant-time terhadap `integrityHash` yang tersimpan di Firestore.
  */
 export async function verifyAssessmentIntegrity(assessment) {
   const computedHash = await computeAssessmentIntegrityHash(assessment);
@@ -602,22 +673,27 @@ export function evaluatePasswordPolicy(password) {
 }
 
 /**
- * Memvalidasi nama lengkap pengguna: minimal 2 huruf dan tidak memakai angka/simbol acak.
+ * Memvalidasi nama lengkap pengguna: minimal 2 huruf, mendukung titik/koma gelar akademik,
+ * dan menolak angka/simbol acak (identik dengan aturan Android).
  */
 export function isValidFullName(rawName) {
   const trimmed = String(rawName ?? "").trim();
   if (trimmed.length < 2 || trimmed.length > 100) return false;
   const letters = trimmed.match(/\p{L}/gu) ?? [];
   if (letters.length < 2) return false;
-  return /^[\p{L}\s.'-]+$/u.test(trimmed);
+  return /^[\p{L}\s.,'-]+$/u.test(trimmed);
 }
 
 /**
- * Menerjemahkan kode error Firebase Auth & Firestore ke pesan Bahasa Indonesia yang jelas.
+ * Menerjemahkan kode error Firebase Auth, Firestore, dan timeout jaringan ke pesan Bahasa Indonesia
+ * yang ramah pengguna tanpa membocorkan informasi akun atau detail teknis internal.
  */
 export function translateFirebaseError(err) {
   const code = err?.code || "";
   const msg = String(err?.message || "");
+  if (code === "verisaka/timeout") {
+    return "Koneksi internet tidak tersedia atau waktu penyimpanan habis. Periksa jaringan Anda lalu coba lagi.";
+  }
   if (
     code === "auth/password-does-not-meet-requirements" ||
     msg.includes("PASSWORD_DOES_NOT_MEET_REQUIREMENTS") ||
@@ -637,13 +713,13 @@ export function translateFirebaseError(err) {
     return "Format alamat email tidak valid. Contoh yang benar: budi.santoso@gmail.com.";
   }
   if (code === "auth/user-disabled") return "Akun ini telah dinonaktifkan oleh administrator.";
-  if (code === "auth/user-not-found") return "Akun tidak ditemukan. Silakan daftar terlebih dahulu.";
   if (
+    code === "auth/user-not-found" ||
     code === "auth/wrong-password" ||
     code === "auth/invalid-credential" ||
     code === "auth/invalid-login-credentials"
   ) {
-    return "Email atau kata sandi tidak sesuai. Periksa kembali penulisan email dan kata sandi Anda.";
+    return "Email atau kata sandi tidak sesuai. Periksa penulisan, gunakan Lupa Kata Sandi?, atau masuk dengan Google jika akun terdaftar via Google.";
   }
   if (code === "auth/email-already-in-use") {
     return "Email ini sudah terdaftar. Silakan pindah ke tab Masuk atau gunakan fitur Lupa Kata Sandi.";
@@ -661,11 +737,11 @@ export function translateFirebaseError(err) {
     return "Domain halaman ini belum didaftarkan di Authorized Domains pada konsol autentikasi.";
   }
   if (code === "auth/popup-closed-by-user") return "Proses login Google dibatalkan.";
-  if (code === "auth/network-request-failed" || code === "unavailable") {
-    return "Gagal terhubung ke server. Periksa koneksi internet Anda.";
+  if (code === "auth/network-request-failed" || code === "unavailable" || code === "deadline-exceeded") {
+    return "Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.";
   }
   if (code === "permission-denied" || msg.includes("Missing or insufficient permissions")) {
     return "Akses ditolak oleh aturan keamanan server. Pastikan email Anda terverifikasi dan izin peran sesuai.";
   }
-  return msg || "Terjadi kesalahan yang tidak terduga.";
+  return "Terjadi kendala saat memproses permintaan. Silakan coba lagi beberapa saat lagi.";
 }

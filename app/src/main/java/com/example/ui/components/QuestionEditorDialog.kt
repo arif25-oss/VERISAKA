@@ -254,7 +254,7 @@ fun QuestionEditorDialog(
                                         enabled = !isSaving,
                                         modifier = Modifier
                                             .padding(end = 8.dp)
-                                            .heightIn(min = 40.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("save_question_button")
                                     ) {
                                         if (isSaving) {

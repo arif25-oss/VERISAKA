@@ -93,7 +93,7 @@ class AuditViewModel(
                                 userId = currentUserId,
                                 nama = AuditRepository.resolveDisplayName(userDisplayName, userEmail),
                                 email = userEmail ?: "",
-                                role = AuditRepository.resolveInitialRole(userEmail, isEmailVerified)
+                                role = "pengguna"
                             )
                         )
                     }

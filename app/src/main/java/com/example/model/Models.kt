@@ -101,6 +101,7 @@ data class SecurityAssessment(
     val skorDomain: Map<String, Double> = emptyMap(),
     val answers: List<AnswerSnapshot> = emptyList(),
     val integrityHash: String = "",
+    val sealedAtMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

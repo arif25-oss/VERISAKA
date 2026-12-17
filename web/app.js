@@ -438,38 +438,28 @@ function setAuthMode(mode) {
 
 /**
  * Memastikan dokumen profil di koleksi `users/{uid}` tersedia sesuai aturan firestore.rules.
- * Hak Admin bawaan hanya diberikan ke akun email admin terverifikasi.
+ * Peran (`role`) murni bersumber dari dokumen Firestore (selalu `"pengguna"` saat registrasi baru,
+ * tanpa email admin hardcoded di kode klien).
  */
 async function ensureUserProfile(firebaseUser, explicitName = "") {
   const userRef = doc(db, "users", firebaseUser.uid);
   const snap = await getDoc(userRef);
 
   const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
-  const isBootstrappedAdmin =
-    normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
 
   if (snap.exists()) {
-    const data = snap.data();
-    if (isBootstrappedAdmin && data.role !== "admin") {
-      await updateDoc(userRef, {
-        role: "admin",
-        updatedAt: serverTimestamp()
-      });
-      return { ...data, role: "admin" };
-    }
-    return data;
+    return snap.data();
   }
 
   const fallbackName = normalizedEmail ? normalizedEmail.split("@")[0] : "Pengguna VERISAKA";
   const cleanName = sanitizeText(explicitName || firebaseUser.displayName || fallbackName, 100) || "Pengguna VERISAKA";
   const safeEmail = sanitizeText(normalizedEmail || "pengguna@verisaka.app", 160);
-  const assignedRole = isBootstrappedAdmin ? "admin" : "pengguna";
 
   const payload = {
     userId: firebaseUser.uid,
     nama: cleanName,
     email: safeEmail,
-    role: assignedRole,
+    role: "pengguna",
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
@@ -624,13 +614,15 @@ async function handleSubmitAssessment() {
       skor: Math.min(100, Math.max(0, Math.round(Number(ans.skor) || 0))),
       rekomendasi: sanitizeText(ans.rekomendasi, 800)
     }));
+    const sealedAtMillis = Date.now();
     const baseAssessmentData = {
       userId: appState.user.uid,
       userNama: cleanUserNama,
       skorTotal: computed.skorTotal,
       tingkat: computed.tingkat,
       skorDomain: computed.skorDomain,
-      answers: sanitizedAnswers
+      answers: sanitizedAnswers,
+      sealedAtMillis
     };
     const integrityHash = await computeAssessmentIntegrityHash(baseAssessmentData);
     const payload = {
@@ -639,7 +631,22 @@ async function handleSubmitAssessment() {
       createdAt: serverTimestamp()
     };
 
-    await setDoc(newDocRef, payload);
+    const SUBMIT_TIMEOUT_MS = 15000;
+    let timeoutHandle = null;
+    try {
+      await Promise.race([
+        setDoc(newDocRef, payload),
+        new Promise((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            const timeoutErr = new Error("Waktu penyimpanan penilaian habis.");
+            timeoutErr.code = "verisaka/timeout";
+            reject(timeoutErr);
+          }, SUBMIT_TIMEOUT_MS);
+        })
+      ]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
 
     appState.activeAssessment = {
       id: newDocRef.id,
@@ -649,8 +656,8 @@ async function handleSubmitAssessment() {
     appState.activeAssessmentIntegrity = null;
     appState.selectedAnswers = {};
     appState.activeDomainId = 1;
-    showToast("Penilaian berhasil disimpan dengan segel SHA-256.");
-    navigateTo("result");
+    showToast("Penilaian berhasil disimpan dengan segel SHA-256 V2.");
+    navigateTo("result", { force: true });
 
     await loadUserHistory();
     if (appState.profile?.role === "admin") {
@@ -874,11 +881,32 @@ function animateResultVisuals() {
   });
 }
 
-/** Berpindah antar halaman utama dan memperbarui indikator navigasi. */
-function navigateTo(route) {
+/** Berpindah antar halaman utama dan menahan perpindahan bila pengguna masih mengisi kuesioner. */
+function navigateTo(route, options = {}) {
   if (route === "admin" && appState.profile?.role !== "admin") {
     route = "dashboard";
   }
+  const hasUnsavedAnswers =
+    appState.route === "questionnaire" &&
+    route !== "questionnaire" &&
+    !options.force &&
+    Object.keys(appState.selectedAnswers || {}).length > 0;
+
+  if (hasUnsavedAnswers) {
+    const answeredCount = Object.keys(appState.selectedAnswers).length;
+    openConfirmModal({
+      title: "Tinggalkan Kuesioner?",
+      message: `Anda sudah memilih ${answeredCount} jawaban yang belum disimpan. Yakin ingin keluar dari halaman kuesioner?`,
+      confirmLabel: "Ya, Keluar",
+      onConfirm: () => {
+        appState.selectedAnswers = {};
+        appState.activeDomainId = 1;
+        navigateTo(route, { force: true });
+      }
+    });
+    return;
+  }
+
   appState.route = route;
 
   document.querySelectorAll("[data-route]").forEach((btn) => {
@@ -1618,14 +1646,11 @@ async function enterVerifiedApp(firebaseUser) {
   try {
     appState.profile = await ensureUserProfile(firebaseUser, explicitName);
   } catch (err) {
-    const normalizedEmail = (firebaseUser.email || "").trim().toLowerCase();
-    const isFallbackAdmin =
-      normalizedEmail === "wmuhammadarif25@gmail.com" && firebaseUser.emailVerified === true;
     appState.profile = {
       userId: firebaseUser.uid,
       nama: explicitName || firebaseUser.displayName || firebaseUser.email || "Pengguna",
       email: firebaseUser.email || "",
-      role: isFallbackAdmin ? "admin" : "pengguna"
+      role: "pengguna"
     };
     showToast(translateFirebaseError(err));
   }

@@ -16,15 +16,15 @@
   --on-primary-container: #134e4a;
   --secondary: #1e3a8a;
 
-  --emerald: #059669;
+  --emerald: #047857;
   --emerald-bg: #d1fae5;
   --emerald-text: #065f46;
 
-  --amber: #d97706;
+  --amber: #92400e;
   --amber-bg: #fef3c7;
   --amber-text: #92400e;
 
-  --rose: #e11d48;
+  --rose: #be123c;
   --rose-bg: #ffe4e6;
   --rose-text: #9f1239;
 
@@ -57,7 +57,7 @@
     --amber-bg: #78350f;
     --amber-text: #fde68a;
 
-    --rose: #fb7185;
+    --rose: #fda4af;
     --rose-bg: #881337;
     --rose-text: #fecdd3;
   }

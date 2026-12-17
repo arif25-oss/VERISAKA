@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import org.json.JSONObject
 
 /**
@@ -29,6 +30,7 @@ fun handleFirestoreError(
 ): String {
     val causes = generateSequence(exception) { it.cause }
     val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
+        ?: causes.firstOrNull { it is TimeoutCancellationException }
         ?: causes.firstOrNull { it !is CancellationException }
         ?: exception
 
@@ -51,21 +53,25 @@ fun handleFirestoreError(
 }
 
 /**
- * Menerjemahkan kode kesalahan teknis Firestore menjadi pesan Bahasa Indonesia yang aman ditampilkan di UI.
+ * Menerjemahkan kode kesalahan teknis Firestore dan timeout jaringan menjadi pesan Bahasa Indonesia
+ * yang ramah dan aman ditampilkan di UI tanpa membocorkan detail internal.
  */
 fun toIndonesianFirestoreMessage(error: Throwable): String {
-    val firestoreException = generateSequence(error) { it.cause }
-        .filterIsInstance<FirebaseFirestoreException>()
-        .firstOrNull()
+    val chain = generateSequence(error) { it.cause }.toList()
+    if (chain.any { it is TimeoutCancellationException }) {
+        return "Koneksi internet tidak tersedia atau waktu penyimpanan habis. Periksa jaringan Anda lalu coba lagi."
+    }
+    val firestoreException = chain.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
     return when (firestoreException?.code) {
         FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-            "Akses ditolak oleh aturan keamanan Firestore. Pastikan sesi akun Anda sesuai."
-        FirebaseFirestoreException.Code.UNAVAILABLE ->
-            "Koneksi ke server Firestore sedang terganggu. Silakan coba muat ulang."
+            "Akses ditolak oleh aturan keamanan server. Pastikan sesi dan peran akun Anda sesuai."
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "Koneksi ke server sedang terganggu. Periksa internet Anda lalu coba muat ulang."
         FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
-            "Kuota harian Firestore tercapai. Silakan coba lagi nanti."
+            "Batas penggunaan layanan harian tercapai. Silakan coba lagi nanti."
         FirebaseFirestoreException.Code.NOT_FOUND ->
             "Data yang diminta tidak ditemukan."
-        else -> error.localizedMessage ?: "Terjadi kesalahan saat memproses data."
+        else -> "Terjadi kendala saat memproses data. Silakan coba lagi beberapa saat lagi."
     }
 }

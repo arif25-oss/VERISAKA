@@ -89,7 +89,7 @@ fun signInWithEmail(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
-    val cleanEmail = email.trim()
+    val cleanEmail = email.trim().lowercase()
     scope.launch {
         try {
             Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
@@ -346,13 +346,13 @@ fun toIndonesianAuthMessage(error: Throwable): String {
             "Kata sandi terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf besar, huruf kecil, dan angka."
         error is FirebaseAuthUserCollisionException || code == "ERROR_EMAIL_ALREADY_IN_USE" ->
             "Alamat email ini sudah terdaftar. Silakan masuk lewat tab Masuk atau gunakan Masuk dengan Google."
-        error is FirebaseAuthInvalidUserException || code == "ERROR_USER_NOT_FOUND" ->
-            "Akun dengan email tersebut belum terdaftar. Silakan buat akun terlebih dahulu di tab Daftar."
-        error is FirebaseAuthInvalidCredentialsException ||
+        error is FirebaseAuthInvalidUserException ||
+            code == "ERROR_USER_NOT_FOUND" ||
+            error is FirebaseAuthInvalidCredentialsException ||
             code == "ERROR_INVALID_CREDENTIAL" ||
             code == "ERROR_WRONG_PASSWORD" ||
             rawMsg.contains("incorrect, malformed", ignoreCase = true) ->
-            "Email atau kata sandi belum cocok. Periksa kembali penulisan atau gunakan Lupa Kata Sandi?"
+            "Email atau kata sandi tidak sesuai. Periksa penulisan, gunakan Lupa Kata Sandi?, atau masuk dengan Google jika akun terdaftar via Google."
         code == "ERROR_INVALID_EMAIL" ->
             "Format alamat email tidak valid. Contoh yang benar: budi.santoso@gmail.com."
         code == "ERROR_TOO_MANY_REQUESTS" ->

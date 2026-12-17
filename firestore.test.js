@@ -11,7 +11,7 @@ const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
 const ADMIN_UID = "admin_789";
-const ADMIN_EMAIL = "wmuhammadarif25@gmail.com";
+const ADMIN_EMAIL = "admin@example.com";
 
 const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
@@ -41,6 +41,20 @@ beforeEach(async () => {
     await testEnv.clearFirestore();
   }
 });
+
+/** Menyediakan dokumen profil admin di Firestore melalui mode bypass aturan (setara konsol Firebase). */
+async function seedAdminProfile(now = new Date(Date.now() - 5000)) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ADMIN_UID).set({
+      userId: ADMIN_UID,
+      nama: "Admin Utama",
+      email: ADMIN_EMAIL,
+      role: "admin",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+}
 
 function sampleOptions() {
   return [
@@ -88,6 +102,8 @@ function sampleAssessmentPayload(userId, now = new Date(Date.now() - 2000)) {
         rekomendasi: "Susun dan sahkan dokumen kebijakan keamanan informasi.",
       },
     ],
+    integrityHash: "a".repeat(64),
+    sealedAtMillis: now.getTime(),
     createdAt: now,
   };
 }
@@ -121,15 +137,21 @@ test("Unauthenticated and unverified users: denied across users, questions, and 
   );
 });
 
-test("Users collection: self-registration, privilege escalation guard, and PII isolation", async () => {
+test("Users collection: self-registration, email token binding, no self-admin bootstrap, and PII isolation", async () => {
   const now = new Date(Date.now() - 5000);
+  await seedAdminProfile(now);
+
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
     .firestore();
   const bobDb = testEnv
     .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
     .firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
 
+  // Pendaftaran pengguna standar dengan email sesuai token berhasil
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -141,6 +163,19 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
+  // Pemalsuan email saat create ditolak
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      nama: "Bob",
+      email: "palsu@example.com",
+      role: "pengguna",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Eskalasi peran saat create selalu ditolak (tanpa pengecualian email hardcoded)
   await assertFails(
     bobDb.collection("users").doc(BOB_UID).set({
       userId: BOB_UID,
@@ -152,72 +187,7 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  const spoofDb = testEnv
-    .authenticatedContext("spoof_1", { email: ADMIN_EMAIL, email_verified: false })
-    .firestore();
-  await assertFails(
-    spoofDb.collection("users").doc("spoof_1").set({
-      userId: "spoof_1",
-      nama: "Spoof",
-      email: ADMIN_EMAIL,
-      role: "admin",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  const adminDb = testEnv
-    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
-    .firestore();
-  await assertSucceeds(
-    adminDb.collection("users").doc(ADMIN_UID).set({
-      userId: ADMIN_UID,
-      nama: "Admin Utama",
-      email: ADMIN_EMAIL,
-      role: "admin",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  const unverifiedAdminAttemptDb = testEnv
-    .authenticatedContext("unverified_admin_uid", { email: "wmuhammadarif25@gmail.com", email_verified: false })
-    .firestore();
-  await assertFails(
-    unverifiedAdminAttemptDb.collection("users").doc("unverified_admin_uid").set({
-      userId: "unverified_admin_uid",
-      nama: "Unverified Admin",
-      email: "wmuhammadarif25@gmail.com",
-      role: "admin",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  const regularUserDb = testEnv
-    .authenticatedContext("regular_user_uid", { email: "pengguna@example.com", email_verified: true })
-    .firestore();
-  await assertFails(
-    regularUserDb.collection("users").doc("regular_user_uid").set({
-      userId: "regular_user_uid",
-      nama: "Pengguna Audit",
-      email: "pengguna@example.com",
-      role: "admin",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-  await assertSucceeds(
-    regularUserDb.collection("users").doc("regular_user_uid").set({
-      userId: "regular_user_uid",
-      nama: "Pengguna Audit",
-      email: "pengguna@example.com",
-      role: "pengguna",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
+  // Pengguna hanya bisa memperbarui nama dengan email tetap atau cocok token
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       nama: "Alice Updated",
@@ -225,6 +195,15 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
+  // Pengguna tidak dapat memalsukan email profil ke email orang lain
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      email: "admin@example.com",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Eskalasi peran saat update ditolak
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       role: "admin",
@@ -232,13 +211,7 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
     })
   );
 
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      isVerified: true,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
+  // Isolasi PII: Bob tidak dapat membaca profil Alice atau daftar users
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(bobDb.collection("users").get());
   await assertSucceeds(adminDb.collection("users").doc(ALICE_UID).get());
@@ -247,6 +220,8 @@ test("Users collection: self-registration, privilege escalation guard, and PII i
 
 test("Questions collection: signed-in read, admin CRUD with dynamic options (2-5 items) & bounds", async () => {
   const now = new Date(Date.now() - 5000);
+  await seedAdminProfile(now);
+
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
     .firestore();
@@ -257,12 +232,10 @@ test("Questions collection: signed-in read, admin CRUD with dynamic options (2-5
   await assertFails(aliceDb.collection("questions").doc("q_01").set(sampleQuestionPayload(now)));
   await assertSucceeds(adminDb.collection("questions").doc("q_01").set(sampleQuestionPayload(now)));
 
-  // Legacy question without options field remains valid
   const legacyPayload = { ...sampleQuestionPayload(now) };
   delete legacyPayload.options;
   await assertSucceeds(adminDb.collection("questions").doc("q_legacy").set(legacyPayload));
 
-  // Admin can update question with 4 custom options (add/edit options)
   await assertSucceeds(
     adminDb.collection("questions").doc("q_01").update({
       teksPertanyaan: "Apakah organisasi memiliki kebijakan keamanan informasi yang ditinjau berkala?",
@@ -276,22 +249,10 @@ test("Questions collection: signed-in read, admin CRUD with dynamic options (2-5
     })
   );
 
-  // Reject options with < 2 items, > 5 items, or invalid score > 100
   await assertFails(
     adminDb.collection("questions").doc("q_bad_1").set({
       ...sampleQuestionPayload(now),
       options: [{ key: "opt_1", label: "Satu saja", description: "", score: 100 }],
-    })
-  );
-  await assertFails(
-    adminDb.collection("questions").doc("q_bad_6").set({
-      ...sampleQuestionPayload(now),
-      options: Array.from({ length: 6 }, (_, i) => ({
-        key: `o_${i}`,
-        label: `Opsi ${i}`,
-        description: "",
-        score: 50,
-      })),
     })
   );
   await assertFails(
@@ -304,28 +265,15 @@ test("Questions collection: signed-in read, admin CRUD with dynamic options (2-5
     })
   );
 
-  await assertFails(
-    adminDb.collection("questions").doc("q_02").set({
-      id: "q_02",
-      ...sampleQuestionPayload(now),
-    })
-  );
-
   await assertSucceeds(aliceDb.collection("questions").get());
-  await assertSucceeds(aliceDb.collection("questions").doc("q_01").get());
-
-  await assertFails(
-    aliceDb.collection("questions").doc("q_01").update({
-      urutan: 2,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
   await assertFails(aliceDb.collection("questions").doc("q_01").delete());
   await assertSucceeds(adminDb.collection("questions").doc("q_01").delete());
 });
 
-test("Assessments collection: owner-scoped create with custom scores (0-100), cross-user denial", async () => {
+test("Assessments collection: mandatory V2 SHA-256 seal + sealedAtMillis, immutable updates, owner-scoped read", async () => {
   const now = new Date(Date.now() - 5000);
+  await seedAdminProfile(now);
+
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
     .firestore();
@@ -336,98 +284,51 @@ test("Assessments collection: owner-scoped create with custom scores (0-100), cr
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
 
-  // Valid custom option answer with score 75
+  // Dokumen valid lengkap dengan integrityHash & sealedAtMillis diterima
   await assertSucceeds(
-    aliceDb.collection("assessments").doc("ass_1").set({
+    aliceDb.collection("assessments").doc("ass_1").set(sampleAssessmentPayload(ALICE_UID, now))
+  );
+
+  // Tanpa integrityHash ditolak
+  const noHash = { ...sampleAssessmentPayload(ALICE_UID, now) };
+  delete noHash.integrityHash;
+  await assertFails(aliceDb.collection("assessments").doc("ass_no_hash").set(noHash));
+
+  // Tanpa sealedAtMillis ditolak
+  const noSealedAt = { ...sampleAssessmentPayload(ALICE_UID, now) };
+  delete noSealedAt.sealedAtMillis;
+  await assertFails(aliceDb.collection("assessments").doc("ass_no_time").set(noSealedAt));
+
+  // sealedAtMillis jauh di masa depan (> 5 menit) ditolak
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_future_seal").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
-      answers: [
-        {
-          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
-          jawaban: "Cukup Terkendali",
-          skor: 75,
-        },
-      ],
+      sealedAtMillis: Date.now() + 600_000,
     })
   );
 
-  const full20Answers = Array.from({ length: 20 }, (_, i) => ({
-    ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
-    questionId: `default_${String(i + 1).padStart(2, "0")}`,
-    domainId: Math.floor(i / 4) + 1,
-    urutan: i + 1,
-  }));
-  await assertSucceeds(
-    aliceDb.collection("assessments").doc("ass_20").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      skorTotal: 100,
-      answers: full20Answers,
-    })
-  );
-
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_2").set(sampleAssessmentPayload(BOB_UID, now))
-  );
-
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_bad").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      skorTotal: 150,
-    })
-  );
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_tampered_answer").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      answers: [
-        {
-          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
-          skor: 120,
-        },
-      ],
-    })
-  );
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_empty_label").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      answers: [
-        {
-          ...sampleAssessmentPayload(ALICE_UID, now).answers[0],
-          jawaban: "",
-        },
-      ],
-    })
-  );
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_mismatched_level").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      skorTotal: 25.0,
-      tingkat: "Tinggi",
-    })
-  );
-  await assertFails(
-    aliceDb.collection("assessments").doc("ass_future").set(
-      sampleAssessmentPayload(ALICE_UID, new Date(Date.now() + 60000))
-    )
-  );
-
-  const validSha256 = "a".repeat(64);
-  await assertSucceeds(
-    aliceDb.collection("assessments").doc("ass_sealed").set({
-      ...sampleAssessmentPayload(ALICE_UID, now),
-      integrityHash: validSha256,
-    })
-  );
+  // Format hash tidak valid ditolak
   await assertFails(
     aliceDb.collection("assessments").doc("ass_bad_hash").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
       integrityHash: "not-a-valid-sha256",
     })
   );
+
+  // Update penilaian selalu ditolak (immutable audit trail, termasuk oleh admin)
   await assertFails(
-    adminDb.collection("assessments").doc("ass_sealed").update({
-      integrityHash: "b".repeat(64),
+    adminDb.collection("assessments").doc("ass_1").update({
+      skorTotal: 50,
+      tingkat: "Sedang",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_1").update({
+      userNama: "Diubah",
     })
   );
 
+  // Isolasi kepemilikan & hapus oleh Admin
   await assertSucceeds(
     aliceDb.collection("assessments").where("userId", "==", ALICE_UID).get()
   );

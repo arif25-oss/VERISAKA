@@ -528,14 +528,14 @@ fun AdminScreen(
                                     selected = domainFilter == 0,
                                     onClick = { domainFilter = 0 },
                                     label = { Text("Semua Domain") },
-                                    modifier = Modifier.heightIn(min = 44.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                                 SecurityDomain.entries.forEach { dom ->
                                     FilterChip(
                                         selected = domainFilter == dom.id,
                                         onClick = { domainFilter = dom.id },
                                         label = { Text("${dom.id}. ${dom.nama}") },
-                                        modifier = Modifier.heightIn(min = 44.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     )
                                 }
                             }
@@ -964,7 +964,7 @@ private fun UnifiedAdminSearchFilterBar(
                 }
                 TextButton(
                     onClick = onResetAll,
-                    modifier = Modifier.heightIn(min = 36.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Reset")
                 }

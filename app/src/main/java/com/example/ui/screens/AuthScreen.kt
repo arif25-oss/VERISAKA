@@ -695,6 +695,7 @@ private fun AuthFormCard(
             enabled = !isBusy,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
+                autoCorrectEnabled = false,
                 imeAction = ImeAction.Next
             ),
             modifier = Modifier
@@ -746,6 +747,7 @@ private fun AuthFormCard(
             enabled = !isBusy,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
                 imeAction = if (isRegister) ImeAction.Next else ImeAction.Done
             ),
             keyboardActions = KeyboardActions(
