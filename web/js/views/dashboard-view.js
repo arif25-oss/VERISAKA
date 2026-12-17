@@ -3,7 +3,8 @@
  * VERISAKA — View Beranda (Dashboard)
  * ============================================================================
  * Peran Modul     : Merender ringkasan skor terakhir, pilar terkuat/terlemah,
- *                   tombol lanjutkan draft kuesioner, serta daftar riwayat audit.
+ *                   peta 5 pilar kontrol SAKA, tombol lanjutkan draft kuesioner,
+ *                   serta daftar riwayat audit.
  * Kontrol Keamanan: Seluruh elemen dibangun via `el()` / `textContent` (nol `innerHTML`).
  */
 import {
@@ -56,19 +57,15 @@ export function renderDashboardView(state) {
   } else if (!state.history || state.history.length === 0) {
     historyNode = el(
       "div",
-      { className: "card card-compact empty-state" },
+      { className: "card empty-state-centered" },
       el("div", { className: "empty-icon-wrap", "aria-hidden": "true" }, historyIcon()),
-        el(
-          "div",
-          null,
-          el("strong", { className: "meta-block-title" }, "Belum Ada Riwayat Penilaian"),
-          el(
-            "p",
-            { className: "history-meta meta-zero" },
-            "Mulai penilaian pertama Anda untuk memetakan skor kematangan 5 pilar dan rekomendasi perbaikan."
-          )
-        )
-      );
+      el("strong", { className: "meta-block-title" }, "Belum Ada Riwayat Penilaian"),
+      el(
+        "p",
+        { className: "history-meta meta-zero" },
+        "Mulai penilaian pertama Anda untuk memetakan skor kematangan 5 pilar dan rekomendasi perbaikan."
+      )
+    );
   } else {
     historyNode = el(
       "div",
@@ -84,18 +81,18 @@ export function renderDashboardView(state) {
           },
           el(
             "div",
-            null,
-            el("div", { className: "bar-domain-name" }, `Penilaian ${formatTimestamp(item.createdAt)}`),
+            { className: "history-item-copy" },
+            el("div", { className: "bar-domain-name tabular" }, `Penilaian ${formatTimestamp(item.createdAt)}`),
             el(
               "div",
-              { className: "history-meta" },
+              { className: "history-meta tabular" },
               `${item.userNama || "Pengguna"} · ${item.answers?.length ?? 0} butir kontrol`
             )
           ),
           el(
             "div",
             { className: "history-score" },
-            el("span", { className: "mono integrity-short-code" }, formatScore(item.skorTotal)),
+            el("span", { className: "tabular integrity-short-code" }, formatScore(item.skorTotal)),
             el("span", { className: `badge badge-${meta.tone}` }, meta.label),
             el("span", { className: "history-chevron", "aria-hidden": "true" }, arrowRightIcon())
           )
@@ -117,7 +114,7 @@ export function renderDashboardView(state) {
         el(
           "span",
           {
-            className: `stat-value ${latestMaturity ? `tone-${latestMaturity.tone}` : ""}`.trim()
+            className: `stat-value tabular ${latestMaturity ? `tone-${latestMaturity.tone}` : ""}`.trim()
           },
           latest ? `${formatScore(latest.skorTotal)}%` : "—"
         ),
@@ -126,7 +123,7 @@ export function renderDashboardView(state) {
           : el("span", { className: "history-meta" }, "Belum ada data")
       ),
       trendText
-        ? el("span", { className: `trend-note ${trendTone}`.trim() }, trendText)
+        ? el("span", { className: `trend-note tabular ${trendTone}`.trim() }, trendText)
         : el("span", { className: "metric-subnote" }, "Skala kematangan ISO/IEC 27001 (0–100)"),
       latest
         ? el(
@@ -145,12 +142,12 @@ export function renderDashboardView(state) {
       "div",
       { className: "metric-cell" },
       el("span", { className: "stat-label" }, "Total Riwayat Audit"),
-      el("span", { className: "stat-value" }, String(state.history?.length ?? 0)),
-      el("span", { className: "metric-subnote" }, `${activeQuestionCount} butir soal aktif · 5 pilar SAKA`)
+      el("span", { className: "stat-value tabular" }, String(state.history?.length ?? 0)),
+      el("span", { className: "metric-subnote tabular" }, `${activeQuestionCount} butir soal aktif · 5 pilar SAKA`)
     ),
     el(
       "div",
-      { className: "metric-cell" },
+      { className: "metric-cell metric-cell-wide-mobile" },
       el("span", { className: "stat-label" }, "Pilar Prioritas (Saka Terlemah)"),
       latestPillars
         ? el("div", { className: "pillar-focus-name" }, latestPillars.weakest.name)
@@ -158,39 +155,81 @@ export function renderDashboardView(state) {
       latestPillars
         ? el(
             "span",
-            { className: `trend-note tone-${getMaturityMeta(latestPillars.weakest.score).tone}` },
+            { className: `trend-note tabular tone-${getMaturityMeta(latestPillars.weakest.score).tone}` },
             `Skor ${formatScore(latestPillars.weakest.score)}% · fokus pembenahan utama`
           )
         : el("span", { className: "metric-subnote" }, "Lakukan penilaian untuk mendeteksi celah pilar")
     )
   );
 
-  const fivePillarsOverview =
-    !state.historyLoading && !state.historyError && (!state.history || state.history.length === 0)
-      ? el(
-          "section",
-          { className: "stack-sm", "aria-label": "5 Pilar Kontrol VERISAKA" },
+  const fivePillarsOverview = el(
+    "section",
+    { className: "stack-sm", "aria-label": "5 Pilar Kontrol VERISAKA" },
+    el(
+      "div",
+      { className: "section-header" },
+      el("h3", { className: "section-title" }, "5 Pilar Kontrol SAKA"),
+      el("span", { className: "history-meta" }, latest ? "Skor audit terakhir per pilar" : "Kerangka ISO/IEC 27001")
+    ),
+    el(
+      "div",
+      { className: "pillars-grid" },
+      SECURITY_DOMAINS.map((d) => {
+        const rawScore = latest?.skorDomain?.[d.nama];
+        const hasScore = rawScore !== undefined && rawScore !== null;
+        const scoreVal = hasScore ? Math.max(0, Math.min(100, Number(rawScore))) : null;
+        const scoreMeta = hasScore ? getMaturityMeta(scoreVal) : null;
+
+        return el(
+          "div",
+          { className: `pillar-tile pillar-tile-${d.id}` },
           el(
             "div",
-            { className: "section-header" },
-            el("h3", { className: "section-title" }, "Cakupan 5 Pilar Kontrol SAKA"),
-            el("span", { className: "history-meta" }, "Kerangka ISO/IEC 27001")
+            { className: "pillar-tile-top" },
+            el("span", { className: "pillar-num tabular" }, `Pilar 0${d.id}`),
+            hasScore
+              ? el("span", { className: `pillar-tile-score tabular tone-${scoreMeta.tone}` }, `${formatScore(scoreVal)}%`)
+              : null
           ),
-          el(
-            "div",
-            { className: "pillars-grid" },
-            SECURITY_DOMAINS.map((d) =>
-              el(
+          el("strong", { className: "pillar-title" }, d.nama),
+          el("span", { className: "pillar-desc" }, d.subtitle),
+          hasScore
+            ? el(
                 "div",
-                { className: "pillar-tile" },
-                el("span", { className: "pillar-num" }, `Pilar 0${d.id}`),
-                el("strong", { className: "pillar-title" }, d.nama),
-                el("span", { className: "pillar-desc" }, d.subtitle)
+                { className: "pillar-mini-track", "aria-hidden": "true" },
+                el("div", {
+                  className: `pillar-mini-fill bar-${scoreMeta.tone}`,
+                  style: { width: `${scoreVal}%` }
+                })
               )
-            )
-          )
-        )
-      : null;
+            : null
+        );
+      })
+    )
+  );
+
+  const historySection = el(
+    "section",
+    { className: "stack-sm", "aria-label": "Riwayat Penilaian" },
+    el(
+      "div",
+      { className: "section-header" },
+      el("h3", { className: "section-title" }, "Riwayat Penilaian Anda"),
+      state.history?.length > 0
+        ? el("span", { className: "history-meta tabular mobile-only-count" }, `${state.history.length} laporan`)
+        : null,
+      el(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-outline btn-sm desktop-only-btn",
+          dataset: { action: "retry-history" }
+        },
+        "Segarkan"
+      )
+    ),
+    historyNode
+  );
 
   return el(
     "div",
@@ -221,7 +260,7 @@ export function renderDashboardView(state) {
                 dataset: { action: "resume-assessment" }
               },
               checklistIcon(),
-              el("span", null, `Lanjutkan Draft (${draftAnsweredCount}/${activeQuestionCount})`)
+              el("span", { className: "tabular" }, `Lanjutkan Draft (${draftAnsweredCount}/${activeQuestionCount})`)
             )
           : null,
         el(
@@ -237,28 +276,11 @@ export function renderDashboardView(state) {
       )
     ),
     metricStrip,
-    fivePillarsOverview,
     el(
-      "section",
-      { className: "stack-sm", "aria-label": "Riwayat Penilaian" },
-      el(
-        "div",
-        { className: "section-header" },
-        el("h3", { className: "section-title" }, "Riwayat Penilaian Anda"),
-        state.history?.length > 0
-          ? el("span", { className: "history-meta mobile-only-count" }, `${state.history.length} laporan`)
-          : null,
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-outline btn-sm desktop-only-btn",
-            dataset: { action: "retry-history" }
-          },
-          "Segarkan"
-        )
-      ),
-      historyNode
+      "div",
+      { className: "dashboard-workspace" },
+      el("div", { className: "dashboard-main-col" }, fivePillarsOverview),
+      el("div", { className: "dashboard-side-col" }, historySection)
     )
   );
 }

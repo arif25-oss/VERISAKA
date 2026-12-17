@@ -16,17 +16,17 @@
   />
   <link rel="icon" type="image/png" href="./verisaka-logo.png" />
   <link rel="apple-touch-icon" href="./verisaka-logo.png" />
-  <link rel="manifest" href="./manifest.json?v=20261217" />
+  <link rel="manifest" href="./manifest.json?v=20261217b" />
   <!-- Inisialisasi Tema Pra-Render (eksternal & sinkron, patuh CSP tanpa inline script) -->
-  <script src="./js/theme-init.js?v=20261217"></script>
-  <!-- Tipografi Swiss Audit: Plus Jakarta Sans & JetBrains Mono -->
+  <script src="./js/theme-init.js?v=20261217b"></script>
+  <!-- Tipografi Audit: Plus Jakarta Sans (UI & Angka Tabular) + JetBrains Mono (SHA-256 & ID) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./style.css?v=20261217" />
+  <link rel="stylesheet" href="./style.css?v=20261217b" />
 </head>
 <body>
   <a href="#main-content" class="skip-link no-print">Lewati ke konten utama</a>
@@ -45,16 +45,10 @@
     </div>
   </div>
 
-  <!-- Layar Autentikasi (Masuk / Daftar Email & Password + Google Sign-In) -->
-  <main id="auth-view" class="auth-layout hidden" aria-label="Halaman Autentikasi">
-    <div class="auth-topbar-tools no-print">
-      <button id="btn-auth-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
-        <span class="theme-label">Sistem</span>
-      </button>
-    </div>
-
-    <section class="auth-container">
-      <header class="auth-hero">
+  <!-- Layar Autentikasi (Desktop Split 40/60 Minimalis · Mobile Header Ringkas) -->
+  <main id="auth-view" class="auth-layout auth-split-layout hidden" aria-label="Halaman Autentikasi">
+    <aside class="auth-brand-rail">
+      <div class="auth-brand-lockup">
         <div class="shield-emblem">
           <img
             src="./verisaka-logo.png"
@@ -62,174 +56,186 @@
             class="brand-hero-logo"
           />
         </div>
-        <span class="eyebrow-pill">Kerangka ISO/IEC 27001 · 5 Pilar SAKA</span>
-        <h1>VERISAKA</h1>
-        <p class="auth-subtitle">
-          Verifikasi objektif 5 pilar keamanan informasi—terukur, tervalidasi, dan siap terbit laporan audit PDF A4 resmi.
-        </p>
-        <ul class="auth-hero-highlights" aria-label="Keunggulan VERISAKA">
-          <li>Audit terstruktur 5 domain ISO/IEC 27001</li>
-          <li>Skor kematangan otomatis &amp; rekomendasi prioritas</li>
-          <li>Segel integritas kriptografi SHA-256 V2</li>
-        </ul>
+        <div class="auth-brand-copy">
+          <h1>VERISAKA</h1>
+          <p class="auth-subtitle">Audit Keamanan Informasi · ISO/IEC 27001</p>
+        </div>
+      </div>
+
+      <ul class="auth-hero-highlights" aria-label="Cakupan VERISAKA">
+        <li>Evaluasi objektif 5 pilar kontrol SAKA</li>
+        <li>Skor kematangan otomatis &amp; rekomendasi prioritas</li>
+        <li>Segel integritas SHA-256 V2 &amp; ekspor PDF A4</li>
+      </ul>
+
+      <div class="auth-brand-footer">
         <button id="btn-auth-about" type="button" class="btn btn-ghost btn-sm about-trigger-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <line x1="12" y1="16" x2="12" y2="12" />
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
-          <span>Tentang VERISAKA</span>
+          <span>Tentang Filosofi VERISAKA</span>
         </button>
-      </header>
+      </div>
+    </aside>
 
-      <div class="card auth-card">
-        <div class="segmented-tabs" role="tablist" aria-label="Mode Autentikasi">
-          <button
-            id="tab-login"
-            type="button"
-            class="seg-tab active"
-            role="tab"
-            aria-selected="true"
-          >
-            Masuk
-          </button>
-          <button
-            id="tab-register"
-            type="button"
-            class="seg-tab"
-            role="tab"
-            aria-selected="false"
-          >
-            Daftar Akun
-          </button>
-        </div>
+    <section class="auth-form-stage">
+      <div class="auth-topbar-tools no-print">
+        <button id="btn-auth-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
+          <span class="theme-label">Sistem</span>
+        </button>
+      </div>
 
-        <p id="auth-mode-helper" class="auth-mode-helper">
-          Masuk dengan akun email terverifikasi atau akun Google Anda.
-        </p>
-
-        <div id="auth-session-notice" class="alert alert-warn hidden" role="status"></div>
-        <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
-
-        <form id="auth-form" class="stack-md" novalidate>
-          <div id="field-name-wrap" class="form-field hidden">
-            <label for="input-name">Nama Lengkap</label>
-            <input
-              id="input-name"
-              type="text"
-              autocomplete="name"
-              placeholder="Contoh: Budi Santoso"
-              maxlength="100"
-            />
-            <div id="hint-name" class="field-hint">
-              Gunakan nama asli (minimal 2 huruf, tanpa angka/simbol acak).
-            </div>
-          </div>
-
-          <div id="field-email-wrap" class="form-field">
-            <label for="input-email">Alamat Email</label>
-            <input
-              id="input-email"
-              type="email"
-              required
-              autocomplete="email"
-              placeholder="Contoh: budi.santoso@gmail.com"
-              maxlength="160"
-            />
-            <div id="hint-email" class="field-hint">
-              Gunakan email aktif, misalnya budi.santoso@gmail.com.
-            </div>
-          </div>
-
-          <div id="field-password-wrap" class="form-field">
-            <label for="input-password">Kata Sandi</label>
-            <div class="password-wrap">
-              <input
-                id="input-password"
-                type="password"
-                required
-                minlength="6"
-                autocomplete="current-password"
-                placeholder="Masukkan kata sandi akun Anda"
-              />
-              <button
-                id="btn-toggle-password"
-                type="button"
-                class="icon-btn"
-                aria-label="Tampilkan kata sandi"
-                aria-pressed="false"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </button>
-            </div>
-            <div id="hint-password" class="field-hint hidden"></div>
-            <div id="password-checklist" class="password-checklist hidden" aria-live="polite">
-              <div class="pw-checklist-title">Ketentuan kata sandi (tanpa simbol wajib):</div>
-              <div class="pw-checklist-grid">
-                <span class="pw-rule" data-rule="minLength">Min. 8 karakter</span>
-                <span class="pw-rule" data-rule="upper">Huruf besar (A–Z)</span>
-                <span class="pw-rule" data-rule="lower">Huruf kecil (a–z)</span>
-                <span class="pw-rule" data-rule="digit">Angka (0–9)</span>
-              </div>
-            </div>
-          </div>
-
-          <div id="field-confirm-wrap" class="form-field hidden">
-            <label for="input-confirm-password">Konfirmasi Kata Sandi</label>
-            <input
-              id="input-confirm-password"
-              type="password"
-              autocomplete="new-password"
-              placeholder="Ketik ulang kata sandi di atas"
-            />
-            <div id="hint-confirm" class="field-hint">
-              Harus sama persis dengan kata sandi di atas.
-            </div>
-          </div>
-
-          <div id="forgot-password-wrap" class="auth-forgot-row">
-            <button id="btn-forgot-password" type="button" class="btn-link">
-              Lupa Kata Sandi?
+      <div class="auth-stage-inner">
+        <div class="card auth-card">
+          <div class="segmented-tabs" role="tablist" aria-label="Mode Autentikasi">
+            <button
+              id="tab-login"
+              type="button"
+              class="seg-tab active"
+              role="tab"
+              aria-selected="true"
+            >
+              Masuk
+            </button>
+            <button
+              id="tab-register"
+              type="button"
+              class="seg-tab"
+              role="tab"
+              aria-selected="false"
+            >
+              Daftar Akun
             </button>
           </div>
 
-          <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-block">
-            Masuk
+          <p id="auth-mode-helper" class="auth-mode-helper">
+            Masuk dengan akun email terverifikasi atau akun Google Anda.
+          </p>
+
+          <div id="auth-session-notice" class="alert alert-warn hidden" role="status"></div>
+          <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+          <form id="auth-form" class="stack-md" novalidate>
+            <div id="field-name-wrap" class="form-field hidden">
+              <label for="input-name">Nama Lengkap</label>
+              <input
+                id="input-name"
+                type="text"
+                autocomplete="name"
+                placeholder="Nama lengkap sesuai identitas"
+                maxlength="100"
+              />
+              <div id="hint-name" class="field-hint">
+                Gunakan nama asli (minimal 2 huruf, tanpa angka/simbol acak).
+              </div>
+            </div>
+
+            <div id="field-email-wrap" class="form-field">
+              <label for="input-email">Alamat Email</label>
+              <input
+                id="input-email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="nama@organisasi.com"
+                maxlength="160"
+              />
+              <div id="hint-email" class="field-hint hidden"></div>
+            </div>
+
+            <div id="field-password-wrap" class="form-field">
+              <div class="form-label-row">
+                <label for="input-password">Kata Sandi</label>
+                <span id="forgot-password-wrap">
+                  <button id="btn-forgot-password" type="button" class="btn-link auth-forgot-inline">
+                    Lupa Kata Sandi?
+                  </button>
+                </span>
+              </div>
+              <div class="password-wrap">
+                <input
+                  id="input-password"
+                  type="password"
+                  required
+                  minlength="6"
+                  autocomplete="current-password"
+                  placeholder="Masukkan kata sandi akun Anda"
+                />
+                <button
+                  id="btn-toggle-password"
+                  type="button"
+                  class="icon-btn"
+                  aria-label="Tampilkan kata sandi"
+                  aria-pressed="false"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+              <div id="hint-password" class="field-hint hidden"></div>
+              <div id="password-checklist" class="password-checklist hidden" aria-live="polite">
+                <div class="pw-checklist-title">Ketentuan kata sandi (tanpa simbol wajib):</div>
+                <div class="pw-checklist-grid">
+                  <span class="pw-rule" data-rule="minLength">Min. 8 karakter</span>
+                  <span class="pw-rule" data-rule="upper">Huruf besar (A–Z)</span>
+                  <span class="pw-rule" data-rule="lower">Huruf kecil (a–z)</span>
+                  <span class="pw-rule" data-rule="digit">Angka (0–9)</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="field-confirm-wrap" class="form-field hidden">
+              <label for="input-confirm-password">Konfirmasi Kata Sandi</label>
+              <input
+                id="input-confirm-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Ketik ulang kata sandi di atas"
+              />
+              <div id="hint-confirm" class="field-hint">
+                Harus sama persis dengan kata sandi di atas.
+              </div>
+            </div>
+
+            <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-block">
+              Masuk
+            </button>
+          </form>
+
+          <div class="divider-label"><span>atau</span></div>
+
+          <button
+            id="btn-google-signin"
+            type="button"
+            class="btn btn-outline btn-block"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.38-.18-2.03H12v3.84h5.5a4.7 4.7 0 0 1-2.04 3.09v2.57h3.3c1.93-1.78 3.04-4.4 3.04-7.47Z" />
+              <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.57c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.65A10.2 10.2 0 0 0 12 22Z" />
+              <path fill="currentColor" d="M6.28 13.73a6.14 6.14 0 0 1 0-3.46V7.62H2.87a10.2 10.2 0 0 0 0 8.76l3.41-2.65Z" />
+              <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10.2 10.2 0 0 0-9.13 5.62l3.41 2.65C7.09 7.86 9.34 6.06 12 6.06Z" />
+            </svg>
+            <span>Lanjutkan dengan Google</span>
           </button>
-        </form>
-
-        <div class="divider-label"><span>atau</span></div>
-
-        <button
-          id="btn-google-signin"
-          type="button"
-          class="btn btn-outline btn-block"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.38-.18-2.03H12v3.84h5.5a4.7 4.7 0 0 1-2.04 3.09v2.57h3.3c1.93-1.78 3.04-4.4 3.04-7.47Z" />
-            <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.57c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.65A10.2 10.2 0 0 0 12 22Z" />
-            <path fill="currentColor" d="M6.28 13.73a6.14 6.14 0 0 1 0-3.46V7.62H2.87a10.2 10.2 0 0 0 0 8.76l3.41-2.65Z" />
-            <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10.2 10.2 0 0 0-9.13 5.62l3.41 2.65C7.09 7.86 9.34 6.06 12 6.06Z" />
-          </svg>
-          <span>Lanjutkan dengan Google</span>
-        </button>
+        </div>
       </div>
     </section>
   </main>
 
   <!-- Layar Penahanan Verifikasi Email Diperlukan -->
-  <main id="verify-email-view" class="auth-layout hidden" aria-label="Verifikasi Email Diperlukan">
+  <main id="verify-email-view" class="auth-layout verify-layout hidden" aria-label="Verifikasi Email Diperlukan">
     <div class="auth-topbar-tools no-print">
       <button id="btn-verify-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
         <span class="theme-label">Sistem</span>
       </button>
     </div>
 
-    <section class="auth-container">
-      <header class="auth-hero">
+    <section class="verify-container">
+      <header class="verify-hero">
         <div class="shield-emblem">
           <img
             src="./verisaka-logo.png"
@@ -284,67 +290,24 @@
     </section>
   </main>
 
-  <!-- Shell Aplikasi Terautentikasi -->
+  <!-- Shell Aplikasi Terautentikasi (Desktop Sidebar Penuh >= 1024px · Mobile Shell <= 1023px) -->
   <div id="app-shell" class="app-shell hidden">
-    <header class="topbar no-print">
-      <div class="topbar-inner">
-        <div class="brand-wrap">
-          <div class="brand-icon">
-            <img
-              src="./verisaka-logo.png"
-              alt="Logo VERISAKA"
-              class="brand-logo-img"
-            />
-          </div>
-          <div class="brand-title">VERISAKA</div>
+    <aside class="side-rail no-print" aria-label="Navigasi Utama Desktop">
+      <div class="side-rail-brand">
+        <div class="brand-icon">
+          <img
+            src="./verisaka-logo.png"
+            alt="Logo VERISAKA"
+            class="brand-logo-img"
+          />
         </div>
-
-        <div class="user-menu">
-          <button id="btn-theme-toggle" type="button" class="theme-toggle-btn desktop-topbar-tool" aria-label="Ubah tema tampilan">
-            <span class="theme-label">Sistem</span>
-          </button>
-          <button id="btn-topbar-about" type="button" class="btn btn-ghost btn-sm desktop-topbar-tool" aria-label="Tentang VERISAKA">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-            <span class="hide-xs">Tentang</span>
-          </button>
-          <div class="user-info">
-            <span id="header-user-avatar" class="desktop-user-avatar" aria-hidden="true">PG</span>
-            <span id="header-user-name" class="user-name">Pengguna</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span id="header-user-role" class="role-badge">Pengguna</span>
-          </div>
-          <button id="btn-logout" type="button" class="btn btn-outline btn-sm desktop-topbar-tool" aria-label="Keluar dari akun">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            <span class="hide-xs">Keluar</span>
-          </button>
-          <button
-            id="btn-mobile-account"
-            type="button"
-            class="mobile-account-btn"
-            aria-label="Buka menu akun dan tampilan"
-            aria-haspopup="dialog"
-            aria-expanded="false"
-          >
-            <span id="mobile-account-initials" class="mobile-account-avatar" aria-hidden="true">PG</span>
-            <span id="mobile-account-short" class="mobile-account-label">Akun</span>
-            <svg class="mobile-account-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
+        <div class="side-rail-brand-copy">
+          <div class="brand-title">VERISAKA</div>
+          <div class="side-rail-sub">Audit 5 Pilar SAKA</div>
         </div>
       </div>
-    </header>
 
-    <div class="app-body">
-      <nav class="side-rail no-print" aria-label="Navigasi Utama">
+      <nav class="side-rail-nav" aria-label="Menu Utama">
         <button type="button" class="rail-link" data-route="dashboard">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <rect x="3" y="3" width="7" height="9" rx="1" />
@@ -379,6 +342,83 @@
           <span>Admin</span>
         </button>
       </nav>
+
+      <div class="side-rail-footer">
+        <div class="side-rail-utilities">
+          <button id="btn-theme-toggle" type="button" class="theme-toggle-btn side-util-btn" aria-label="Ubah tema tampilan">
+            <span class="theme-label">Sistem</span>
+          </button>
+          <button id="btn-topbar-about" type="button" class="theme-toggle-btn side-util-btn" aria-label="Tentang VERISAKA">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+            <span>Filosofi</span>
+          </button>
+        </div>
+
+        <div class="side-user-card">
+          <span id="header-user-avatar" class="desktop-user-avatar" aria-hidden="true">PG</span>
+          <div class="side-user-copy">
+            <span id="header-user-name" class="user-name">Pengguna</span>
+            <span id="header-user-role" class="role-badge">Pengguna</span>
+          </div>
+          <button
+            id="btn-logout"
+            type="button"
+            class="icon-btn side-logout-btn"
+            aria-label="Keluar dari akun"
+            title="Keluar dari akun"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-main-col">
+      <header class="topbar no-print">
+        <div class="topbar-inner">
+          <div class="topbar-breadcrumb" aria-label="Lokasi halaman">
+            <span class="breadcrumb-root">VERISAKA</span>
+            <span class="breadcrumb-sep" aria-hidden="true">/</span>
+            <span id="topbar-breadcrumb-page" class="breadcrumb-current">Beranda</span>
+          </div>
+
+          <div class="brand-wrap mobile-brand-wrap">
+            <div class="brand-icon">
+              <img
+                src="./verisaka-logo.png"
+                alt="Logo VERISAKA"
+                class="brand-logo-img"
+              />
+            </div>
+            <div class="brand-title">VERISAKA</div>
+          </div>
+
+          <div class="user-menu">
+            <button
+              id="btn-mobile-account"
+              type="button"
+              class="mobile-account-btn"
+              aria-label="Buka menu akun dan tampilan"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              <span id="mobile-account-initials" class="mobile-account-avatar" aria-hidden="true">PG</span>
+              <span id="mobile-account-short" class="mobile-account-label">Akun</span>
+              <svg class="mobile-account-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
 
       <main id="main-content" class="main-content" tabindex="-1">
         <section id="view-dashboard" class="page-section hidden" aria-label="Beranda Penilaian"></section>
@@ -571,7 +611,7 @@
             type="email"
             required
             autocomplete="email"
-            placeholder="Contoh: budi.santoso@gmail.com"
+            placeholder="nama@organisasi.com"
             maxlength="160"
           />
         </div>
@@ -592,7 +632,7 @@
       </div>
       <p class="confirm-message">
         Tidak ada aktivitas selama 14 menit. Demi keamanan akun, Anda akan keluar otomatis dalam
-        <strong id="idle-countdown-sec" class="mono">60</strong> detik. Draft kuesioner pada tab ini tetap tersimpan.
+        <strong id="idle-countdown-sec" class="tabular">60</strong> detik. Draft kuesioner pada tab ini tetap tersimpan.
       </p>
       <div class="modal-actions mt-md">
         <button id="btn-idle-logout" type="button" class="btn btn-outline">Keluar Sekarang</button>
@@ -701,6 +741,6 @@
   <!-- Notifikasi Toast -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=20261217"></script>
+  <script type="module" src="./app.js?v=20261217b"></script>
 </body>
 </html>

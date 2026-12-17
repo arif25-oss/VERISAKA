@@ -48,7 +48,7 @@ export function applyThemeMode(mode) {
   const effectiveDark = safeMode === "dark" || (safeMode === "system" && prefersDark);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", effectiveDark ? "#12151c" : "#ffffff");
+    metaTheme.setAttribute("content", effectiveDark ? "#11171e" : "#ffffff");
   }
   return safeMode;
 }

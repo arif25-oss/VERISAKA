@@ -93,7 +93,7 @@ const ACTIVITY_THROTTLE_MS = 800;
 
 const mobileMediaQuery =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(max-width: 820px)")
+    ? window.matchMedia("(max-width: 1023px)")
     : { matches: false, addEventListener: null, addListener: null };
 
 /** State reaktif terpusat di memori klien. */
@@ -189,6 +189,7 @@ const dom = {
   btnCancelReset: document.getElementById("btn-cancel-reset"),
   btnSendReset: document.getElementById("btn-send-reset"),
 
+  topbarBreadcrumbPage: document.getElementById("topbar-breadcrumb-page"),
   headerUserAvatar: document.getElementById("header-user-avatar"),
   headerUserName: document.getElementById("header-user-name"),
   headerUserRole: document.getElementById("header-user-role"),
@@ -641,7 +642,7 @@ function setAuthBusy(busy) {
 
 const DEFAULT_FIELD_HINTS = {
   name: "Gunakan nama asli (minimal 2 huruf, tanpa angka/simbol acak).",
-  email: "Gunakan email aktif, misalnya budi.santoso@gmail.com.",
+  email: "",
   password: "",
   confirm: "Harus sama persis dengan kata sandi di atas."
 };
@@ -753,7 +754,7 @@ function setAuthMode(mode) {
   }
   dom.inputPassword.autocomplete = isRegister ? "new-password" : "current-password";
   dom.inputPassword.placeholder = isRegister
-    ? "Contoh: Verisaka2026"
+    ? "Minimal 8 karakter kombinasi"
     : "Masukkan kata sandi akun Anda";
   if (dom.authModeHelper) {
     dom.authModeHelper.textContent = isRegister
@@ -1620,6 +1621,15 @@ async function ensureActiveAssessmentIntegrity() {
 
 function renderActivePage() {
   if (!appState.user || !isUserEmailVerified(appState.user)) return;
+  if (dom.topbarBreadcrumbPage) {
+    const breadcrumbMap = {
+      dashboard: "Beranda",
+      questionnaire: "Kuesioner 5 Pilar",
+      result: "Hasil Penilaian",
+      admin: appState.adminTab === "questions" ? "Admin · Bank Soal" : "Admin · Rekap Penilaian"
+    };
+    dom.topbarBreadcrumbPage.textContent = breadcrumbMap[appState.route] || "Beranda";
+  }
   if (appState.route === "dashboard") {
     dom.viewDashboard.replaceChildren(renderDashboardView(appState));
   } else if (appState.route === "questionnaire") {
@@ -2170,7 +2180,7 @@ function bindStaticEvents() {
       hasInvalidField = true;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setFieldError("email", "Format email belum benar. Contoh: budi.santoso@gmail.com.");
+      setFieldError("email", "Format email belum benar. Contoh: nama@organisasi.com.");
       hasInvalidField = true;
     }
     if (isRegister) {
@@ -2178,7 +2188,7 @@ function bindStaticEvents() {
       if (!policy.isValid) {
         setFieldError(
           "password",
-          "Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, dan angka (contoh: Verisaka2026)."
+          "Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, dan angka."
         );
         hasInvalidField = true;
       }

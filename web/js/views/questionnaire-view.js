@@ -66,7 +66,7 @@ function buildQuestionCard(q, idx, chosen, isMobile, isHighlightedUnanswered) {
       el(
         "div",
         { className: "question-meta-left" },
-        el("span", { className: "question-num-tag" }, `No. ${q.urutan || idx + 1}`),
+        el("span", { className: "question-num-tag tabular" }, `No. ${q.urutan || idx + 1}`),
         isMobile ? el("span", { className: "meta-sep", "aria-hidden": "true" }, "·") : null,
         isMobile ? el("span", { className: "question-domain-tag" }, q.domainNama) : null
       ),
@@ -135,9 +135,10 @@ function buildQuestionCard(q, idx, chosen, isMobile, isHighlightedUnanswered) {
 
 /**
  * Merender halaman Kuesioner lengkap:
- * - Desktop: 2 kolom terfokus dengan rel pilar kiri, filter belum dijawab, reset draft, dan roving tabindex.
- * - Mobile <= 820px: strip progres sticky 1 baris ultra-ringkas (<=15% tinggi layar), tab domain +
- *   "Belum Dijawab", reset draft ringkas, serta status sisa butir / tombol simpan 100%.
+ * - Desktop (>= 1024px): 2 kolom (alur pertanyaan kiri 1fr + panel progres & pilar kanan 296px,
+ *   otomatis tersusun 1 kolom di bawah 1080px).
+ * - Mobile / Tablet (<= 1023px): strip progres sticky 1 baris ultra-ringkas, chip domain tanpa fade mask,
+ *   reset draft ringkas, serta status sisa butir / tombol simpan 100%.
  */
 export function renderQuestionnaireView(state) {
   if (state.questionsLoading) {
@@ -190,7 +191,7 @@ export function renderQuestionnaireView(state) {
             ),
             el(
               "span",
-              { className: "mq-counter mono", dataset: { quizCounter: "mobile" } },
+              { className: "mq-counter tabular", dataset: { quizCounter: "mobile" } },
               `${answeredCount} / ${totalCount}`
             )
           )
@@ -215,7 +216,7 @@ export function renderQuestionnaireView(state) {
             "button",
             {
               type: "button",
-              className: `mq-chip ${selectedFilter === 0 ? "active" : ""}`.trim(),
+              className: `mq-chip tabular ${selectedFilter === 0 ? "active" : ""}`.trim(),
               dataset: { action: "select-mobile-domain", domainId: 0, domainChip: "0" },
               role: "tab",
               "aria-selected": selectedFilter === 0 ? "true" : "false"
@@ -226,7 +227,7 @@ export function renderQuestionnaireView(state) {
             "button",
             {
               type: "button",
-              className: `mq-chip ${selectedFilter === -1 ? "active" : ""}`.trim(),
+              className: `mq-chip tabular ${selectedFilter === -1 ? "active" : ""}`.trim(),
               dataset: { action: "select-mobile-domain", domainId: -1, domainChip: "-1" },
               role: "tab",
               "aria-selected": selectedFilter === -1 ? "true" : "false"
@@ -243,7 +244,7 @@ export function renderQuestionnaireView(state) {
               "button",
               {
                 type: "button",
-                className: `mq-chip ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}`.trim(),
+                className: `mq-chip tabular ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}`.trim(),
                 dataset: {
                   action: "select-mobile-domain",
                   domainId: d.id,
@@ -310,7 +311,7 @@ export function renderQuestionnaireView(state) {
         },
         el(
           "span",
-          { className: "history-meta", dataset: { quizRemaining: "mobile" } },
+          { className: "history-meta tabular", dataset: { quizRemaining: "mobile" } },
           `Sisa ${remainingCount} butir belum dijawab`
         ),
         el(
@@ -348,7 +349,7 @@ export function renderQuestionnaireView(state) {
     );
   }
 
-  // Mode Desktop / Tablet (>= 821px): Tata letak 2 kolom terfokus (sidebar progres + pilar di kiri)
+  // Mode Desktop (>= 1024px): Alur pertanyaan di kiri (1fr) + panel progres & pilar sticky di kanan (296px)
   const activeDomainId = state.activeDomainId || 1;
   const activeDomain = SECURITY_DOMAINS.find((d) => d.id === activeDomainId) ?? SECURITY_DOMAINS[0];
   const allDomainQuestions = questions
@@ -380,107 +381,6 @@ export function renderQuestionnaireView(state) {
       "div",
       { className: "quiz-desktop-layout" },
       el(
-        "aside",
-        { className: "quiz-sidebar", "aria-label": "Progres dan Navigasi Domain" },
-        el(
-          "div",
-          { className: "quiz-progress-box" },
-          el(
-            "div",
-            { className: "quiz-progress-head" },
-            el("span", { className: "stat-label" }, "Progres Audit"),
-            el(
-              "span",
-              { className: "mono quiz-progress-counter", dataset: { quizCounter: "desktop" } },
-              `${answeredCount}/${totalCount} (${progressPct}%)`
-            )
-          ),
-          el(
-            "div",
-            { className: "progress-track", "aria-hidden": "true" },
-            el("div", {
-              className: "progress-fill",
-              dataset: { quizProgressFill: "true" },
-              style: { "--progress-scale": progressScale }
-            })
-          ),
-          el(
-            "div",
-            { className: "history-meta", dataset: { quizDraftNote: "true" } },
-            isAllAnswered
-              ? "Seluruh butir terjawab dan siap disimpan."
-              : answeredCount > 0
-                ? "Draft tersimpan otomatis pada tab ini."
-                : "Jawab seluruh butir pada 5 pilar untuk menghitung skor."
-          ),
-          el(
-            "div",
-            {
-              className: `quiz-tools-stack ${showToolsStack ? "" : "hidden"}`.trim(),
-              dataset: { quizToolsStack: "desktop" }
-            },
-            el(
-              "button",
-              {
-                type: "button",
-                className: `btn btn-sm quiz-filter-btn ${unansweredOnly ? "active" : ""} ${remainingCount === 0 && !unansweredOnly ? "hidden" : ""}`.trim(),
-                dataset: { action: "toggle-unanswered-only", quizFilterBtn: "desktop" },
-                "aria-pressed": unansweredOnly ? "true" : "false"
-              },
-              el(
-                "span",
-                { className: "option-left" },
-                filterIcon(),
-                el("span", null, "Belum dijawab")
-              ),
-              el(
-                "span",
-                { className: "mono", dataset: { quizRemaining: "desktop" } },
-                String(remainingCount)
-              )
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                className: `btn btn-sm quiz-reset-btn ${answeredCount === 0 ? "hidden" : ""}`.trim(),
-                dataset: { action: "reset-quiz-draft", quizResetBtn: "desktop" }
-              },
-              trashIcon(),
-              el("span", null, "Reset Draft")
-            )
-          )
-        ),
-        el(
-          "div",
-          { className: "domain-rail", role: "tablist", "aria-label": "Pilih Pilar Keamanan" },
-          SECURITY_DOMAINS.map((d) => {
-            const dQuestions = questions.filter((q) => Number(q.domainId) === d.id);
-            const dDone = dQuestions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
-            const isComplete = dQuestions.length > 0 && dDone === dQuestions.length;
-            return el(
-              "button",
-              {
-                type: "button",
-                className: `domain-pill ${d.id === activeDomainId ? "active" : ""}`.trim(),
-                dataset: { action: "select-domain", domainId: d.id, domainPill: String(d.id) },
-                role: "tab",
-                "aria-selected": d.id === activeDomainId ? "true" : "false"
-              },
-              el("span", null, `${d.id}. ${d.nama}`),
-              el(
-                "span",
-                {
-                  className: `domain-pill-count ${isComplete ? "complete" : ""}`.trim(),
-                  dataset: { domainPillCount: String(d.id) }
-                },
-                ...buildDomainCountChildren(dDone, dQuestions.length)
-              )
-            );
-          })
-        )
-      ),
-      el(
         "div",
         { className: "quiz-main-col" },
         el(
@@ -489,7 +389,7 @@ export function renderQuestionnaireView(state) {
           el(
             "div",
             null,
-            el("span", { className: "eyebrow-badge" }, `Pilar ${activeDomain.id} dari 5`),
+            el("span", { className: "eyebrow-badge tabular" }, `Pilar ${activeDomain.id} dari 5`),
             el("h3", null, activeDomain.nama),
             el("div", { className: "history-meta" }, activeDomain.subtitle)
           )
@@ -594,6 +494,107 @@ export function renderQuestionnaireView(state) {
               el("span", null, state.submittingAssessment ? "Menyimpan..." : "Simpan & Hitung Skor")
             )
           )
+        )
+      ),
+      el(
+        "aside",
+        { className: "quiz-sidebar", "aria-label": "Progres dan Navigasi Domain" },
+        el(
+          "div",
+          { className: "quiz-progress-box" },
+          el(
+            "div",
+            { className: "quiz-progress-head" },
+            el("span", { className: "stat-label" }, "Progres Audit"),
+            el(
+              "span",
+              { className: "tabular quiz-progress-counter", dataset: { quizCounter: "desktop" } },
+              `${answeredCount}/${totalCount} (${progressPct}%)`
+            )
+          ),
+          el(
+            "div",
+            { className: "progress-track", "aria-hidden": "true" },
+            el("div", {
+              className: "progress-fill",
+              dataset: { quizProgressFill: "true" },
+              style: { "--progress-scale": progressScale }
+            })
+          ),
+          el(
+            "div",
+            { className: "history-meta", dataset: { quizDraftNote: "true" } },
+            isAllAnswered
+              ? "Seluruh butir terjawab dan siap disimpan."
+              : answeredCount > 0
+                ? "Draft tersimpan otomatis pada tab ini."
+                : "Jawab seluruh butir pada 5 pilar untuk menghitung skor."
+          ),
+          el(
+            "div",
+            {
+              className: `quiz-tools-stack ${showToolsStack ? "" : "hidden"}`.trim(),
+              dataset: { quizToolsStack: "desktop" }
+            },
+            el(
+              "button",
+              {
+                type: "button",
+                className: `btn btn-sm quiz-filter-btn ${unansweredOnly ? "active" : ""} ${remainingCount === 0 && !unansweredOnly ? "hidden" : ""}`.trim(),
+                dataset: { action: "toggle-unanswered-only", quizFilterBtn: "desktop" },
+                "aria-pressed": unansweredOnly ? "true" : "false"
+              },
+              el(
+                "span",
+                { className: "option-left" },
+                filterIcon(),
+                el("span", null, "Belum dijawab")
+              ),
+              el(
+                "span",
+                { className: "tabular", dataset: { quizRemaining: "desktop" } },
+                String(remainingCount)
+              )
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                className: `btn btn-sm quiz-reset-btn ${answeredCount === 0 ? "hidden" : ""}`.trim(),
+                dataset: { action: "reset-quiz-draft", quizResetBtn: "desktop" }
+              },
+              trashIcon(),
+              el("span", null, "Reset Draft")
+            )
+          )
+        ),
+        el(
+          "div",
+          { className: "domain-rail", role: "tablist", "aria-label": "Pilih Pilar Keamanan" },
+          SECURITY_DOMAINS.map((d) => {
+            const dQuestions = questions.filter((q) => Number(q.domainId) === d.id);
+            const dDone = dQuestions.filter((q) => Boolean(state.selectedAnswers?.[q.id])).length;
+            const isComplete = dQuestions.length > 0 && dDone === dQuestions.length;
+            return el(
+              "button",
+              {
+                type: "button",
+                className: `domain-pill ${d.id === activeDomainId ? "active" : ""}`.trim(),
+                dataset: { action: "select-domain", domainId: d.id, domainPill: String(d.id) },
+                role: "tab",
+                "aria-selected": d.id === activeDomainId ? "true" : "false"
+              },
+              el("span", null, `${d.id}. ${d.nama}`),
+              el(
+                "span",
+                {
+                  className: `domain-pill-count tabular ${isComplete ? "complete" : ""}`.trim(),
+                  dataset: { domainPillCount: String(d.id) }
+                },
+                ...buildDomainCountChildren(dDone, dQuestions.length)
+              )
+            );
+          })
         )
       )
     )

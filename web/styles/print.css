@@ -212,8 +212,13 @@
     display: none !important;
   }
 
-  .app-body {
-    display: block;
+  .app-shell,
+  .app-body,
+  .app-main-col,
+  .result-two-col {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   .main-content {
