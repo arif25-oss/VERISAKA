@@ -33,11 +33,66 @@ test("getMaturityMeta mengelompokkan batas skor Rendah, Sedang, dan Tinggi secar
   assert.equal(getMaturityMeta(100).label, "Tinggi");
 });
 
-test("computeAssessment menghasilkan skor 100 Tinggi ketika seluruh 20 soal dijawab Ya", () => {
-  const allYes = Object.fromEntries(
-    DEFAULT_QUESTIONS.map((q) => [q.id, { key: "YA", label: "Ya", score: 100 }])
+const EXPECTED_VALID_KEYS = [
+  "A", "C", "B", "A", // Pilar 1: Kebijakan Keamanan (1-4)
+  "B", "B", "A", "A", // Pilar 2: Akses dan Password (5-8)
+  "A", "A", "A", "A", // Pilar 3: Keamanan Data dan Backup (9-12)
+  "A", "A", "A", "A", // Pilar 4: Keamanan Fisik (13-16)
+  "A", "A", "A", "A"  // Pilar 5: Penanganan Insiden (17-20)
+];
+
+test("DEFAULT_QUESTIONS berisi 20 soal A-E pada 5 pilar yang patuh batas validasi firestore.rules", () => {
+  assert.equal(DEFAULT_QUESTIONS.length, 20);
+  const perDomainCount = new Map();
+
+  DEFAULT_QUESTIONS.forEach((q, idx) => {
+    assert.equal(isValidDocId(q.id), true);
+    assert.equal(q.urutan, idx + 1);
+    assert.ok(q.teksPertanyaan.length >= 5 && q.teksPertanyaan.length <= 500);
+    assert.ok(q.rekomendasi.length >= 5 && q.rekomendasi.length <= 800);
+    perDomainCount.set(q.domainId, (perDomainCount.get(q.domainId) || 0) + 1);
+
+    const opts = resolveQuestionOptions(q);
+    assert.equal(opts.length, 5, `Soal ${q.id} harus memiliki 5 opsi A-E`);
+    assert.deepEqual(
+      opts.map((o) => o.key),
+      ["A", "B", "C", "D", "E"]
+    );
+    for (const opt of opts) {
+      assert.ok(opt.label.length >= 1 && opt.label.length <= 60, `Label ${q.id}.${opt.key} melebihi 60 char`);
+      assert.ok(
+        opt.description.length >= 1 && opt.description.length <= 140,
+        `Deskripsi ${q.id}.${opt.key} (${opt.description.length} char) melebihi batas 140 char`
+      );
+      assert.ok(Number.isInteger(opt.score) && opt.score >= 20 && opt.score <= 100);
+    }
+
+    const perfectOpts = opts.filter((o) => o.score === 100);
+    assert.equal(perfectOpts.length, 1, `Soal ${q.id} harus memiliki tepat 1 kunci berskor 100`);
+    assert.equal(perfectOpts[0].key, EXPECTED_VALID_KEYS[idx], `Kunci soal ${q.id} harus sesuai spesifikasi`);
+  });
+
+  for (let d = 1; d <= 5; d += 1) {
+    assert.equal(perDomainCount.get(d), 4, `Pilar ${d} harus berisi tepat 4 soal`);
+  }
+
+  // Verifikasi khusus soal nomor 8 (Opsi A = 100, opsi lain 20..60)
+  const q8Opts = resolveQuestionOptions(DEFAULT_QUESTIONS[7]);
+  assert.equal(q8Opts.find((o) => o.key === "A")?.score, 100);
+  for (const distractor of q8Opts.filter((o) => o.key !== "A")) {
+    assert.ok(distractor.score >= 20 && distractor.score <= 60);
+  }
+});
+
+test("computeAssessment menghasilkan skor 100 Tinggi ketika seluruh 20 soal dijawab dengan kunci valid", () => {
+  const allValid = Object.fromEntries(
+    DEFAULT_QUESTIONS.map((q, idx) => {
+      const validKey = EXPECTED_VALID_KEYS[idx];
+      const opt = resolveQuestionOptions(q).find((o) => o.key === validKey);
+      return [q.id, { key: opt.key, label: opt.label, score: opt.score }];
+    })
   );
-  const res = computeAssessment(DEFAULT_QUESTIONS, allYes);
+  const res = computeAssessment(DEFAULT_QUESTIONS, allValid);
 
   assert.equal(res.skorTotal, 100);
   assert.equal(res.tingkat, "Tinggi");
@@ -46,6 +101,7 @@ test("computeAssessment menghasilkan skor 100 Tinggi ketika seluruh 20 soal dija
   for (const score of Object.values(res.skorDomain)) {
     assert.equal(score, 100);
   }
+  assert.equal(groupRecommendations(res).size, 0);
 });
 
 test("computeAssessment menghitung rata-rata domain & total akurat dengan opsi kustom", () => {
@@ -98,12 +154,15 @@ test("computeAssessment menghitung rata-rata domain & total akurat dengan opsi k
 
 test("groupRecommendations hanya mengelompokkan butir berskor < 100 secara terurut", () => {
   const mixed = Object.fromEntries(
-    DEFAULT_QUESTIONS.map((q, idx) => [
-      q.id,
-      idx % 5 === 0
-        ? { key: "TIDAK", label: "Tidak", score: 0 }
-        : { key: "YA", label: "Ya", score: 100 }
-    ])
+    DEFAULT_QUESTIONS.map((q, idx) => {
+      const opts = resolveQuestionOptions(q);
+      const validKey = EXPECTED_VALID_KEYS[idx];
+      const chosen =
+        idx % 5 === 0
+          ? opts.find((o) => o.score === 20)
+          : opts.find((o) => o.key === validKey);
+      return [q.id, { key: chosen.key, label: chosen.label, score: chosen.score }];
+    })
   );
   const assessed = computeAssessment(DEFAULT_QUESTIONS, mixed);
   const grouped = groupRecommendations(assessed);
@@ -115,12 +174,6 @@ test("groupRecommendations hanya mengelompokkan butir berskor < 100 secara terur
       assert.ok(item.skor < 100);
     }
   }
-
-  const allPerfect = computeAssessment(
-    DEFAULT_QUESTIONS,
-    Object.fromEntries(DEFAULT_QUESTIONS.map((q) => [q.id, { key: "YA", label: "Ya", score: 100 }]))
-  );
-  assert.equal(groupRecommendations(allPerfect).size, 0);
 });
 
 test("evaluatePasswordPolicy memvalidasi 4 aturan sandi tanpa kewajiban simbol", () => {
@@ -157,8 +210,8 @@ test("VERISAKA-SHA256-V2 menyegel laporan, memverifikasi keutuhan, dan mendeteks
   const sampleAnswers = computeAssessment(
     DEFAULT_QUESTIONS.slice(0, 2),
     {
-      default_01: { key: "YA", label: "Ya", score: 100 },
-      default_02: { key: "SEBAGIAN", label: "Sebagian", score: 50 }
+      default_01: { key: "A", label: "Opsi A", score: 100 },
+      default_02: { key: "B", label: "Opsi B", score: 60 }
     }
   );
 

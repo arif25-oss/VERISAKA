@@ -65,6 +65,7 @@ import {
   saveQuizDraft,
   syncBrowserHash
 } from "./js/draft-router.js";
+import { checkIcon, copyIcon, eyeIcon, eyeOffIcon } from "./js/dom-utils.js";
 import { closeAccessibleModal, openAccessibleModal } from "./js/modal-focus.js";
 import { initNetworkBanner, initThemeManager } from "./js/theme-network.js";
 
@@ -181,6 +182,7 @@ const dom = {
   btnCancelReset: document.getElementById("btn-cancel-reset"),
   btnSendReset: document.getElementById("btn-send-reset"),
 
+  headerUserAvatar: document.getElementById("header-user-avatar"),
   headerUserName: document.getElementById("header-user-name"),
   headerUserRole: document.getElementById("header-user-role"),
   navAdminDesktop: document.getElementById("nav-admin-desktop"),
@@ -259,6 +261,9 @@ let isSendingReset = false;
 let integrityCheckSeq = 0;
 let verifiedSessionUid = null;
 let pendingDeepLinkAssessmentId = null;
+let adminSearchTimer = null;
+let copyFeedbackTimer = null;
+let isIntentionalLogout = false;
 
 /** Registry listener real-time Firestore agar selalu bersih saat logout atau perubahan peran. */
 const activeListeners = {
@@ -393,14 +398,22 @@ function showToast(message) {
   }, 3200);
 }
 
-function openConfirmModal({ title, message, confirmLabel = "Hapus", onConfirm }) {
+function openConfirmModal({
+  title,
+  message,
+  confirmLabel = "Hapus",
+  confirmTone = "danger",
+  onConfirm
+}) {
   dom.confirmModalTitle.textContent = title;
   dom.confirmModalMessage.textContent = message;
   dom.btnConfirmOk.textContent = confirmLabel;
+  dom.btnConfirmOk.classList.toggle("btn-primary", confirmTone === "primary");
+  dom.btnConfirmOk.classList.toggle("btn-danger", confirmTone !== "primary");
   dom.btnConfirmOk.disabled = false;
   pendingConfirmAction = onConfirm;
   openAccessibleModal(dom.confirmModal, {
-    initialFocusEl: dom.btnConfirmCancel,
+    initialFocusEl: confirmTone === "primary" ? dom.btnConfirmOk : dom.btnConfirmCancel,
     onEscape: closeConfirmModal
   });
 }
@@ -491,15 +504,20 @@ function closeMobileAccountSheet(options = {}) {
 }
 
 async function performManualLogout() {
-  if (appState.user?.uid) {
-    clearQuizDraft(appState.user.uid);
+  isIntentionalLogout = true;
+  try {
+    if (appState.user?.uid) {
+      clearQuizDraft(appState.user.uid);
+    }
+    idleGuard.pendingTimeoutNotice = false;
+    stopIdleSessionGuard();
+    stopAllListeners();
+    pendingRegisterName = "";
+    await signOut(auth);
+    showToast("Anda telah keluar.");
+  } finally {
+    isIntentionalLogout = false;
   }
-  idleGuard.pendingTimeoutNotice = false;
-  stopIdleSessionGuard();
-  stopAllListeners();
-  pendingRegisterName = "";
-  await signOut(auth);
-  showToast("Anda telah keluar.");
 }
 
 function requestLogoutConfirmation() {
@@ -630,6 +648,8 @@ function setFieldError(fieldKey, errorMessage) {
   };
   const entry = map[fieldKey];
   if (!entry) return;
+  entry.wrap?.classList.remove("has-valid");
+  entry.hint?.classList.remove("valid");
   if (errorMessage) {
     entry.wrap?.classList.add("has-error");
     if (entry.hint) {
@@ -655,6 +675,43 @@ function clearAllFieldErrors() {
   setFieldError("confirm", "");
 }
 
+/** Mengatur visibilitas kata sandi secara aman beserta ikon mata/mata-coret dan aria-pressed. */
+function setPasswordVisibility(visible) {
+  if (!dom.inputPassword || !dom.btnTogglePassword) return;
+  const show = Boolean(visible);
+  dom.inputPassword.type = show ? "text" : "password";
+  dom.btnTogglePassword.setAttribute("aria-pressed", show ? "true" : "false");
+  dom.btnTogglePassword.setAttribute(
+    "aria-label",
+    show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+  );
+  dom.btnTogglePassword.replaceChildren(show ? eyeOffIcon() : eyeIcon());
+}
+
+/** Memberikan umpan balik kecocokan konfirmasi kata sandi secara langsung pada mode Daftar. */
+function updateConfirmPasswordFeedback() {
+  if (appState.authMode !== "register" || !dom.inputConfirmPassword || !dom.hintConfirm) return;
+  const pw = dom.inputPassword?.value || "";
+  const confirm = dom.inputConfirmPassword.value || "";
+  if (!confirm) {
+    setFieldError("confirm", "");
+    return;
+  }
+  if (confirm === pw) {
+    dom.fieldConfirmWrap?.classList.remove("has-error");
+    dom.fieldConfirmWrap?.classList.add("has-valid");
+    dom.hintConfirm.textContent = "Kata sandi cocok.";
+    dom.hintConfirm.classList.remove("error", "hidden");
+    dom.hintConfirm.classList.add("valid");
+  } else {
+    dom.fieldConfirmWrap?.classList.remove("has-valid");
+    dom.fieldConfirmWrap?.classList.add("has-error");
+    dom.hintConfirm.textContent = "Belum sama dengan kata sandi di atas.";
+    dom.hintConfirm.classList.remove("valid", "hidden");
+    dom.hintConfirm.classList.add("error");
+  }
+}
+
 function updatePasswordChecklistUi() {
   if (!dom.passwordChecklist) return;
   const check = evaluatePasswordPolicy(dom.inputPassword?.value || "");
@@ -673,6 +730,7 @@ function updatePasswordChecklistUi() {
 function setAuthMode(mode) {
   appState.authMode = mode;
   const isRegister = mode === "register";
+  setPasswordVisibility(false);
   dom.tabLogin.classList.toggle("active", !isRegister);
   dom.tabRegister.classList.toggle("active", isRegister);
   dom.tabLogin.setAttribute("aria-selected", String(!isRegister));
@@ -846,11 +904,23 @@ function subscribeQuestions() {
         );
         appState.usingStarterFallback = false;
       }
-      // Bersihkan draft untuk soal yang sudah tidak ada di bank soal aktif
-      const validIds = new Set(appState.questions.map((q) => q.id));
+      // Bersihkan draft untuk soal yang sudah dihapus atau opsi jawabannya sudah berubah
+      const questionMap = new Map(appState.questions.map((q) => [q.id, q]));
       let draftTrimmed = false;
-      for (const qId of Object.keys(appState.selectedAnswers || {})) {
-        if (!validIds.has(qId)) {
+      for (const [qId, savedChoice] of Object.entries(appState.selectedAnswers || {})) {
+        const activeQuestion = questionMap.get(qId);
+        if (!activeQuestion) {
+          delete appState.selectedAnswers[qId];
+          draftTrimmed = true;
+          continue;
+        }
+        const activeOpts = resolveQuestionOptions(activeQuestion);
+        const choiceKey = typeof savedChoice === "object" ? savedChoice?.key : savedChoice;
+        const choiceLabel = typeof savedChoice === "object" ? savedChoice?.label : savedChoice;
+        const stillValid = activeOpts.some(
+          (opt) => (choiceKey && opt.key === choiceKey) || (choiceLabel && opt.label === choiceLabel)
+        );
+        if (!stillValid) {
           delete appState.selectedAnswers[qId];
           draftTrimmed = true;
         }
@@ -1094,6 +1164,24 @@ function focusFirstUnansweredQuestion(announce = true) {
   return true;
 }
 
+/** Memverifikasi kelengkapan lalu menampilkan konfirmasi final sebelum penyegelan permanen. */
+function requestSubmitAssessmentConfirmation() {
+  if (!appState.user || appState.questions.length === 0 || appState.submittingAssessment) return;
+  const questions = (appState.questions ?? []).slice(0, 50);
+  const unanswered = questions.filter((q) => !appState.selectedAnswers?.[q.id]).length;
+  if (unanswered > 0) {
+    focusFirstUnansweredQuestion(true);
+    return;
+  }
+  openConfirmModal({
+    title: "Segel & Simpan Laporan Audit?",
+    message: `Seluruh ${questions.length} butir pada 5 pilar telah terisi. Setelah disimpan, laporan disegel SHA-256 secara permanen dan tidak dapat diubah lagi.`,
+    confirmLabel: "Segel & Simpan",
+    confirmTone: "primary",
+    onConfirm: handleSubmitAssessment
+  });
+}
+
 async function handleSubmitAssessment() {
   if (!appState.user || appState.questions.length === 0) return;
 
@@ -1204,13 +1292,72 @@ async function handleSeedDefaultQuestions() {
         urutan: q.urutan,
         teksPertanyaan: q.teksPertanyaan,
         rekomendasi: q.rekomendasi,
-        options: DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o })),
+        options: resolveQuestionOptions(q),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     }
     await batch.commit();
     showToast(`${missingQuestions.length} soal standar berhasil dimuat ke Firestore.`);
+  } catch (err) {
+    showToast(translateFirebaseError(err));
+  } finally {
+    appState.seedingQuestions = false;
+    renderActivePage();
+  }
+}
+
+/** Menampilkan konfirmasi eksplisit sebelum Admin menimpa 20 soal standar (default_01..20) di Firestore. */
+function requestSyncDefaultQuestionsConfirmation() {
+  if (appState.profile?.role !== "admin" || appState.seedingQuestions) return;
+  openConfirmModal({
+    title: "Sinkronkan 20 Soal Standar Baru?",
+    message:
+      "20 butir soal standar (default_01 sampai default_20) pada 5 pilar di Firestore akan diperbarui dengan paket pilihan ganda A–E terbaru beserta bobot skornya. Soal kustom tambahan di luar daftar standar tidak akan dihapus.",
+    confirmLabel: "Sinkronkan 20 Soal",
+    confirmTone: "primary",
+    onConfirm: handleSyncDefaultQuestions
+  });
+}
+
+/**
+ * Menyinkronkan 20 soal standar pilihan ganda A–E ke Firestore dalam satu batch:
+ * dokumen default yang sudah ada diperbarui via update (mempertahankan createdAt sesuai firestore.rules),
+ * sedangkan dokumen yang belum ada dibuat via set.
+ */
+async function handleSyncDefaultQuestions() {
+  if (appState.profile?.role !== "admin") return;
+  appState.seedingQuestions = true;
+  renderActivePage();
+
+  try {
+    const existingSnap = await getDocs(collection(db, "questions"));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const batch = writeBatch(db);
+
+    for (const q of DEFAULT_QUESTIONS) {
+      const ref = doc(db, "questions", q.id);
+      const commonFields = {
+        domainId: q.domainId,
+        domainNama: q.domainNama,
+        urutan: q.urutan,
+        teksPertanyaan: q.teksPertanyaan,
+        rekomendasi: q.rekomendasi,
+        options: resolveQuestionOptions(q),
+        updatedAt: serverTimestamp()
+      };
+      if (existingIds.has(q.id)) {
+        batch.update(ref, commonFields);
+      } else {
+        batch.set(ref, {
+          ...commonFields,
+          createdAt: serverTimestamp()
+        });
+      }
+    }
+
+    await batch.commit();
+    showToast("20 soal standar pilihan ganda A–E berhasil disinkronkan ke Firestore.");
   } catch (err) {
     showToast(translateFirebaseError(err));
   } finally {
@@ -1229,10 +1376,7 @@ function renderQuestionOptionsEditor() {
     top.className = "option-editor-top";
 
     const title = document.createElement("span");
-    title.className = "mono";
-    title.style.fontSize = "0.82rem";
-    title.style.fontWeight = "700";
-    title.style.color = "var(--primary)";
+    title.className = "mono option-editor-label";
     title.textContent = `Pilihan ${idx + 1}`;
     top.appendChild(title);
 
@@ -1255,7 +1399,7 @@ function renderQuestionOptionsEditor() {
     labelInput.type = "text";
     labelInput.maxLength = 60;
     labelInput.required = true;
-    labelInput.placeholder = "Contoh: Ya / Sebagian / Tidak";
+    labelInput.placeholder = "Contoh: Opsi A / Ya";
     labelInput.value = opt.label;
     labelInput.addEventListener("input", (e) => {
       modalOptionsDraft[idx].label = e.target.value;
@@ -1497,6 +1641,7 @@ function syncHeaderUi() {
   const initials = getProfileInitials(displayName);
   const shortName = getShortFirstName(displayName);
 
+  if (dom.headerUserAvatar) dom.headerUserAvatar.textContent = initials;
   dom.headerUserName.textContent = displayName;
   dom.headerUserRole.textContent = roleLabel;
   dom.headerUserRole.classList.toggle("admin", isAdmin);
@@ -1707,9 +1852,17 @@ async function handleAppClick(event) {
     appState.adminSelectedUserId = null;
     renderActivePage();
   } else if (action === "clear-admin-search") {
+    if (adminSearchTimer) {
+      clearTimeout(adminSearchTimer);
+      adminSearchTimer = null;
+    }
     appState.adminSearchQuery = "";
     renderActivePage();
   } else if (action === "reset-admin-filters") {
+    if (adminSearchTimer) {
+      clearTimeout(adminSearchTimer);
+      adminSearchTimer = null;
+    }
     appState.adminSearchQuery = "";
     appState.adminMaturityFilter = "Semua";
     appState.adminRoleFilter = "Semua";
@@ -1753,6 +1906,19 @@ async function handleAppClick(event) {
     if (hash && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(hash);
+        const copiedLabel = document.createElement("span");
+        copiedLabel.textContent = "Tersalin";
+        target.classList.add("btn-copied");
+        target.replaceChildren(checkIcon(), copiedLabel);
+        if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer = setTimeout(() => {
+          copyFeedbackTimer = null;
+          if (!document.contains(target)) return;
+          const defaultLabel = document.createElement("span");
+          defaultLabel.textContent = "Salin SHA-256";
+          target.classList.remove("btn-copied");
+          target.replaceChildren(copyIcon(), defaultLabel);
+        }, 2000);
         showToast("Sidik jari SHA-256 berhasil disalin.");
       } catch {
         showToast("Gagal menyalin ke papan klip.");
@@ -1820,7 +1986,7 @@ async function handleAppClick(event) {
   } else if (action === "jump-unanswered") {
     focusFirstUnansweredQuestion(false);
   } else if (action === "submit-assessment") {
-    await handleSubmitAssessment();
+    requestSubmitAssessmentConfirmation();
   } else if (action === "print-report") {
     document.body.classList.remove("printing-admin-recap");
     window.print();
@@ -1831,6 +1997,8 @@ async function handleAppClick(event) {
     renderActivePage();
   } else if (action === "seed-default-questions") {
     await handleSeedDefaultQuestions();
+  } else if (action === "sync-default-questions") {
+    requestSyncDefaultQuestionsConfirmation();
   } else if (action === "open-add-question") {
     openQuestionModal(null);
   } else if (action === "edit-question") {
@@ -1889,8 +2057,7 @@ function bindStaticEvents() {
   dom.tabRegister.addEventListener("click", () => setAuthMode("register"));
 
   dom.btnTogglePassword.addEventListener("click", () => {
-    const isHidden = dom.inputPassword.type === "password";
-    dom.inputPassword.type = isHidden ? "text" : "password";
+    setPasswordVisibility(dom.inputPassword.type === "password");
   });
 
   dom.inputName?.addEventListener("input", () => {
@@ -1905,10 +2072,11 @@ function bindStaticEvents() {
     setAuthError("");
     setFieldError("password", "");
     updatePasswordChecklistUi();
+    updateConfirmPasswordFeedback();
   });
   dom.inputConfirmPassword?.addEventListener("input", () => {
     setAuthError("");
-    setFieldError("confirm", "");
+    updateConfirmPasswordFeedback();
   });
 
   // Navigasi tombol panah aksesibel pada radiogroup kuesioner (ARIA standard)
@@ -1931,22 +2099,28 @@ function bindStaticEvents() {
     }
   });
 
-  // Pencarian terpadu Admin dengan mempertahankan fokus & posisi kursor input
+  // Pencarian terpadu Admin dengan debounce 160ms agar halus dan mempertahankan posisi kursor
   dom.viewAdmin?.addEventListener("input", (e) => {
     const searchEl = e.target.closest("[data-admin-search='true']");
     if (!searchEl) return;
-    const caretPos = searchEl.selectionStart ?? searchEl.value.length;
-    appState.adminSearchQuery = searchEl.value;
-    renderActivePage();
-    const restored = document.getElementById("admin-search-input");
-    if (restored) {
-      restored.focus();
-      try {
-        restored.setSelectionRange(caretPos, caretPos);
-      } catch {
-        /* Abaikan pada browser yang menolak selectionRange di type=search */
+    const nextQuery = searchEl.value;
+    const caretPos = searchEl.selectionStart ?? nextQuery.length;
+    appState.adminSearchQuery = nextQuery;
+    if (adminSearchTimer) clearTimeout(adminSearchTimer);
+    adminSearchTimer = setTimeout(() => {
+      adminSearchTimer = null;
+      if (appState.route !== "admin") return;
+      renderActivePage();
+      const restored = document.getElementById("admin-search-input");
+      if (restored) {
+        restored.focus();
+        try {
+          restored.setSelectionRange(caretPos, caretPos);
+        } catch {
+          /* Abaikan pada browser yang menolak selectionRange di type=search */
+        }
       }
-    }
+    }, 160);
   });
 
   document.addEventListener("click", (e) => {
@@ -2012,6 +2186,7 @@ function bindStaticEvents() {
 
     if (hasInvalidField) return;
 
+    setPasswordVisibility(false);
     setAuthBusy(true);
     try {
       if (appState.authMode === "register") {
@@ -2171,14 +2346,40 @@ function bindStaticEvents() {
   });
 
   dom.btnVerifyLogout?.addEventListener("click", async () => {
-    idleGuard.pendingTimeoutNotice = false;
-    stopIdleSessionGuard();
-    stopAllListeners();
-    pendingRegisterName = "";
-    startVerifyResendCooldown(0);
-    setVerifyFeedback("");
-    await signOut(auth);
-    showToast("Anda telah keluar.");
+    if (dom.btnVerifyLogout.disabled) return;
+    dom.btnVerifyLogout.disabled = true;
+    dom.btnVerifyLogout.textContent = "Keluar...";
+    isIntentionalLogout = true;
+    try {
+      idleGuard.pendingTimeoutNotice = false;
+      stopIdleSessionGuard();
+      stopAllListeners();
+      pendingRegisterName = "";
+      startVerifyResendCooldown(0);
+      setVerifyFeedback("");
+      await signOut(auth);
+      showToast("Anda telah keluar.");
+    } finally {
+      isIntentionalLogout = false;
+      dom.btnVerifyLogout.disabled = false;
+      dom.btnVerifyLogout.textContent = "Keluar / Ganti Akun";
+    }
+  });
+
+  // Peringatan aman saat mencoba menutup/me-refresh tab ketika draft kuesioner belum dikirim
+  window.addEventListener("beforeunload", (event) => {
+    const hasDraft = Object.keys(appState.selectedAnswers || {}).length > 0;
+    if (
+      appState.user &&
+      isUserEmailVerified(appState.user) &&
+      hasDraft &&
+      !appState.submittingAssessment &&
+      !idleGuard.loggingOut &&
+      !isIntentionalLogout
+    ) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
   });
 
   dom.btnLogout?.addEventListener("click", requestLogoutConfirmation);
@@ -2401,7 +2602,7 @@ function bindStaticEvents() {
         urutan: q.urutan,
         teksPertanyaan: q.teksPertanyaan,
         rekomendasi: q.rekomendasi,
-        options: DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o })),
+        options: resolveQuestionOptions(q),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -2565,6 +2766,7 @@ function initAuthListener() {
       appState.selectedAnswers = {};
       appState.highlightedQuestionId = null;
       appState.quizUnansweredOnly = false;
+      setPasswordVisibility(false);
       dom.appShell.classList.add("hidden");
       dom.verifyEmailView?.classList.add("hidden");
       dom.authView.classList.remove("hidden");

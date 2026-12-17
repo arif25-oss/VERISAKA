@@ -87,6 +87,44 @@
   color: var(--text-secondary);
 }
 
+.metric-quick-link {
+  margin-top: 6px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.metric-quick-link svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.metric-quick-link:hover {
+  color: var(--primary-hover);
+}
+
+.metric-quick-link:hover svg {
+  transform: translateX(2px);
+}
+
+@media (max-width: 820px) {
+  .metric-quick-link {
+    min-height: 44px;
+  }
+}
+
 .pillar-focus-name {
   font-size: 0.98rem;
   font-weight: 700;
@@ -523,7 +561,7 @@
 .mq-option-row {
   width: 100%;
   min-height: 48px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface-subtle);
@@ -532,7 +570,7 @@
   text-align: left;
   cursor: pointer;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   transition:
@@ -574,9 +612,15 @@
   flex: 1;
 }
 
+.answer-option .option-left,
+.mq-option-row .option-left {
+  align-items: flex-start;
+}
+
 .radio-indicator {
   width: 18px;
   height: 18px;
+  margin-top: 2px;
   border-radius: 50%;
   border: 1.8px solid var(--border-strong);
   background: var(--surface);
@@ -600,25 +644,46 @@
 .option-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
 .option-label {
-  font-size: 0.89rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+}
+
+.option-label:only-child {
+  font-family: inherit;
+  font-size: 0.9rem;
   font-weight: 600;
+  letter-spacing: 0;
   color: var(--text-primary);
 }
 
 .answer-option.selected .option-label,
 .mq-option-row.selected .option-label {
+  color: var(--quiz-accent-text);
+}
+
+.answer-option.selected .option-label:only-child,
+.mq-option-row.selected .option-label:only-child {
   color: var(--quiz-on-tint);
 }
 
 .option-desc {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-  line-height: 1.38;
+  font-size: 0.89rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.answer-option.selected .option-desc,
+.mq-option-row.selected .option-desc {
+  color: var(--quiz-on-tint);
 }
 
 .option-check {
@@ -627,6 +692,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
+  margin-top: 1px;
   flex-shrink: 0;
   color: var(--quiz-accent);
   opacity: 0;
@@ -1143,6 +1209,12 @@
   font-size: 0.76rem;
   color: var(--text-secondary);
   word-break: break-all;
+}
+
+.btn-copied {
+  border-color: color-mix(in srgb, var(--emerald) 45%, var(--border)) !important;
+  background: var(--emerald-bg) !important;
+  color: var(--emerald-text) !important;
 }
 
 /* Rekomendasi Perbaikan & Filter Prioritas */
@@ -1727,11 +1799,12 @@
 /* Kartu Manajemen Soal (Mobile <= 820px) */
 .mq-admin-q-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .mq-admin-q-btn {
-  flex: 1;
+  flex: 1 1 140px;
   min-height: 44px;
 }
 
@@ -1992,6 +2065,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.option-editor-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary);
 }
 
 .option-editor-grid {

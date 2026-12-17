@@ -13,6 +13,34 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 const modalStack = [];
+const BACKGROUND_SHELL_IDS = ["app-shell", "auth-view", "verify-email-view"];
+let scrollLocked = false;
+
+/** Mengunci atau memulihkan gulir latar dan status inert pada shell utama saat modal terbuka. */
+function syncModalBackdropIsolation() {
+  const hasOpenModal = modalStack.length > 0;
+
+  if (hasOpenModal && !scrollLocked) {
+    scrollLocked = true;
+    const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    document.documentElement.style.setProperty("--scrollbar-comp", `${scrollbarWidth}px`);
+    document.documentElement.classList.add("modal-open");
+    document.body.classList.add("modal-open");
+    for (const id of BACKGROUND_SHELL_IDS) {
+      const shell = document.getElementById(id);
+      if (shell) shell.inert = true;
+    }
+  } else if (!hasOpenModal && scrollLocked) {
+    scrollLocked = false;
+    document.documentElement.classList.remove("modal-open");
+    document.body.classList.remove("modal-open");
+    document.documentElement.style.removeProperty("--scrollbar-comp");
+    for (const id of BACKGROUND_SHELL_IDS) {
+      const shell = document.getElementById(id);
+      if (shell) shell.inert = false;
+    }
+  }
+}
 
 function getFocusableElements(container) {
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((node) => {
@@ -65,7 +93,7 @@ function ensureGlobalListener() {
   document.addEventListener("keydown", handleDocumentKeydown);
 }
 
-/** Membuka modal dengan focus trap keyboard aktif dan menyimpan referensi elemen pemicu. */
+/** Membuka modal dengan focus trap keyboard aktif, kunci gulir latar, dan isolasi inert. */
 export function openAccessibleModal(modalEl, { initialFocusEl = null, onEscape = null } = {}) {
   if (!modalEl) return;
   ensureGlobalListener();
@@ -80,6 +108,7 @@ export function openAccessibleModal(modalEl, { initialFocusEl = null, onEscape =
 
   modalEl.classList.remove("hidden");
   modalStack.push({ modalEl, returnFocusEl, onEscape });
+  syncModalBackdropIsolation();
 
   requestAnimationFrame(() => {
     const target =
@@ -92,14 +121,18 @@ export function openAccessibleModal(modalEl, { initialFocusEl = null, onEscape =
   });
 }
 
-/** Menutup modal dan mengembalikan fokus keyboard ke elemen pemicu sebelumnya. */
+/** Menutup modal, memulihkan gulir latar jika tidak ada modal tersisa, dan mengembalikan fokus. */
 export function closeAccessibleModal(modalEl, { restoreFocus = true } = {}) {
   if (!modalEl) return;
   modalEl.classList.add("hidden");
 
   const idx = modalStack.findIndex((item) => item.modalEl === modalEl);
-  if (idx === -1) return;
+  if (idx === -1) {
+    syncModalBackdropIsolation();
+    return;
+  }
   const [entry] = modalStack.splice(idx, 1);
+  syncModalBackdropIsolation();
 
   if (
     restoreFocus &&

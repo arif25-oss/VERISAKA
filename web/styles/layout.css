@@ -268,6 +268,52 @@
   word-break: break-all;
 }
 
+@media (max-width: 640px) {
+  .auth-layout {
+    justify-content: flex-start;
+    padding: 58px 16px 28px;
+  }
+
+  .auth-topbar-tools {
+    top: 10px;
+    right: 12px;
+  }
+
+  .auth-container {
+    gap: 14px;
+  }
+
+  .auth-hero {
+    gap: 5px;
+  }
+
+  .shield-emblem {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 2px;
+  }
+
+  .auth-hero h1 {
+    font-size: 1.42rem;
+  }
+
+  .auth-subtitle {
+    font-size: 0.84rem;
+    line-height: 1.4;
+  }
+
+  .about-trigger-btn {
+    margin-top: 0;
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+
+  .auth-card {
+    padding: 16px 16px 18px;
+    gap: 12px;
+  }
+}
+
 @media (min-width: 920px) {
   .auth-container {
     max-width: 920px;
@@ -372,8 +418,24 @@
 .user-info {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 4px;
+}
+
+.desktop-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .user-name {

@@ -185,6 +185,22 @@ export function monitorIcon() {
   ]);
 }
 
+export function eyeIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" } },
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "3" } }
+  ]);
+}
+
+export function eyeOffIcon() {
+  return svgIcon([
+    { tag: "path", attrs: { d: "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94" } },
+    { tag: "path", attrs: { d: "M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" } },
+    { tag: "path", attrs: { d: "M14.12 14.12a3 3 0 1 1-4.24-4.24" } },
+    { tag: "line", attrs: { x1: "1", y1: "1", x2: "23", y2: "23" } }
+  ]);
+}
+
 /** Merender blok error terisolasi dengan tombol "Muat Ulang Bagian Ini". */
 export function renderSectionError(message, retryAction) {
   return el(

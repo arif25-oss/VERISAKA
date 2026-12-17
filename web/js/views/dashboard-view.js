@@ -124,7 +124,19 @@ export function renderDashboardView(state) {
       ),
       trendText
         ? el("span", { className: `trend-note ${trendTone}`.trim() }, trendText)
-        : el("span", { className: "metric-subnote" }, "Skala kematangan ISO/IEC 27001 (0–100)")
+        : el("span", { className: "metric-subnote" }, "Skala kematangan ISO/IEC 27001 (0–100)"),
+      latest
+        ? el(
+            "button",
+            {
+              type: "button",
+              className: "metric-quick-link",
+              dataset: { action: "open-assessment", id: latest.id }
+            },
+            el("span", null, "Lihat Laporan Terakhir"),
+            arrowRightIcon()
+          )
+        : null
     ),
     el(
       "div",

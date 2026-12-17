@@ -156,7 +156,8 @@
                 id="btn-toggle-password"
                 type="button"
                 class="icon-btn"
-                aria-label="Tampilkan atau sembunyikan kata sandi"
+                aria-label="Tampilkan kata sandi"
+                aria-pressed="false"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
@@ -311,6 +312,7 @@
             <span class="hide-xs">Tentang</span>
           </button>
           <div class="user-info">
+            <span id="header-user-avatar" class="desktop-user-avatar" aria-hidden="true">PG</span>
             <span id="header-user-name" class="user-name">Pengguna</span>
             <span class="meta-sep" aria-hidden="true">·</span>
             <span id="header-user-role" class="role-badge">Pengguna</span>

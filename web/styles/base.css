@@ -22,6 +22,16 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+html.modal-open,
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.modal-open {
+  padding-right: var(--scrollbar-comp, 0px);
+}
+
 h1,
 h2,
 h3 {
@@ -497,6 +507,15 @@ h3 {
 .field-hint.error {
   color: var(--rose);
   font-weight: 600;
+}
+
+.field-hint.valid {
+  color: var(--emerald-text);
+  font-weight: 600;
+}
+
+.form-field.has-valid input {
+  border-color: var(--emerald);
 }
 
 .password-wrap {

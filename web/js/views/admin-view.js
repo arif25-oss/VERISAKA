@@ -256,7 +256,10 @@ export function renderAdminView(state) {
               { className: "history-meta" },
               "Klik salah satu akun untuk menyaring rekap penilaiannya."
             ),
-            usersListContent
+            usersListContent,
+            allUsers.length >= 200
+              ? el("div", { className: "history-meta" }, "Menampilkan hingga 200 akun pertama.")
+              : null
           )
         : null
     );
@@ -532,7 +535,10 @@ export function renderAdminView(state) {
         )
       ),
       exportPdfButton,
-      recapListNode
+      recapListNode,
+      recapRows.length >= 100
+        ? el("div", { className: "history-meta" }, "Menampilkan 100 laporan penilaian terbaru.")
+        : null
     );
 
     tabBody = el(
@@ -568,7 +574,7 @@ export function renderAdminView(state) {
             },
             "+ Tambah Soal"
           ),
-          missingDefaultCount > 0
+          state.usingStarterFallback
             ? el(
                 "button",
                 {
@@ -579,7 +585,16 @@ export function renderAdminView(state) {
                 },
                 state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal`
               )
-            : null
+            : el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-outline-primary mq-admin-q-btn",
+                  dataset: { action: "sync-default-questions" },
+                  disabled: state.seedingQuestions
+                },
+                state.seedingQuestions ? "Menyinkronkan..." : "Sinkronkan 20 Soal Baru"
+              )
         ),
         state.usingStarterFallback
           ? el(
@@ -709,7 +724,7 @@ export function renderAdminView(state) {
           el(
             "div",
             { className: "actions-row" },
-            missingDefaultCount > 0
+            state.usingStarterFallback
               ? el(
                   "button",
                   {
@@ -720,7 +735,16 @@ export function renderAdminView(state) {
                   },
                   state.seedingQuestions ? "Memuat..." : `Muat ${missingDefaultCount} Soal Bawaan`
                 )
-              : null,
+              : el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-outline-primary btn-sm",
+                    dataset: { action: "sync-default-questions" },
+                    disabled: state.seedingQuestions
+                  },
+                  state.seedingQuestions ? "Menyinkronkan..." : "Sinkronkan 20 Soal Baru"
+                ),
             el(
               "button",
               {
