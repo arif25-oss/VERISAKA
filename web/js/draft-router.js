@@ -28,7 +28,12 @@ export function parseHashRoute(rawHash) {
     return { route: "result", assessmentId: null };
   }
   if (clean.startsWith("hasil/")) {
-    const id = decodeURIComponent(clean.slice("hasil/".length)).trim();
+    let id = "";
+    try {
+      id = decodeURIComponent(clean.slice("hasil/".length)).trim();
+    } catch {
+      id = "";
+    }
     return {
       route: "result",
       assessmentId: isValidDocId(id) ? id : null
@@ -69,6 +74,13 @@ export function syncBrowserHash(targetHash, { replace = false } = {}) {
   }
 }
 
+/** Menormalisasi nilai skor numerik ke bilangan bulat aman 0..100 (mencegah NaN/Infinity). */
+function normalizeDraftScore(rawScore) {
+  const numeric = Number(rawScore);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(0, Math.min(100, Math.round(numeric)));
+}
+
 /** Membaca draft jawaban kuesioner per UID dari sessionStorage dengan validasi ketat. */
 export function loadQuizDraft(uid) {
   if (!uid || typeof window === "undefined") return {};
@@ -83,7 +95,7 @@ export function loadQuizDraft(uid) {
       if (!isValidDocId(qId) || !choice || typeof choice !== "object") continue;
       const key = sanitizeText(choice.key, 24);
       const label = sanitizeText(choice.label, 60);
-      const score = Math.max(0, Math.min(100, Math.round(Number(choice.score ?? 0))));
+      const score = normalizeDraftScore(choice.score);
       if (key && label) {
         cleanMap[qId] = { key, label, score };
       }
@@ -110,7 +122,7 @@ export function saveQuizDraft(uid, selectedAnswers) {
       safePayload[qId] = {
         key: sanitizeText(choice.key, 24),
         label: sanitizeText(choice.label, 60),
-        score: Math.max(0, Math.min(100, Math.round(Number(choice.score ?? 0))))
+        score: normalizeDraftScore(choice.score)
       };
     }
     window.sessionStorage.setItem(key, JSON.stringify(safePayload));

@@ -981,6 +981,13 @@ export function getMaturityMeta(score) {
   };
 }
 
+/** Menormalisasi nilai skor menjadi bilangan bulat aman 0..100 (mencegah NaN/Infinity). */
+function clampFiniteScore(rawValue) {
+  const numeric = Number(rawValue);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(0, Math.min(100, Math.round(numeric)));
+}
+
 /**
  * Mengembalikan opsi jawaban aktif untuk suatu pertanyaan; bila belum dikustomisasi,
  * otomatis memakai 3 opsi bawaan (Ya 100, Sebagian 50, Tidak 0).
@@ -996,7 +1003,7 @@ export function resolveQuestionOptions(question) {
       key: sanitizeText(item?.key || `opt_${idx + 1}`, 24) || `opt_${idx + 1}`,
       label: sanitizeText(item?.label || `Pilihan ${idx + 1}`, 60) || `Pilihan ${idx + 1}`,
       description: sanitizeText(item?.description || "", 140),
-      score: Math.max(0, Math.min(100, Math.round(Number(item?.score ?? 0))))
+      score: clampFiniteScore(item?.score)
     }));
   return normalized.length >= 2 ? normalized : DEFAULT_QUESTION_OPTIONS.map((o) => ({ ...o }));
 }
@@ -1033,17 +1040,13 @@ export function computeAssessment(questions, selectedAnswers) {
           (o) =>
             (rawChoice.key && o.key === rawChoice.key) ||
             (rawChoice.label && o.label === rawChoice.label)
-        ) ?? {
-          key: sanitizeText(rawChoice.key || "opt", 24),
-          label: sanitizeText(rawChoice.label || "Tidak", 60) || "Tidak",
-          score: Math.max(0, Math.min(100, Math.round(Number(rawChoice.score ?? 0))))
-        };
+        ) ?? null;
     } else if (typeof rawChoice === "string" && rawChoice.trim()) {
       const needle = rawChoice.trim();
       chosenOption =
         availableOptions.find(
           (o) => o.key === needle || o.label.toLowerCase() === needle.toLowerCase()
-        ) ?? ANSWER_OPTIONS[needle] ?? availableOptions[availableOptions.length - 1];
+        ) ?? ANSWER_OPTIONS[needle] ?? null;
     }
 
     if (!chosenOption) {
@@ -1058,7 +1061,7 @@ export function computeAssessment(questions, selectedAnswers) {
       urutan: Number(q.urutan),
       teksPertanyaan: q.teksPertanyaan,
       jawaban: sanitizeText(chosenOption.label, 80) || "Tidak",
-      skor: Math.max(0, Math.min(100, Math.round(Number(chosenOption.score) || 0))),
+      skor: clampFiniteScore(chosenOption.score),
       rekomendasi: q.rekomendasi
     };
   });

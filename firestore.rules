@@ -106,6 +106,51 @@ service cloud.firestore {
         && ms <= request.time.toMillis() + 300000;
     }
 
+    // Validasi penuh seluruh skor pilar pada peta skorDomain (1 sampai 10 entri, seluruhnya 0..100)
+    function isValidDomainScores(scores) {
+      return scores is map
+        && scores.size() >= 1
+        && scores.size() <= 10
+        && isValidScoreValue(scores.values()[0])
+        && (scores.size() < 2 || isValidScoreValue(scores.values()[1]))
+        && (scores.size() < 3 || isValidScoreValue(scores.values()[2]))
+        && (scores.size() < 4 || isValidScoreValue(scores.values()[3]))
+        && (scores.size() < 5 || isValidScoreValue(scores.values()[4]))
+        && (scores.size() < 6 || isValidScoreValue(scores.values()[5]))
+        && (scores.size() < 7 || isValidScoreValue(scores.values()[6]))
+        && (scores.size() < 8 || isValidScoreValue(scores.values()[7]))
+        && (scores.size() < 9 || isValidScoreValue(scores.values()[8]))
+        && (scores.size() < 10 || isValidScoreValue(scores.values()[9]));
+    }
+
+    // Validasi penuh seluruh 20 butir jawaban standar (indeks 0..19) serta butir terakhir bila > 20 soal
+    function isValidAnswersList(answers) {
+      return answers is list
+        && answers.size() >= 1
+        && answers.size() <= 50
+        && isValidAnswerItem(answers[0])
+        && (answers.size() < 2 || isValidAnswerItem(answers[1]))
+        && (answers.size() < 3 || isValidAnswerItem(answers[2]))
+        && (answers.size() < 4 || isValidAnswerItem(answers[3]))
+        && (answers.size() < 5 || isValidAnswerItem(answers[4]))
+        && (answers.size() < 6 || isValidAnswerItem(answers[5]))
+        && (answers.size() < 7 || isValidAnswerItem(answers[6]))
+        && (answers.size() < 8 || isValidAnswerItem(answers[7]))
+        && (answers.size() < 9 || isValidAnswerItem(answers[8]))
+        && (answers.size() < 10 || isValidAnswerItem(answers[9]))
+        && (answers.size() < 11 || isValidAnswerItem(answers[10]))
+        && (answers.size() < 12 || isValidAnswerItem(answers[11]))
+        && (answers.size() < 13 || isValidAnswerItem(answers[12]))
+        && (answers.size() < 14 || isValidAnswerItem(answers[13]))
+        && (answers.size() < 15 || isValidAnswerItem(answers[14]))
+        && (answers.size() < 16 || isValidAnswerItem(answers[15]))
+        && (answers.size() < 17 || isValidAnswerItem(answers[16]))
+        && (answers.size() < 18 || isValidAnswerItem(answers[17]))
+        && (answers.size() < 19 || isValidAnswerItem(answers[18]))
+        && (answers.size() < 20 || isValidAnswerItem(answers[19]))
+        && (answers.size() <= 20 || isValidAnswerItem(answers[answers.size() - 1]));
+    }
+
     function isValidAssessment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100
@@ -116,16 +161,8 @@ service cloud.firestore {
           || (data.skorTotal >= 40 && data.skorTotal < 70 && data.tingkat == 'Sedang')
           || (data.skorTotal >= 70 && data.tingkat == 'Tinggi')
         )
-        && data.skorDomain is map && data.skorDomain.size() >= 1 && data.skorDomain.size() <= 10
-        && isValidScoreValue(data.skorDomain.values()[0])
-        && data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50
-        && isValidAnswerItem(data.answers[0])
-        && isValidAnswerItem(data.answers[data.answers.size() - 1])
-        && (data.answers.size() < 2 || isValidAnswerScore(data.answers[1]))
-        && (data.answers.size() < 5 || isValidAnswerScore(data.answers[4]))
-        && (data.answers.size() < 10 || isValidAnswerScore(data.answers[9]))
-        && (data.answers.size() < 15 || isValidAnswerScore(data.answers[14]))
-        && (data.answers.size() < 20 || isValidAnswerScore(data.answers[19]))
+        && isValidDomainScores(data.skorDomain)
+        && isValidAnswersList(data.answers)
         && isValidIntegrityHash(data.integrityHash)
         && isValidSealedAtMillis(data.sealedAtMillis);
     }

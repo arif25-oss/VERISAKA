@@ -18,6 +18,7 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
 | [`docs/ARSITEKTUR-KEAMANAN.md`](./docs/ARSITEKTUR-KEAMANAN.md) | **Bahan Laporan:** bahasa & format data, alur lengkap sistem (awal hingga kembali ke awal), matriks kontrol keamanan (CIA Triad & OWASP), *threat model* objektif, serta bukti pengujian. |
 | [`docs/OUTLINE-LAPORAN-PPT.md`](./docs/OUTLINE-LAPORAN-PPT.md) | **Bahan Presentasi (PPT):** kerangka 12 slide terurut, poin bicara ringkas, diagram alur siap salin, dan antisipasi tanya-jawab dosen. |
 | [`firestore.rules`](./firestore.rules) & [`firebase-blueprint.json`](./firebase-blueprint.json) | Aturan keamanan *server-side* Firestore (*default-deny*) dan skema koleksi resmi. |
+| [`tests/`](./tests/README.md) | Suite pengujian otomatis terisolasi (`tests/data-scoring.test.js` & `tests/firestore.rules.test.js`), terpisah dari `web/` agar tidak ikut dipublikasikan ke situs produksi. |
 
 ---
 
@@ -48,10 +49,10 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
 
 ## Ringkasan Keamanan Berlapis
 
-1. **Proteksi Klien (Browser):** *Content Security Policy* (CSP) ketat pada `web/index.html`, nol `innerHTML`/`outerHTML`, nol skrip *inline*, dan `Referrer-Policy: strict-origin-when-cross-origin`.
+1. **Proteksi Klien (Browser):** *Content Security Policy* (CSP) ketat pada `web/index.html` dengan `connect-src` terbatas ke origin spesifik proyek Firebase & reCAPTCHA (tanpa wildcard luas `*.googleapis.com`/`*.firebaseio.com`), nol `innerHTML`/`outerHTML`, nol skrip *inline*, pengamanan *hash router* terhadap URL *percent-encoding* rusak, penolakan nilai skor `NaN`/`Infinity` serta opsi *draft* tak resmi, penjaga peran Admin sisi klien (*defense-in-depth*), serta `Referrer-Policy: strict-origin-when-cross-origin`.
 2. **Atestasi Aplikasi (Anti-Bot):** **Firebase App Check** terintegrasi dengan **Google Cloud Fraud Defense (reCAPTCHA Enterprise)** melalui `ReCaptchaEnterpriseProvider` (`isTokenAutoRefreshEnabled: true`) serta konfigurasi Web App terpisah dari Android. *(Catatan status aktual: aktif pada mode Monitoring dengan token terverifikasi tercatat pada konsol Firebase).*
-3. **Otorisasi & Integritas Basis Data (`firestore.rules`):** *Default-deny catch-all*, wajib `email_verified == true`, isolasi PII (`users/{uid}`), anti-eskalasi peran (*role* tidak dapat diubah sendiri), validasi tipe/panjang/rentang skor, kewajiban segel `integrityHash` 64-hex + `sealedAtMillis`, serta koleksi `assessments` bersifat *immutable* (`allow update: if false`).
-4. **Server Lokal (`server.mjs`):** Menyajikan folder `web/` secara aman dengan proteksi *path traversal*, pemblokiran *dotfile* & *null byte*, pembatasan metode `GET`/`HEAD`, serta header `X-Content-Type-Options: nosniff`, `Permissions-Policy`, dan `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+3. **Otorisasi & Integritas Basis Data (`firestore.rules`):** *Default-deny catch-all*, wajib `email_verified == true`, isolasi PII (`users/{uid}`), anti-eskalasi peran (*role* tidak dapat diubah sendiri), validasi menyeluruh atas **seluruh pilar** `skorDomain` (`isValidDomainScores`) dan **seluruh 20 butir jawaban standar** (`isValidAnswersList`), kewajiban segel `integrityHash` 64-hex + `sealedAtMillis`, serta koleksi `assessments` bersifat *immutable* (`allow update: if false`).
+4. **Server Lokal (`server.mjs`) & Isolasi Pengujian:** Menyajikan hanya folder `web/` (berkas uji berada terpisah di `tests/` sehingga tidak pernah terekspos ke publik) dengan proteksi *path traversal*, pemblokiran *dotfile* & *null byte*, pembatasan metode `GET`/`HEAD`, serta header `X-Content-Type-Options: nosniff`, `Permissions-Policy`, dan `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
 
 ---
 
@@ -78,9 +79,9 @@ Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server
 | `web/app.js` | Pengendali utama SPA: siklus autentikasi, listener Firestore berbatas kuota, router, idle guard 15 menit, dan handler aksi. |
 | `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, `admin-view.js`). |
 | `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js`, `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
-| `web/data-scoring.test.js` | Rangkaian 9 uji unit otomatis (`node:test`) untuk skor, 20 soal A–E, kebijakan sandi, SHA-256 V2, dan router. |
 | `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
-| `firestore.rules` & `firestore.test.js` | Aturan keamanan Firestore dan 4 skenario uji emulator (`@firebase/rules-unit-testing`). |
+| `firestore.rules` | Aturan keamanan *server-side* Cloud Firestore (*default-deny*, validasi seluruh pilar & 20 butir jawaban). |
+| `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (12 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
 | `docs/` | Dokumentasi akademis terverifikasi untuk penyusunan Laporan (`ARSITEKTUR-KEAMANAN.md`) dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
 | Cabang `archive/android-native` *(Arsip)* | Cadangan utuh proyek Android native terdahulu pada cabang Git terpisah (tidak berada di cabang `main`). |
 
@@ -94,20 +95,20 @@ Membutuhkan **Node.js v20+** (tanpa instalasi *bundler* frontend).
 # 1. Jalankan server pengembangan lokal (http://localhost:3000)
 npm run dev
 
-# 2. Periksa sintaks seluruh 15 modul JavaScript (server.mjs + web/)
+# 2. Periksa sintaks seluruh 16 berkas JavaScript (server.mjs + web/ + tests/)
 npm run lint
 
 # 3. Verifikasi kelengkapan build statis Web
 npm run build
 
-# 4. Jalankan 9 uji unit logika skor, 20 soal A-E, validasi, SHA-256 V2, dan router
+# 4. Jalankan 12 uji unit logika skor, 20 soal A-E, ketahanan router/draft, dan SHA-256 V2
 npm test
 ```
 
-Untuk menguji aturan keamanan Firestore terhadap emulator lokal (membutuhkan Firebase CLI & Java):
+Untuk menguji 5 kelompok aturan keamanan Firestore terhadap emulator lokal (membutuhkan Firebase CLI & Java):
 
 ```bash
-FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules
 ```
 
 Publikasi ke GitHub Pages berjalan otomatis setiap push ke cabang `main` yang menyentuh `web/**` melalui `.github/workflows/deploy-web.yml` (menggunakan izin *least-privilege* dan `persist-credentials: false`).

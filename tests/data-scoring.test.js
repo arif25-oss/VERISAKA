@@ -1,8 +1,11 @@
 /**
- * Pengujian unit otomatis untuk mesin skor, validasi input, kriptografi SHA-256 V2/V1,
- * dan router hash URL Web Murni VERISAKA menggunakan runner bawaan Node.js (`node:test`).
+ * Pengujian unit otomatis untuk mesin skor, validasi input, ketahanan router hash URL,
+ * dan kriptografi SHA-256 V2/V1 Web Murni VERISAKA menggunakan runner bawaan Node.js (`node:test`).
  *
- * Jalankan: node --test web/data-scoring.test.js
+ * Berkas ini sengaja ditempatkan di folder `tests/` (di luar `web/`) agar tidak ikut
+ * dipublikasikan ke situs produksi namun tetap terdokumentasi rapi di repositori publik.
+ *
+ * Jalankan: npm test
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,8 +24,8 @@ import {
   resolveQuestionOptions,
   sanitizeText,
   verifyAssessmentIntegrity
-} from "./data-scoring.js";
-import { buildHashRoute, parseHashRoute } from "./js/draft-router.js";
+} from "../web/data-scoring.js";
+import { buildHashRoute, parseHashRoute } from "../web/js/draft-router.js";
 
 test("getMaturityMeta mengelompokkan batas skor Rendah, Sedang, dan Tinggi secara presisi", () => {
   assert.equal(getMaturityMeta(0).label, "Rendah");
@@ -290,4 +293,68 @@ test("parseHashRoute & buildHashRoute memetakan seluruh rute dan menolak ID tida
   assert.equal(buildHashRoute({ route: "result", assessmentId: "audit_123" }), "#/hasil/audit_123");
   assert.equal(buildHashRoute({ route: "admin", adminTab: "recap" }), "#/admin/rekap");
   assert.equal(buildHashRoute({ route: "admin", adminTab: "questions" }), "#/admin/soal");
+});
+
+test("parseHashRoute menangani percent-encoding rusak tanpa melempar URIError", () => {
+  assert.doesNotThrow(() => parseHashRoute("#/hasil/%E0%A4%A"));
+  assert.deepEqual(parseHashRoute("#/hasil/%E0%A4%A"), {
+    route: "result",
+    assessmentId: null
+  });
+  assert.deepEqual(parseHashRoute("#/hasil/%ZZ"), {
+    route: "result",
+    assessmentId: null
+  });
+  assert.deepEqual(parseHashRoute("#/hasil/%2"), {
+    route: "result",
+    assessmentId: null
+  });
+});
+
+test("resolveQuestionOptions dan computeAssessment menolak nilai skor NaN/Infinity secara aman", () => {
+  const malformedQuestion = {
+    id: "q_nan",
+    domainId: 1,
+    domainNama: "Kebijakan Keamanan",
+    urutan: 1,
+    teksPertanyaan: "Apakah pengujian ketahanan nilai skor berjalan?",
+    rekomendasi: "Pastikan skor selalu berupa angka finit 0-100.",
+    options: [
+      { key: "opt_nan", label: "Skor NaN", score: "bukan-angka", description: "" },
+      { key: "opt_inf", label: "Skor Inf", score: Number.POSITIVE_INFINITY, description: "" },
+      { key: "opt_ok", label: "Valid", score: 80, description: "" }
+    ]
+  };
+
+  const resolved = resolveQuestionOptions(malformedQuestion);
+  assert.equal(resolved[0].score, 0);
+  assert.equal(resolved[1].score, 0);
+  assert.equal(resolved[2].score, 80);
+
+  const assessed = computeAssessment([malformedQuestion], {
+    q_nan: { key: "opt_nan", label: "Skor NaN", score: Number.NaN }
+  });
+  assert.equal(Number.isFinite(assessed.skorTotal), true);
+  assert.equal(assessed.skorTotal, 0);
+  assert.equal(assessed.skorDomain["Kebijakan Keamanan"], 0);
+  assert.equal(assessed.answers[0].skor, 0);
+});
+
+test("computeAssessment mengabaikan opsi atau skor palsu dari draft yang tidak ada di bank soal", () => {
+  const q1 = DEFAULT_QUESTIONS[0];
+  const forgedSelection = {
+    [q1.id]: { key: "FORGED_KEY", label: "Jawaban Rekayasa", score: 100 }
+  };
+
+  const assessed = computeAssessment([q1], forgedSelection);
+  assert.equal(assessed.answers[0].skor, 0);
+  assert.equal(assessed.answers[0].jawaban, "Tidak");
+  assert.equal(assessed.skorTotal, 0);
+
+  // String tidak dikenal juga harus jatuh ke skor 0 (bukan opsi lain secara acak)
+  const unknownStringAssessed = computeAssessment([q1], {
+    [q1.id]: "PILIHAN_TIDAK_RESMI"
+  });
+  assert.equal(unknownStringAssessed.answers[0].skor, 0);
+  assert.equal(unknownStringAssessed.answers[0].jawaban, "Tidak");
 });

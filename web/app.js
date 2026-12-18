@@ -298,11 +298,7 @@ const idleGuard = {
 // =========================================================================
 
 function isUserEmailVerified(firebaseUser) {
-  if (!firebaseUser) return false;
-  const isGoogleProvider = Boolean(
-    firebaseUser.providerData?.some((provider) => provider?.providerId === "google.com")
-  );
-  return firebaseUser.emailVerified === true || isGoogleProvider;
+  return Boolean(firebaseUser && firebaseUser.emailVerified === true);
 }
 
 function setVerifyFeedback(message, tone = "info") {
@@ -2008,6 +2004,7 @@ async function handleAppClick(event) {
     document.body.classList.remove("printing-admin-recap");
     window.print();
   } else if (action === "switch-admin-tab") {
+    if (appState.profile?.role !== "admin") return;
     const nextTab = target.dataset.tab === "questions" ? "questions" : "recap";
     appState.adminTab = nextTab;
     syncBrowserHash(buildHashRoute({ route: "admin", adminTab: nextTab }));
@@ -2017,11 +2014,14 @@ async function handleAppClick(event) {
   } else if (action === "sync-default-questions") {
     requestSyncDefaultQuestionsConfirmation();
   } else if (action === "open-add-question") {
+    if (appState.profile?.role !== "admin") return;
     openQuestionModal(null);
   } else if (action === "edit-question") {
+    if (appState.profile?.role !== "admin") return;
     const found = appState.questions.find((q) => q.id === target.dataset.id);
     if (found) openQuestionModal(found);
   } else if (action === "delete-question") {
+    if (appState.profile?.role !== "admin") return;
     const id = target.dataset.id;
     if (!isValidDocId(id)) return;
     openConfirmModal({
@@ -2038,6 +2038,7 @@ async function handleAppClick(event) {
       }
     });
   } else if (action === "delete-assessment") {
+    if (appState.profile?.role !== "admin") return;
     const id = target.dataset.id;
     if (!isValidDocId(id)) return;
     openConfirmModal({
@@ -2540,6 +2541,7 @@ function bindStaticEvents() {
 
   dom.questionForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (appState.profile?.role !== "admin") return;
     dom.questionFormError.classList.add("hidden");
 
     const id = sanitizeText(dom.qId.value, 128);

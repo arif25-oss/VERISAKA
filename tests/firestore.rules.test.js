@@ -5,6 +5,7 @@ const {
 } = require("@firebase/rules-unit-testing");
 const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
+const path = require("node:path");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
@@ -19,7 +20,8 @@ const [emulatorHost, emulatorPortStr] = (
 const emulatorPort = parseInt(emulatorPortStr, 10);
 
 before(async () => {
-  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  const rulesPath = path.resolve(__dirname, "..", "firestore.rules");
+  const rules = fs.readFileSync(rulesPath, "utf8");
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
     firestore: {
@@ -75,6 +77,29 @@ function sampleQuestionPayload(now = new Date(Date.now() - 2000)) {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+function sampleFull20Answers() {
+  const domainNames = [
+    "Kebijakan Keamanan",
+    "Akses dan Password",
+    "Keamanan Data dan Backup",
+    "Keamanan Fisik",
+    "Penanganan Insiden",
+  ];
+  return Array.from({ length: 20 }, (_, idx) => {
+    const domainIdx = Math.floor(idx / 4);
+    return {
+      questionId: `default_${String(idx + 1).padStart(2, "0")}`,
+      domainId: domainIdx + 1,
+      domainNama: domainNames[domainIdx],
+      urutan: idx + 1,
+      teksPertanyaan: `Pertanyaan standar keamanan informasi nomor ${idx + 1}?`,
+      jawaban: "Diterapkan Penuh",
+      skor: 100,
+      rekomendasi: `Rekomendasi perbaikan untuk butir evaluasi nomor ${idx + 1}.`,
+    };
+  });
 }
 
 function sampleAssessmentPayload(userId, now = new Date(Date.now() - 2000)) {
@@ -337,4 +362,61 @@ test("Assessments collection: mandatory V2 SHA-256 seal + sealedAtMillis, immuta
   await assertFails(bobDb.collection("assessments").doc("ass_1").delete());
   await assertSucceeds(adminDb.collection("assessments").get());
   await assertSucceeds(adminDb.collection("assessments").doc("ass_1").delete());
+});
+
+test("Assessments collection: strict validation on every domain score and all 20 standard answer items", async () => {
+  const now = new Date(Date.now() - 5000);
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+
+  // Penilaian 20 soal standar penuh dengan seluruh 5 pilar valid harus diterima
+  const valid20 = {
+    ...sampleAssessmentPayload(ALICE_UID, now),
+    skorTotal: 100.0,
+    answers: sampleFull20Answers(),
+  };
+  await assertSucceeds(aliceDb.collection("assessments").doc("ass_full_20").set(valid20));
+
+  // Pilar ke-5 (non-indeks-0) melebihi batas 100 harus ditolak
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_pillar_range").set({
+      ...valid20,
+      skorDomain: {
+        ...valid20.skorDomain,
+        "Penanganan Insiden": 150,
+      },
+    })
+  );
+
+  // Pilar ke-4 bertipe string (bukan angka) harus ditolak
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_pillar_type").set({
+      ...valid20,
+      skorDomain: {
+        ...valid20.skorDomain,
+        "Keamanan Fisik": "seratus",
+      },
+    })
+  );
+
+  // Butir jawaban tengah (indeks 7 / soal ke-8) berskor di luar rentang 0..100 harus ditolak
+  const badMiddleScoreAnswers = sampleFull20Answers();
+  badMiddleScoreAnswers[7] = { ...badMiddleScoreAnswers[7], skor: 150 };
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_mid_score").set({
+      ...valid20,
+      answers: badMiddleScoreAnswers,
+    })
+  );
+
+  // Butir jawaban tengah (indeks 12 / soal ke-13) memiliki field tambahan tak resmi harus ditolak
+  const badMiddleKeyAnswers = sampleFull20Answers();
+  badMiddleKeyAnswers[12] = { ...badMiddleKeyAnswers[12], forged: true };
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_mid_key").set({
+      ...valid20,
+      answers: badMiddleKeyAnswers,
+    })
+  );
 });

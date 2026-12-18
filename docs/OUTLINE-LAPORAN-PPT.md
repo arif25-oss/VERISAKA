@@ -11,7 +11,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 | **Bab I** | **Pendahuluan** (Latar Belakang 5 Pilar ISO/IEC 27001, Rumusan Masalah, Tujuan, Ruang Lingkup Web Murni) | `README.md`, `PRD.md` (Bagian 1 & 4) |
 | **Bab II** | **Landasan Teori** (ISO/IEC 27001, CIA Triad, RBAC, SHA-256, CSP, App Check / reCAPTCHA Enterprise) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 2, 4, 5) |
 | **Bab III** | **Perancangan Sistem & Arsitektur Keamanan** (Alur Data End-to-End, Skema 3 Koleksi Firestore, Desain Aturan *Default-Deny*) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 3), `firebase-blueprint.json`, `firestore.rules` |
-| **Bab IV** | **Implementasi & Pengujian Keamanan** (Antarmuka 20 Soal A–E, Segel SHA-256 V2, App Check Fraud Defense, Hasil 9/9 Unit Test & 4 Skenario Rules Test, Analisis Keterbatasan Jujur) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 4–8), `web/data-scoring.test.js`, `firestore.test.js` |
+| **Bab IV** | **Implementasi & Pengujian Keamanan** (Antarmuka 20 Soal A–E, Segel SHA-256 V2, App Check Fraud Defense, Hasil 12/12 Unit Test & 5 Kelompok Rules Test, Analisis Keterbatasan Jujur) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 4–8), `tests/data-scoring.test.js`, `tests/firestore.rules.test.js` |
 | **Bab V** | **Kesimpulan & Saran Pengembangan** (Ringkasan Kontrol Aktif + Rekomendasi Cloud Functions, Enforce App Check, dan Firebase Hosting) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 7) |
 
 ---
@@ -58,7 +58,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
   - Kebijakan **Default-Deny** (`allow read, write: if false`) untuk semua jalur tak terdaftar.
   - **RBAC Tanpa Email Hardcoded:** peran `admin` murni dari `users/{uid}.role`; pendaftar baru wajib `role == "pengguna"` (anti-eskalasi peran).
   - **Isolasi PII:** pengguna hanya dapat membaca profil dan riwayat penilaiannya sendiri.
-  - **Audit Trail Immutable:** `assessments` melarang `update` (`allow update: if false`), termasuk bagi Admin.
+  - **Audit Trail Immutable & Validasi Menyeluruh:** `assessments` melarang `update` (`allow update: if false`), memvalidasi **seluruh pilar** `skorDomain` (`0–100`) dan **seluruh 20 butir jawaban standar**, serta mewajibkan segel SHA-256 64-hex.
 
 ### Slide 7 — Integritas Kriptografi `VERISAKA-SHA256-V2` (Lapisan 3)
 - **Poin Inti:**
@@ -69,8 +69,8 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 
 ### Slide 8 — Proteksi Klien, Anti-XSS & Firebase App Check (Lapisan 4)
 - **Poin Inti:**
-  - **Anti-XSS:** 100% pembuatan DOM menggunakan `document.createElement` + `textContent` (nol `innerHTML`, nol skrip *inline*).
-  - **CSP Ketat:** membatasi domain skrip, koneksi API, dan iframe hanya ke origin terpercaya.
+  - **Anti-XSS & Ketahanan Klien:** 100% pembuatan DOM menggunakan `document.createElement` + `textContent` (nol `innerHTML`, nol skrip *inline*), router hash tahan URL *percent-encoding* rusak, serta penolakan skor `NaN` & opsi *draft* tak resmi.
+  - **CSP Ber-Origin Spesifik & Isolasi Uji:** `connect-src` dibatasi hanya ke endpoint spesifik Firebase & reCAPTCHA (tanpa wildcard luas), serta berkas uji dipisahkan ke `tests/` di luar folder publik `web/`.
   - **Firebase App Check (Fraud Defense):** integrasi `ReCaptchaEnterpriseProvider` berjalan *invisible* di latar belakang dengan API Key Web terpisah dari Android.
   - **Bukti Nyata:** grafik *Verified requests* di Firebase Console naik dari `0` ke `5` pasca-deploy.
 - **Visual Disarankan:** Tangkapan layar grafik App Check Firebase Console (pastikan tidak menampilkan kredensial rahasia).
@@ -83,9 +83,9 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 
 ### Slide 10 — Bukti Pengujian Otomatis & Demo Singkat
 - **Poin Inti (Data Faktual):**
-  - `npm run lint` → **15 berkas JavaScript** lulus pemeriksaan sintaks.
-  - `npm test` → **9/9 unit test lulus** (validasi 20 soal A–E, skor, kebijakan sandi, deteksi *tampering* SHA-256 V2/V1/LEGACY, dan Hash Router).
-  - `firestore.test.js` → **4 skenario keamanan Rules** (akses anonim/unverified, isolasi PII & anti-eskalasi, CRUD bank soal, *immutability* penilaian).
+  - `npm run lint` → **16 berkas JavaScript** (`server.mjs`, `web/`, dan `tests/`) lulus pemeriksaan sintaks.
+  - `npm test` → **12/12 unit test lulus** di `tests/data-scoring.test.js` (20 soal A–E, skor, kebijakan sandi, deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + URL rusak, anti-`NaN`, dan penolakan opsi *draft* palsu).
+  - `npm run test:rules` (`tests/firestore.rules.test.js`) → **5 kelompok skenario keamanan Rules** (akses anonim/unverified, isolasi PII & anti-eskalasi, CRUD bank soal, *immutability* penilaian, serta validasi seluruh pilar & seluruh 20 butir jawaban).
 - **Catatan Demo:** Tunjukkan alur singkat login → 20 soal A–E → hasil + segel SHA-256 V2 → pratinjau cetak PDF A4.
 
 ### Slide 11 — Analisis Keterbatasan Jujur (*Threat Model*) & Saran
