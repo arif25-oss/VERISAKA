@@ -25,7 +25,15 @@ import {
   sanitizeText,
   verifyAssessmentIntegrity
 } from "../web/data-scoring.js";
-import { buildHashRoute, parseHashRoute } from "../web/js/draft-router.js";
+import {
+  buildHashRoute,
+  clearAllSessionActivity,
+  clearSessionLastActivity,
+  evaluatePersistedIdleState,
+  loadSessionLastActivity,
+  parseHashRoute,
+  saveSessionLastActivity
+} from "../web/js/draft-router.js";
 
 test("getMaturityMeta mengelompokkan batas skor Rendah, Sedang, dan Tinggi secara presisi", () => {
   assert.equal(getMaturityMeta(0).label, "Rendah");
@@ -357,4 +365,83 @@ test("computeAssessment mengabaikan opsi atau skor palsu dari draft yang tidak a
   });
   assert.equal(unknownStringAssessed.answers[0].skor, 0);
   assert.equal(unknownStringAssessed.answers[0].jawaban, "Tidak");
+});
+
+function createMemoryStorage() {
+  const store = new Map();
+  return {
+    get length() {
+      return store.size;
+    },
+    key(index) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    getItem(k) {
+      return store.has(k) ? store.get(k) : null;
+    },
+    setItem(k, v) {
+      store.set(String(k), String(v));
+    },
+    removeItem(k) {
+      store.delete(k);
+    }
+  };
+}
+
+test("evaluatePersistedIdleState melanjutkan sisa waktu lintas refresh dan menandai kedaluwarsa >= 15 menit", () => {
+  const base = 1_765_929_600_000;
+  const timeoutMs = 900_000; // 15 menit
+  const warningMs = 840_000; // 14 menit
+
+  // Diam 12 menit lalu refresh (F5): belum kedaluwarsa, sisa tepat 3 menit (tidak reset ke 15 menit)
+  const after12Min = evaluatePersistedIdleState(base, base + 720_000, timeoutMs, warningMs);
+  assert.equal(after12Min.expired, false);
+  assert.equal(after12Min.warning, false);
+  assert.equal(after12Min.remainingMs, 180_000);
+
+  // Diam 14 menit 20 detik lalu refresh: masuk fase peringatan 40 detik tersisa
+  const after14Min20 = evaluatePersistedIdleState(base, base + 860_000, timeoutMs, warningMs);
+  assert.equal(after14Min20.expired, false);
+  assert.equal(after14Min20.warning, true);
+  assert.equal(after14Min20.remainingMs, 40_000);
+
+  // Diam 15 menit penuh atau lebih lalu refresh: wajib kedaluwarsa (paksa logout)
+  const after15Min = evaluatePersistedIdleState(base, base + 900_000, timeoutMs, warningMs);
+  assert.equal(after15Min.expired, true);
+  assert.equal(after15Min.warning, false);
+  assert.equal(after15Min.remainingMs, 0);
+});
+
+test("loadSessionLastActivity menolak timestamp rusak dan menjepit timestamp masa depan palsu", () => {
+  const storage = createMemoryStorage();
+  const now = 1_765_929_600_000;
+
+  saveSessionLastActivity("uid_user_01", now - 300_000, storage);
+  assert.equal(loadSessionLastActivity("uid_user_01", now, storage), now - 300_000);
+
+  // Manipulasi timestamp ke masa depan (tahun 2099) tidak boleh memperpanjang timer idle
+  storage.setItem("verisaka_activity_uid_user_01", String(now + 86_400_000));
+  assert.equal(loadSessionLastActivity("uid_user_01", now, storage), now);
+
+  // Nilai rusak/NaN atau UID tidak valid mengembalikan null
+  storage.setItem("verisaka_activity_uid_user_01", "bukan-angka");
+  assert.equal(loadSessionLastActivity("uid_user_01", now, storage), null);
+  assert.equal(loadSessionLastActivity("../evil", now, storage), null);
+});
+
+test("clearSessionLastActivity & clearAllSessionActivity membersihkan kunci aktivitas tanpa menghapus draft", () => {
+  const storage = createMemoryStorage();
+  const now = 1_765_929_600_000;
+
+  storage.setItem("verisaka_draft_uid_a", "{\"default_01\":{\"key\":\"A\",\"label\":\"A\",\"score\":100}}");
+  saveSessionLastActivity("uid_a", now, storage);
+  saveSessionLastActivity("uid_b", now, storage);
+
+  clearSessionLastActivity("uid_a", storage);
+  assert.equal(loadSessionLastActivity("uid_a", now, storage), null);
+  assert.equal(loadSessionLastActivity("uid_b", now, storage), now);
+
+  clearAllSessionActivity(storage);
+  assert.equal(loadSessionLastActivity("uid_b", now, storage), null);
+  assert.ok(storage.getItem("verisaka_draft_uid_a"), "Draft kuesioner harus tetap terjaga");
 });

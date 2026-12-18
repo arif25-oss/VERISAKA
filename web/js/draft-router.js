@@ -1,11 +1,12 @@
 /**
- * Modul Router Hash URL (#/beranda, #/kuesioner, #/hasil/:id, #/admin/rekap, #/admin/soal)
- * serta Penyimpanan Draft Kuesioner Otomatis di sessionStorage per UID.
- * Tidak pernah menyimpan token, email, atau data pribadi ke penyimpanan browser.
+ * Modul Router Hash URL (#/beranda, #/kuesioner, #/hasil/:id, #/admin/rekap, #/admin/soal),
+ * Penyimpanan Draft Kuesioner Otomatis di sessionStorage per UID, serta
+ * Persistensi Timestamp Aktivitas Idle Lintas Refresh (tanpa token atau PII).
  */
 import { isValidDocId, sanitizeText } from "../data-scoring.js";
 
 const DRAFT_KEY_PREFIX = "verisaka_draft_";
+const SESSION_ACTIVITY_KEY_PREFIX = "verisaka_activity_";
 
 /** Memetakan string hash URL menjadi deskriptor rute aplikasi yang aman. */
 export function parseHashRoute(rawHash) {
@@ -140,3 +141,96 @@ export function clearQuizDraft(uid) {
     /* Abaikan */
   }
 }
+
+function getDefaultSessionStorage() {
+  return typeof window !== "undefined" ? window.sessionStorage : null;
+}
+
+/**
+ * Membaca timestamp aktivitas sesi terakhir (epoch ms) dari sessionStorage per UID.
+ * Nilai non-finit/rusak dikembalikan null; nilai masa depan dijepit ke `nowMs` agar
+ * timer idle tidak dapat dimanipulasi untuk memperpanjang sesi secara tidak sah.
+ */
+export function loadSessionLastActivity(uid, nowMs = Date.now(), storage = getDefaultSessionStorage()) {
+  if (!uid || !isValidDocId(uid) || !storage) return null;
+  try {
+    const raw = storage.getItem(`${SESSION_ACTIVITY_KEY_PREFIX}${uid}`);
+    if (raw === null || raw === undefined || raw === "") return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? Math.floor(nowMs) : Date.now();
+    return Math.min(Math.floor(parsed), safeNow);
+  } catch {
+    return null;
+  }
+}
+
+/** Menyimpan timestamp aktivitas sesi terakhir (hanya angka epoch ms) ke sessionStorage. */
+export function saveSessionLastActivity(uid, timestampMs = Date.now(), storage = getDefaultSessionStorage()) {
+  if (!uid || !isValidDocId(uid) || !storage) return;
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return;
+  try {
+    storage.setItem(`${SESSION_ACTIVITY_KEY_PREFIX}${uid}`, String(Math.floor(timestampMs)));
+  } catch {
+    /* Abaikan bila sessionStorage dibatasi */
+  }
+}
+
+/** Menghapus catatan timestamp aktivitas sesi untuk UID tertentu dari sessionStorage. */
+export function clearSessionLastActivity(uid, storage = getDefaultSessionStorage()) {
+  if (!uid || !isValidDocId(uid) || !storage) return;
+  try {
+    storage.removeItem(`${SESSION_ACTIVITY_KEY_PREFIX}${uid}`);
+  } catch {
+    /* Abaikan */
+  }
+}
+
+/** Membersihkan seluruh catatan timestamp aktivitas sesi pada tab saat ini (saat keluar). */
+export function clearAllSessionActivity(storage = getDefaultSessionStorage()) {
+  if (!storage) return;
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (typeof key === "string" && key.startsWith(SESSION_ACTIVITY_KEY_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    /* Abaikan */
+  }
+}
+
+/**
+ * Mengevaluasi status idle sesi dari timestamp aktivitas terakhir secara murni & deterministik.
+ * Menjamin nilai rusak atau masa depan tidak pernah melewati batas `timeoutMs`.
+ */
+export function evaluatePersistedIdleState(
+  lastActivityAt,
+  nowMs,
+  timeoutMs = 900_000,
+  warningMs = 840_000
+) {
+  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? Math.floor(nowMs) : Date.now();
+  const hasValidTs = Number.isFinite(lastActivityAt) && lastActivityAt > 0;
+  const effectiveLastActivityAt = hasValidTs
+    ? Math.min(Math.floor(lastActivityAt), safeNow)
+    : safeNow;
+  const elapsedMs = Math.max(0, safeNow - effectiveLastActivityAt);
+  const remainingMs = Math.max(0, timeoutMs - elapsedMs);
+  const expired = elapsedMs >= timeoutMs;
+  const warning = !expired && elapsedMs >= warningMs;
+
+  return {
+    effectiveLastActivityAt,
+    elapsedMs,
+    remainingMs,
+    expired,
+    warning
+  };
+}
+

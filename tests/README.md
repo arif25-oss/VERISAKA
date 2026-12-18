@@ -6,14 +6,14 @@ Folder `tests/` menyimpan seluruh berkas pengujian otomatis untuk aplikasi **VER
 
 | Berkas | Jenis Pengujian | Cakupan Utama |
 | --- | --- | --- |
-| `tests/data-scoring.test.js` | Unit Test (`node:test`) — **12 skenario** | Pengelompokan tingkat kematangan, integritas 20 soal A–E pada 5 pilar, mesin hitung skor & opsi kustom, pengelompokan rekomendasi, kebijakan kata sandi, validasi input & sanitasi teks, segel integritas kriptografi `VERISAKA-SHA256-V2` + deteksi *tampering* + kompatibilitas V1/LEGACY, pemetaan rute hash, ketahanan `decodeURIComponent` terhadap URL rusak, penolakan nilai `NaN`/`Infinity`, serta penolakan opsi/skor palsu dari *draft* lokal. |
+| `tests/data-scoring.test.js` | Unit Test (`node:test`) — **15 skenario** | Pengelompokan tingkat kematangan, integritas 20 soal A–E pada 5 pilar, mesin hitung skor & opsi kustom, pengelompokan rekomendasi, kebijakan kata sandi, validasi input & sanitasi teks, segel integritas kriptografi `VERISAKA-SHA256-V2` + deteksi *tampering* + kompatibilitas V1/LEGACY, pemetaan rute hash, ketahanan `decodeURIComponent` terhadap URL rusak, penolakan nilai `NaN`/`Infinity`, penolakan opsi/skor palsu dari *draft* lokal, serta evaluasi & persistensi *timestamp* sesi idle lintas *refresh*. |
 | `tests/firestore.rules.test.js` | Security Rules Test (`@firebase/rules-unit-testing`) — **5 kelompok skenario** | Penolakan pengguna anonim & belum verifikasi email, pengikatan email token & larangan *self-admin* pada koleksi `users`, isolasi PII, CRUD bank soal khusus Admin (`2–5` opsi & batas nilai), kewajiban segel `integrityHash` + `sealedAtMillis` & sifat *immutable* pada koleksi `assessments`, serta validasi menyeluruh atas seluruh pilar `skorDomain` dan seluruh 20 butir jawaban standar. |
 
 ## Cara Menjalankan
 
 ### 1. Pengujian Unit & Pemeriksaan Sintaks / Build (Tanpa Dependensi Eksternal)
 ```bash
-npm test          # Menjalankan 12 pengujian unit di tests/data-scoring.test.js
+npm test          # Menjalankan 15 pengujian unit di tests/data-scoring.test.js
 npm run lint      # Memeriksa sintaks seluruh berkas JS (server.mjs, web/, dan tests/)
 npm run build     # Menjalankan lint + verifikasi kelengkapan aset produksi web/
 ```

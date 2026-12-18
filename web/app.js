@@ -66,10 +66,15 @@ import {
 } from "./ui-render.js";
 import {
   buildHashRoute,
+  clearAllSessionActivity,
   clearQuizDraft,
+  clearSessionLastActivity,
+  evaluatePersistedIdleState,
   loadQuizDraft,
+  loadSessionLastActivity,
   parseHashRoute,
   saveQuizDraft,
+  saveSessionLastActivity,
   syncBrowserHash
 } from "./js/draft-router.js";
 import { checkIcon, copyIcon, eyeIcon, eyeOffIcon } from "./js/dom-utils.js";
@@ -90,6 +95,7 @@ const LIMIT_ADMIN_USERS = 200;
 const SESSION_IDLE_TIMEOUT_MS = 900_000;
 const SESSION_IDLE_WARNING_MS = 840_000;
 const ACTIVITY_THROTTLE_MS = 800;
+const ACTIVITY_PERSIST_THROTTLE_MS = 1000;
 
 const mobileMediaQuery =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -285,8 +291,10 @@ const activeListeners = {
 /** State penjaga sesi idle 15 menit (peringatan 60 detik di menit ke-14). */
 const idleGuard = {
   active: false,
+  uid: null,
   warningVisible: false,
   lastActivityAt: Date.now(),
+  lastPersistedAt: 0,
   lastThrottledMoveAt: 0,
   intervalId: null,
   loggingOut: false,
@@ -512,7 +520,9 @@ async function performManualLogout() {
   try {
     if (appState.user?.uid) {
       clearQuizDraft(appState.user.uid);
+      clearSessionLastActivity(appState.user.uid);
     }
+    clearAllSessionActivity();
     idleGuard.pendingTimeoutNotice = false;
     stopIdleSessionGuard();
     stopAllListeners();
@@ -552,21 +562,32 @@ function closeAllModals() {
 function resetIdleActivityTimer(force = false) {
   if (!idleGuard.active) return;
   if (!force && idleGuard.warningVisible) return;
-  idleGuard.lastActivityAt = Date.now();
+  const now = Date.now();
+  idleGuard.lastActivityAt = now;
+  const activeUid = idleGuard.uid || appState.user?.uid;
+  if (activeUid && (force || now - idleGuard.lastPersistedAt >= ACTIVITY_PERSIST_THROTTLE_MS)) {
+    saveSessionLastActivity(activeUid, now);
+    idleGuard.lastPersistedAt = now;
+  }
   if (idleGuard.warningVisible) {
     idleGuard.warningVisible = false;
     closeAccessibleModal(dom.idleWarningModal);
   }
 }
 
-async function triggerIdleLogout(showTimeoutNotice = true) {
+async function triggerIdleLogout(showTimeoutNotice = true, uidOverride = null) {
   if (idleGuard.loggingOut) return;
   idleGuard.loggingOut = true;
   idleGuard.pendingTimeoutNotice = Boolean(showTimeoutNotice);
+  const targetUid = uidOverride || idleGuard.uid || appState.user?.uid || null;
   // Pastikan draft terakhir tersimpan ke sessionStorage sebelum keluar karena idle
-  if (appState.user?.uid && Object.keys(appState.selectedAnswers || {}).length > 0) {
-    saveQuizDraft(appState.user.uid, appState.selectedAnswers);
+  if (targetUid && Object.keys(appState.selectedAnswers || {}).length > 0) {
+    saveQuizDraft(targetUid, appState.selectedAnswers);
   }
+  if (targetUid) {
+    clearSessionLastActivity(targetUid);
+  }
+  clearAllSessionActivity();
   stopIdleSessionGuard();
   stopAllListeners();
   closeAllModals();
@@ -584,16 +605,20 @@ async function triggerIdleLogout(showTimeoutNotice = true) {
 
 function evaluateIdleSession() {
   if (!idleGuard.active || idleGuard.loggingOut) return;
-  const elapsed = Date.now() - idleGuard.lastActivityAt;
-  const remainingMs = SESSION_IDLE_TIMEOUT_MS - elapsed;
+  const status = evaluatePersistedIdleState(
+    idleGuard.lastActivityAt,
+    Date.now(),
+    SESSION_IDLE_TIMEOUT_MS,
+    SESSION_IDLE_WARNING_MS
+  );
 
-  if (remainingMs <= 0) {
+  if (status.expired) {
     triggerIdleLogout(true);
     return;
   }
 
-  if (elapsed >= SESSION_IDLE_WARNING_MS) {
-    const secsLeft = Math.max(1, Math.min(60, Math.ceil(remainingMs / 1000)));
+  if (status.warning) {
+    const secsLeft = Math.max(1, Math.min(60, Math.ceil(status.remainingMs / 1000)));
     if (dom.idleCountdownSec) {
       dom.idleCountdownSec.textContent = String(secsLeft);
     }
@@ -610,20 +635,35 @@ function evaluateIdleSession() {
   }
 }
 
-function startIdleSessionGuard() {
+function startIdleSessionGuard(uid = null, persistedLastActivityAt = null) {
+  const now = Date.now();
+  const activeUid = uid || appState.user?.uid || null;
   idleGuard.active = true;
+  idleGuard.uid = activeUid;
   idleGuard.warningVisible = false;
-  idleGuard.lastActivityAt = Date.now();
+  if (Number.isFinite(persistedLastActivityAt) && persistedLastActivityAt > 0) {
+    idleGuard.lastActivityAt = Math.min(Math.floor(persistedLastActivityAt), now);
+    idleGuard.lastPersistedAt = idleGuard.lastActivityAt;
+  } else {
+    idleGuard.lastActivityAt = now;
+    idleGuard.lastPersistedAt = now;
+    if (activeUid) {
+      saveSessionLastActivity(activeUid, now);
+    }
+  }
   closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
   if (idleGuard.intervalId) {
     clearInterval(idleGuard.intervalId);
   }
   idleGuard.intervalId = setInterval(evaluateIdleSession, 1000);
+  evaluateIdleSession();
 }
 
 function stopIdleSessionGuard() {
   idleGuard.active = false;
+  idleGuard.uid = null;
   idleGuard.warningVisible = false;
+  idleGuard.lastPersistedAt = 0;
   if (idleGuard.intervalId) {
     clearInterval(idleGuard.intervalId);
     idleGuard.intervalId = null;
@@ -2370,6 +2410,7 @@ function bindStaticEvents() {
     isIntentionalLogout = true;
     try {
       idleGuard.pendingTimeoutNotice = false;
+      clearAllSessionActivity();
       stopIdleSessionGuard();
       stopAllListeners();
       pendingRegisterName = "";
@@ -2704,7 +2745,7 @@ function bindStaticEvents() {
   });
 }
 
-async function enterVerifiedApp(firebaseUser) {
+async function enterVerifiedApp(firebaseUser, persistedLastActivityAt = null) {
   if (verifiedSessionUid === firebaseUser.uid && activeListeners.profile) {
     return;
   }
@@ -2745,7 +2786,7 @@ async function enterVerifiedApp(firebaseUser) {
     replaceHash: true
   });
 
-  startIdleSessionGuard();
+  startIdleSessionGuard(firebaseUser.uid, persistedLastActivityAt);
   subscribeUserProfile(firebaseUser.uid);
   subscribeQuestions();
   subscribeUserHistory(firebaseUser.uid);
@@ -2765,6 +2806,7 @@ function initAuthListener() {
       idleGuard.pendingTimeoutNotice = false;
       verifiedSessionUid = null;
       pendingDeepLinkAssessmentId = null;
+      clearAllSessionActivity();
       stopIdleSessionGuard();
       stopAllListeners();
       closeAllModals();
@@ -2794,6 +2836,22 @@ function initAuthListener() {
       return;
     }
 
+    // Evaluasi timestamp aktivitas tersimpan lintas refresh (F5) sebelum memulihkan sesi
+    const now = Date.now();
+    const persistedLastActivity = loadSessionLastActivity(firebaseUser.uid, now);
+    if (persistedLastActivity !== null) {
+      const persistedIdleState = evaluatePersistedIdleState(
+        persistedLastActivity,
+        now,
+        SESSION_IDLE_TIMEOUT_MS,
+        SESSION_IDLE_WARNING_MS
+      );
+      if (persistedIdleState.expired) {
+        await triggerIdleLogout(true, firebaseUser.uid);
+        return;
+      }
+    }
+
     if (!isUserEmailVerified(firebaseUser)) {
       verifiedSessionUid = null;
       stopAllListeners();
@@ -2807,11 +2865,11 @@ function initAuthListener() {
       dom.authView.classList.add("hidden");
       dom.verifyEmailView?.classList.remove("hidden");
       syncBrowserHash("#/verifikasi", { replace: true });
-      startIdleSessionGuard();
+      startIdleSessionGuard(firebaseUser.uid, persistedLastActivity);
       return;
     }
 
-    await enterVerifiedApp(firebaseUser);
+    await enterVerifiedApp(firebaseUser, persistedLastActivity);
   });
 }
 

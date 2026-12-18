@@ -16,7 +16,12 @@ import {
   ReCaptchaEnterpriseProvider,
   initializeAppCheck
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app-check.js";
-import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {
+  GoogleAuthProvider,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  initializeAuth
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 /**
@@ -53,6 +58,13 @@ export const appCheck =
       })
     : null;
 
-export const auth = getAuth(firebaseApp);
+/**
+ * Inisialisasi Firebase Auth dengan persistensi berbasis sesi tab (`browserSessionPersistence`).
+ * Menutup tab atau browser otomatis mengakhiri sesi Pengguna maupun Admin demi keamanan perangkat bersama.
+ */
+export const auth = initializeAuth(firebaseApp, {
+  persistence: browserSessionPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver
+});
 export const db = getFirestore(firebaseApp, FIRESTORE_DATABASE_ID);
 export const googleProvider = new GoogleAuthProvider();

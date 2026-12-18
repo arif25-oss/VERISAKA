@@ -11,7 +11,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 | **Bab I** | **Pendahuluan** (Latar Belakang 5 Pilar ISO/IEC 27001, Rumusan Masalah, Tujuan, Ruang Lingkup Web Murni) | `README.md`, `PRD.md` (Bagian 1 & 4) |
 | **Bab II** | **Landasan Teori** (ISO/IEC 27001, CIA Triad, RBAC, SHA-256, CSP, App Check / reCAPTCHA Enterprise) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 2, 4, 5) |
 | **Bab III** | **Perancangan Sistem & Arsitektur Keamanan** (Alur Data End-to-End, Skema 3 Koleksi Firestore, Desain Aturan *Default-Deny*) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 3), `firebase-blueprint.json`, `firestore.rules` |
-| **Bab IV** | **Implementasi & Pengujian Keamanan** (Antarmuka 20 Soal A–E, Segel SHA-256 V2, App Check Fraud Defense, Hasil 12/12 Unit Test & 5 Kelompok Rules Test, Analisis Keterbatasan Jujur) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 4–8), `tests/data-scoring.test.js`, `tests/firestore.rules.test.js` |
+| **Bab IV** | **Implementasi & Pengujian Keamanan** (Antarmuka 20 Soal A–E, Segel SHA-256 V2, Sesi `browserSessionPersistence`, App Check Fraud Defense, Hasil 15/15 Unit Test & 5 Kelompok Rules Test, Analisis Keterbatasan Jujur) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 4–8), `tests/data-scoring.test.js`, `tests/firestore.rules.test.js` |
 | **Bab V** | **Kesimpulan & Saran Pengembangan** (Ringkasan Kontrol Aktif + Rekomendasi Cloud Functions, Enforce App Check, dan Firebase Hosting) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 7) |
 
 ---
@@ -50,7 +50,8 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
   - Kebijakan kata sandi 4 aturan (min. 8 karakter, huruf besar, huruf kecil, angka) + cek konfirmasi sandi *live*.
   - Verifikasi email wajib sebelum akses data apa pun.
   - Reset kata sandi **anti-enumerasi** (pesan netral + jeda 60 detik).
-  - **Idle Session Guard 15 menit** (peringatan hitung mundur menit ke-14) tanpa menghilangkan draft tab aktif.
+  - **Persistensi Sesi Tab (`browserSessionPersistence`):** menutup tab atau Chrome otomatis mengakhiri sesi Pengguna & Admin.
+  - **Idle Session Guard 15 Menit Lintas Refresh:** peringatan hitung mundur menit ke-14; *timestamp* aktivitas disimpan di `sessionStorage` sehingga menekan `F5` tidak me-reset timer idle dan langsung memaksa keluar bila ≥ 15 menit (draft tab aktif tetap aman).
 - **Visual Disarankan:** Tangkapan layar halaman Masuk (`#/masuk`) tanpa data akun pribadi.
 
 ### Slide 6 — Otorisasi & Keamanan Basis Data (`firestore.rules`) (Lapisan 2)
@@ -84,7 +85,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 ### Slide 10 — Bukti Pengujian Otomatis & Demo Singkat
 - **Poin Inti (Data Faktual):**
   - `npm run lint` → **16 berkas JavaScript** (`server.mjs`, `web/`, dan `tests/`) lulus pemeriksaan sintaks.
-  - `npm test` → **12/12 unit test lulus** di `tests/data-scoring.test.js` (20 soal A–E, skor, kebijakan sandi, deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + URL rusak, anti-`NaN`, dan penolakan opsi *draft* palsu).
+  - `npm test` → **15/15 unit test lulus** di `tests/data-scoring.test.js` (20 soal A–E, skor, kebijakan sandi, deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + URL rusak, anti-`NaN`, penolakan opsi *draft* palsu, serta timer sesi idle lintas *refresh*).
   - `npm run test:rules` (`tests/firestore.rules.test.js`) → **5 kelompok skenario keamanan Rules** (akses anonim/unverified, isolasi PII & anti-eskalasi, CRUD bank soal, *immutability* penilaian, serta validasi seluruh pilar & seluruh 20 butir jawaban).
 - **Catatan Demo:** Tunjukkan alur singkat login → 20 soal A–E → hasil + segel SHA-256 V2 → pratinjau cetak PDF A4.
 

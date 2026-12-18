@@ -33,7 +33,7 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
   - Masuk dan pendaftaran menggunakan **Email & Kata Sandi** (4 syarat: minimal 8 karakter, huruf besar, huruf kecil, angka; dilengkapi cek kecocokan konfirmasi sandi *live* dan pengalih visibilitas sandi yang otomatis tersembunyi kembali saat pindah form/submit) serta **Google Sign-In Popup**.
   - **Gerbang Verifikasi Email Wajib:** akun belum terverifikasi (`email_verified == false`) ditahan pada layar verifikasi dan ditolak oleh `firestore.rules`.
   - **Lupa Kata Sandi Anti-Enumerasi** dengan pesan netral dan jeda anti-spam 60 detik.
-  - **Idle Session Guard 15 Menit** dengan peringatan hitung mundur 60 detik pada menit ke-14 (draft kuesioner di `sessionStorage` tetap aman di tab aktif).
+  - **Persistensi Sesi Tab (`browserSessionPersistence`) & Idle Session Guard 15 Menit Lintas Refresh:** menutup tab atau browser Chrome secara otomatis mengakhiri sesi Pengguna maupun Admin sehingga wajib masuk ulang; peringatan hitung mundur 60 detik muncul pada menit ke-14, dan *timestamp* aktivitas terakhir disimpan di `sessionStorage` (tanpa token/PII) sehingga *refresh* (`F5`) melanjutkan sisa waktu idle secara akurat dan langsung memaksa keluar bila sudah ≥ 15 menit (draft kuesioner di tab aktif tetap aman).
 - **Segel Integritas Kriptografi `VERISAKA-SHA256-V2` & Laporan PDF A4**
   - Setiap hasil penilaian disegel menggunakan Web Crypto API (`crypto.subtle.digest("SHA-256")`) atas payload kanonis `VERISAKA-SHA256-V2` (mengikat `userId`, `userNama`, `sealedAtMillis`, `skorTotal`, `tingkat`, `skorDomain`, dan rincian jawaban lengkap) serta diverifikasi dengan pembandingan *constant-time*.
   - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis *Saka Terlemah* & *Pilar Terkuat*, grafik batang 5 pilar (ambang 40% & 70%), rekomendasi perbaikan terkelompok untuk seluruh skor `< 100`, dan ekspor **PDF A4** melalui `@media print`.
@@ -74,14 +74,14 @@ Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server
 | :--- | :--- |
 | `web/index.html` & `web/manifest.json` | Shell HTML5 semantik, kebijakan CSP ketat, banner offline, 7 modal aksesibel, dan manifest Web App. |
 | `web/style.css` & `web/styles/` | CSS modular: `tokens.css` (VERISAKA Emerald), `base.css`, `layout.css`, `views.css`, dan `print.css`. |
-| `web/firebase-config.js` | Inisialisasi Firebase Web SDK v11.6.0 (Auth, Named Firestore DB, dan App Check reCAPTCHA Enterprise). |
+| `web/firebase-config.js` | Inisialisasi Firebase Web SDK v11.6.0 (`initializeAuth` + `browserSessionPersistence`, Named Firestore DB, dan App Check reCAPTCHA Enterprise). |
 | `web/data-scoring.js` | Bank 20 soal A–E ISO/IEC 27001, mesin hitung skor, validasi input, dan kriptografi `VERISAKA-SHA256-V2`. |
-| `web/app.js` | Pengendali utama SPA: siklus autentikasi, listener Firestore berbatas kuota, router, idle guard 15 menit, dan handler aksi. |
+| `web/app.js` | Pengendali utama SPA: siklus autentikasi, listener Firestore berbatas kuota, router, idle guard 15 menit lintas refresh, dan handler aksi. |
 | `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, `admin-view.js`). |
-| `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js`, `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
+| `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js` (router, draft & timestamp idle), `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
 | `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
 | `firestore.rules` | Aturan keamanan *server-side* Cloud Firestore (*default-deny*, validasi seluruh pilar & 20 butir jawaban). |
-| `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (12 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
+| `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (15 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
 | `docs/` | Dokumentasi akademis terverifikasi untuk penyusunan Laporan (`ARSITEKTUR-KEAMANAN.md`) dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
 | Cabang `archive/android-native` *(Arsip)* | Cadangan utuh proyek Android native terdahulu pada cabang Git terpisah (tidak berada di cabang `main`). |
 
@@ -101,7 +101,7 @@ npm run lint
 # 3. Verifikasi kelengkapan build statis Web
 npm run build
 
-# 4. Jalankan 12 uji unit logika skor, 20 soal A-E, ketahanan router/draft, dan SHA-256 V2
+# 4. Jalankan 15 uji unit logika skor, 20 soal A-E, ketahanan router/draft/sesi idle, dan SHA-256 V2
 npm test
 ```
 
