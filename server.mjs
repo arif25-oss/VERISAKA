@@ -50,6 +50,7 @@ const BASE_HEADERS = {
   "Cache-Control": "no-cache"
 };
 
+/** Mengirim respons teks polos beserta header keamanan dasar (untuk kode status galat HTTP). */
 function sendPlainText(res, statusCode, message, extraHeaders = {}) {
   const body = Buffer.from(message, "utf8");
   res.writeHead(statusCode, {
@@ -61,6 +62,7 @@ function sendPlainText(res, statusCode, message, extraHeaders = {}) {
   res.end(body);
 }
 
+/** Memastikan path berkas hasil resolusi tetap berada di dalam direktori `WEB_ROOT` (anti path-traversal). */
 function isInsideWebRoot(candidatePath) {
   return (
     candidatePath === WEB_ROOT ||
@@ -68,6 +70,10 @@ function isInsideWebRoot(candidatePath) {
   );
 }
 
+/**
+ * Memetakan URL permintaan ke berkas statis di `web/` secara aman:
+ * menolak null-byte (400), dotfile (403), dan symlink/path di luar `WEB_ROOT` (403).
+ */
 async function resolveStaticFile(rawUrl) {
   let pathname;
   try {
@@ -176,6 +182,7 @@ server.listen(PORT, HOST, () => {
   console.log(`VERISAKA web server listening on http://${HOST}:${PORT}`);
 });
 
+/** Menutup server HTTP secara tertib (graceful shutdown) saat menerima sinyal terminasi OS. */
 function shutdown(signal) {
   console.log(`Received ${signal}, shutting down VERISAKA web server...`);
   server.close(() => {

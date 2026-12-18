@@ -72,7 +72,7 @@ Dokumen Spesifikasi Produk dan Arsitektur Teknis **VERISAKA** (*Verification / V
 
 ## 5. Arsitektur Teknis & Deployment
 
-- **Frontend Web Murni (`web/`):** HTML5 semantik, CSS3 modular (`styles/tokens.css`, `base.css`, `layout.css`, `views.css`, `print.css`), JavaScript ES Modules murni (`app.js`, `data-scoring.js`, `ui-render.js`, `firebase-config.js`, `js/*.js`, `js/views/*.js`), dan `manifest.json` — tanpa proses kompilasi bundler.
+- **Frontend Web Murni (`web/`):** HTML5 semantik, CSS3 modular (`styles/tokens.css`, `base.css`, `layout.css`, `views.css` + 5 parsial `views-*.css`, `print.css`), JavaScript ES Modules murni (`app.js`, `data-scoring.js`, `ui-render.js`, `firebase-config.js`, `js/*.js`, `js/controllers/*.js`, `js/core/*.js`, `js/data/*.js`, `js/views/*.js`), dan `manifest.json` — tanpa proses kompilasi bundler. Detail diagram visual dan peta seluruh berkas tersedia di [`docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`](./docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md).
 - **Layanan Cloud (Firebase):**
   - **Firebase Authentication** (Email/Password + Google OAuth Popup dengan `initializeAuth` berbasis `browserSessionPersistence`).
   - **Cloud Firestore (Named Database)** dengan 3 koleksi (`users`, `questions`, `assessments`) dan pembatasan kuota kueri (`limit` 50 soal, 50 riwayat pengguna, 100 rekap Admin, 200 akun Admin).

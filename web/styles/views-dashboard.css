@@ -1,0 +1,294 @@
+/* --------------------------------------------------------------------------
+   1. Beranda (KPI 3 Kolom + Workspace 2 Kolom + Bento 5 Pilar SAKA)
+   -------------------------------------------------------------------------- */
+.editorial-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.editorial-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 640px;
+}
+
+.editorial-header-copy h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.editorial-header-copy p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.editorial-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Strip Metrik 3 Kolom Berbingkai Flat */
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.metric-cell {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+
+.metric-cell:last-child {
+  border-right: none;
+}
+
+.summary-score-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.metric-subnote {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.trend-note {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.metric-quick-link {
+  margin-top: 6px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.metric-quick-link svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.metric-quick-link:hover {
+  color: var(--primary-hover);
+}
+
+.metric-quick-link:hover svg {
+  transform: translateX(2px);
+}
+
+.pillar-focus-name {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+/* Ruang Kerja Beranda 2 Kolom Desktop (Stack 1 Kolom < 1080px) */
+.dashboard-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.dashboard-main-col,
+.dashboard-side-col {
+  min-width: 0;
+}
+
+/* Bento 5 Pilar SAKA Simetris (Baris 1: 3 pilar span 2 · Baris 2: 2 pilar span 3) */
+.pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.pillar-tile {
+  background: var(--surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pillar-tile-1,
+.pillar-tile-2,
+.pillar-tile-3 {
+  grid-column: span 2;
+}
+
+.pillar-tile-4,
+.pillar-tile-5 {
+  grid-column: span 3;
+}
+
+.pillar-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pillar-num {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+
+.pillar-tile-score {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pillar-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.pillar-desc {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.42;
+}
+
+.pillar-mini-track {
+  margin-top: 6px;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.pillar-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* Empty State Terpusat Tenang */
+.empty-state-centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 32px 22px;
+}
+
+.result-empty-card {
+  padding: 44px 24px;
+}
+
+.result-empty-copy {
+  max-width: 440px;
+}
+
+/* Daftar Riwayat Bergaris Tipis */
+.history-ledger {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.history-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.history-item:last-child {
+  border-bottom: none;
+}
+
+.history-item:hover {
+  background: var(--surface-subtle);
+}
+
+.history-item-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.history-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.history-chevron {
+  display: inline-flex;
+  color: var(--text-secondary);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.history-item:hover .history-chevron {
+  transform: translateX(2px);
+  color: var(--primary);
+}
+
+.history-chevron svg {
+  width: 16px;
+  height: 16px;
+}

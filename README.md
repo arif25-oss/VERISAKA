@@ -15,6 +15,7 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
 | Dokumen | Kegunaan |
 | :--- | :--- |
 | [`PRD.md`](./PRD.md) | Spesifikasi produk, standar desain *VERISAKA Emerald*, kontrak keamanan, dan batas arsitektur. |
+| [`docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`](./docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md) | **Panduan Visual & Bedah Kode (Mahasiswa & Dosen):** 5 diagram/flowchart Mermaid (arsitektur, ketergantungan modul, autentikasi & idle 15 menit, sequence SHA-256 V2, panel Admin), peta lengkap seluruh berkas (*dari apa ke mana*), dan bedah potongan kode nyata. |
 | [`docs/ARSITEKTUR-KEAMANAN.md`](./docs/ARSITEKTUR-KEAMANAN.md) | **Bahan Laporan:** bahasa & format data, alur lengkap sistem (awal hingga kembali ke awal), matriks kontrol keamanan (CIA Triad & OWASP), *threat model* objektif, serta bukti pengujian. |
 | [`docs/OUTLINE-LAPORAN-PPT.md`](./docs/OUTLINE-LAPORAN-PPT.md) | **Bahan Presentasi (PPT):** kerangka 12 slide terurut, poin bicara ringkas, diagram alur siap salin, dan antisipasi tanya-jawab dosen. |
 | [`firestore.rules`](./firestore.rules) & [`firebase-blueprint.json`](./firebase-blueprint.json) | Aturan keamanan *server-side* Firestore (*default-deny*) dan skema koleksi resmi. |
@@ -73,16 +74,16 @@ Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server
 | Jalur | Peran Utama |
 | :--- | :--- |
 | `web/index.html` & `web/manifest.json` | Shell HTML5 semantik, kebijakan CSP ketat, banner offline, 7 modal aksesibel, dan manifest Web App. |
-| `web/style.css` & `web/styles/` | CSS modular: `tokens.css` (VERISAKA Emerald), `base.css`, `layout.css`, `views.css`, dan `print.css`. |
+| `web/style.css` & `web/styles/` | CSS modular: `tokens.css` (VERISAKA Emerald), `base.css`, `layout.css`, `views.css` (mengimpor `views-dashboard.css`, `views-questionnaire.css`, `views-result.css`, `views-admin.css`, `views-modals.css`), dan `print.css`. |
 | `web/firebase-config.js` | Inisialisasi Firebase Web SDK v11.6.0 (`initializeAuth` + `browserSessionPersistence`, Named Firestore DB, dan App Check reCAPTCHA Enterprise). |
-| `web/data-scoring.js` | Bank 20 soal A–E ISO/IEC 27001, mesin hitung skor, validasi input, dan kriptografi `VERISAKA-SHA256-V2`. |
-| `web/app.js` | Pengendali utama SPA: siklus autentikasi, listener Firestore berbatas kuota, router, idle guard 15 menit lintas refresh, dan handler aksi. |
-| `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, `admin-view.js`). |
+| `web/data-scoring.js`, `web/js/data/` & `web/js/core/` | Facade mesin hitung skor & validasi input yang memisahkan bank 20 soal A–E (`default-questions.js`) dan kriptografi `VERISAKA-SHA256-V2` (`integrity-crypto.js`). |
+| `web/app.js` & `web/js/controllers/` | Orkestrator utama SPA (`app.js`) bersama 5 modul pengendali: `app-state.js`, `auth-ui.js`, `session-idle.js`, `firestore-assessment.js`, dan `admin-controller.js`. |
+| `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, serta `admin-view.js` bersama `admin-recap-tab.js`, `admin-questions-tab.js`, `admin-print-sheet.js`). |
 | `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js` (router, draft & timestamp idle), `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
 | `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
 | `firestore.rules` | Aturan keamanan *server-side* Cloud Firestore (*default-deny*, validasi seluruh pilar & 20 butir jawaban). |
 | `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (15 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
-| `docs/` | Dokumentasi akademis terverifikasi untuk penyusunan Laporan (`ARSITEKTUR-KEAMANAN.md`) dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
+| `docs/` | Dokumentasi akademis terverifikasi: Panduan Arsitektur Visual & Bedah Kode (`PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`), Laporan (`ARSITEKTUR-KEAMANAN.md`), dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
 | Cabang `archive/android-native` *(Arsip)* | Cadangan utuh proyek Android native terdahulu pada cabang Git terpisah (tidak berada di cabang `main`). |
 
 ---
@@ -95,7 +96,7 @@ Membutuhkan **Node.js v20+** (tanpa instalasi *bundler* frontend).
 # 1. Jalankan server pengembangan lokal (http://localhost:3000)
 npm run dev
 
-# 2. Periksa sintaks seluruh 16 berkas JavaScript (server.mjs + web/ + tests/)
+# 2. Periksa sintaks seluruh 26 berkas JavaScript (server.mjs + web/ + tests/)
 npm run lint
 
 # 3. Verifikasi kelengkapan build statis Web

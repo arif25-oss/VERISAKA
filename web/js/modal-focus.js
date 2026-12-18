@@ -42,6 +42,7 @@ function syncModalBackdropIsolation() {
   }
 }
 
+/** Mengambil seluruh elemen interaktif yang terlihat dan dapat difokuskan di dalam modal. */
 function getFocusableElements(container) {
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((node) => {
     if (node.offsetParent === null && getComputedStyle(node).position !== "fixed") {
@@ -51,6 +52,7 @@ function getFocusableElements(container) {
   });
 }
 
+/** Menahan navigasi keyboard (Tab/Shift+Tab) di dalam modal teratas serta menutup saat Escape. */
 function handleDocumentKeydown(event) {
   if (modalStack.length === 0) return;
   const top = modalStack[modalStack.length - 1];
@@ -87,6 +89,7 @@ function handleDocumentKeydown(event) {
 }
 
 let listenerBound = false;
+/** Memastikan listener keyboard global hanya didaftarkan satu kali selama siklus hidup halaman. */
 function ensureGlobalListener() {
   if (listenerBound) return;
   listenerBound = true;

@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ * VERISAKA — Pengujian Otomatis Firestore Security Rules (Emulator Suite)
+ * ============================================================================
+ * Peran Modul : Memverifikasi kebijakan default-deny, gerbang verifikasi email,
+ *               isolasi PII & anti-eskalasi peran, CRUD bank soal 2–5 opsi,
+ *               segel wajib SHA-256 V2, imutabilitas audit, serta validasi penuh
+ *               skorDomain dan seluruh 20 butir jawaban pada `firestore.rules`.
+ */
 const {
   initializeTestEnvironment,
   assertFails,
@@ -58,6 +67,7 @@ async function seedAdminProfile(now = new Date(Date.now() - 5000)) {
   });
 }
 
+/** Membuat contoh 3 opsi jawaban standar untuk pengujian skema `questions`. */
 function sampleOptions() {
   return [
     { key: "YA", label: "Ya", description: "Diterapkan penuh & terdokumentasi", score: 100 },
@@ -66,6 +76,7 @@ function sampleOptions() {
   ];
 }
 
+/** Membuat payload dokumen pertanyaan valid untuk pengujian CRUD koleksi `questions`. */
 function sampleQuestionPayload(now = new Date(Date.now() - 2000)) {
   return {
     domainId: 1,
@@ -79,6 +90,7 @@ function sampleQuestionPayload(now = new Date(Date.now() - 2000)) {
   };
 }
 
+/** Membuat 20 butir jawaban lengkap lintas 5 pilar untuk menguji validasi `isValidAnswersList`. */
 function sampleFull20Answers() {
   const domainNames = [
     "Kebijakan Keamanan",
@@ -102,6 +114,7 @@ function sampleFull20Answers() {
   });
 }
 
+/** Membuat payload dokumen penilaian valid lengkap dengan segel SHA-256 V2 dan `sealedAtMillis`. */
 function sampleAssessmentPayload(userId, now = new Date(Date.now() - 2000)) {
   return {
     userId,

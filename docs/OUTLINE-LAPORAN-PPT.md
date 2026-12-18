@@ -10,7 +10,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 | :--- | :--- | :--- |
 | **Bab I** | **Pendahuluan** (Latar Belakang 5 Pilar ISO/IEC 27001, Rumusan Masalah, Tujuan, Ruang Lingkup Web Murni) | `README.md`, `PRD.md` (Bagian 1 & 4) |
 | **Bab II** | **Landasan Teori** (ISO/IEC 27001, CIA Triad, RBAC, SHA-256, CSP, App Check / reCAPTCHA Enterprise) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 2, 4, 5) |
-| **Bab III** | **Perancangan Sistem & Arsitektur Keamanan** (Alur Data End-to-End, Skema 3 Koleksi Firestore, Desain Aturan *Default-Deny*) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 3), `firebase-blueprint.json`, `firestore.rules` |
+| **Bab III** | **Perancangan Sistem & Arsitektur Keamanan** (5 Diagram/Flowchart Mermaid, Peta Seluruh Berkas, Alur Data End-to-End, Skema 3 Koleksi Firestore, Desain Aturan *Default-Deny*) | `docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`, `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 3), `firebase-blueprint.json`, `firestore.rules` |
 | **Bab IV** | **Implementasi & Pengujian Keamanan** (Antarmuka 20 Soal A–E, Segel SHA-256 V2, Sesi `browserSessionPersistence`, App Check Fraud Defense, Hasil 15/15 Unit Test & 5 Kelompok Rules Test, Analisis Keterbatasan Jujur) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 4–8), `tests/data-scoring.test.js`, `tests/firestore.rules.test.js` |
 | **Bab V** | **Kesimpulan & Saran Pengembangan** (Ringkasan Kontrol Aktif + Rekomendasi Cloud Functions, Enforce App Check, dan Firebase Hosting) | `docs/ARSITEKTUR-KEAMANAN.md` (Bagian 7) |
 
@@ -34,7 +34,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
   - **Frontend:** HTML5 + CSS3 Modular (*VERISAKA Emerald*) + Vanilla JS ES Modules (tanpa bundler, di-host di GitHub Pages).
   - **Layanan Cloud:** Firebase Authentication (Email+Password & Google), Cloud Firestore (Named Database), dan Firebase App Check (reCAPTCHA Enterprise).
   - **Kriptografi Lokal:** Web Crypto API (`crypto.subtle`) untuk segel integritas **SHA-256 V2**.
-- **Visual Disarankan:** Salin diagram kotak arsitektur dari `docs/ARSITEKTUR-KEAMANAN.md`.
+- **Visual Disarankan:** Salin diagram arsitektur & peta ketergantungan modul Mermaid dari `docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`.
 
 ### Slide 4 — Alur Data End-to-End (Awal hingga Kembali ke Awal)
 - **Poin Inti (Ringkas 6 Langkah):**
@@ -84,7 +84,7 @@ Dokumen ini berisi **struktur bab Laporan Akhir** dan **kerangka 12 slide PowerP
 
 ### Slide 10 — Bukti Pengujian Otomatis & Demo Singkat
 - **Poin Inti (Data Faktual):**
-  - `npm run lint` → **16 berkas JavaScript** (`server.mjs`, `web/`, dan `tests/`) lulus pemeriksaan sintaks.
+  - `npm run lint` → **26 berkas JavaScript** (`server.mjs`, `web/`, dan `tests/`) lulus pemeriksaan sintaks.
   - `npm test` → **15/15 unit test lulus** di `tests/data-scoring.test.js` (20 soal A–E, skor, kebijakan sandi, deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + URL rusak, anti-`NaN`, penolakan opsi *draft* palsu, serta timer sesi idle lintas *refresh*).
   - `npm run test:rules` (`tests/firestore.rules.test.js`) → **5 kelompok skenario keamanan Rules** (akses anonim/unverified, isolasi PII & anti-eskalasi, CRUD bank soal, *immutability* penilaian, serta validasi seluruh pilar & seluruh 20 butir jawaban).
 - **Catatan Demo:** Tunjukkan alur singkat login → 20 soal A–E → hasil + segel SHA-256 V2 → pratinjau cetak PDF A4.

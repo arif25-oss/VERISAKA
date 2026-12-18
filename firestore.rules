@@ -7,18 +7,22 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Shorthand payload dokumen yang dikirim klien pada operasi create/update
     function incoming() {
       return request.resource.data;
     }
 
+    // Shorthand dokumen eksisting di Firestore sebelum perubahan diterapkan
     function existing() {
       return resource.data;
     }
 
+    // Gerbang wajib: pengguna harus login DAN alamat email sudah terverifikasi oleh Firebase Auth
     function isSignedIn() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    // Validasi ketat format ID dokumen (alfanumerik, underscore, tanda hubung; maks. 128 karakter)
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -30,12 +34,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
+    // Memastikan email di dokumen profil cocok dengan klaim email pada token Firebase Auth
     function matchesAuthEmail(email) {
       return request.auth.token.email is string
         && email is string
         && email.lower() == request.auth.token.email.lower();
     }
 
+    // Validasi skema dan batas panjang field dokumen profil pada koleksi users/{uid}
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100
@@ -43,6 +49,7 @@ service cloud.firestore {
         && data.role in ['pengguna', 'admin'];
     }
 
+    // Validasi satu entri opsi jawaban dinamis (key, label, description, score 0..100)
     function isValidQuestionOption(opt) {
       return opt is map
         && opt.keys().hasAll(['key', 'label', 'description', 'score'])
@@ -53,6 +60,7 @@ service cloud.firestore {
         && opt.score is int && opt.score >= 0 && opt.score <= 100;
     }
 
+    // Validasi daftar opsi jawaban per soal (minimal 2 dan maksimal 5 pilihan)
     function isValidQuestionOptionsList(opts) {
       return opts is list
         && opts.size() >= 2
@@ -64,6 +72,7 @@ service cloud.firestore {
         && (opts.size() < 5 || isValidQuestionOption(opts[4]));
     }
 
+    // Validasi integritas struktur satu butir pertanyaan pada koleksi questions/{questionId}
     function isValidQuestion(data) {
       return data.domainId is int && data.domainId >= 1 && data.domainId <= 5
         && data.domainNama is string && data.domainNama.size() >= 2 && data.domainNama.size() <= 100
@@ -73,16 +82,19 @@ service cloud.firestore {
         && (!('options' in data) || (data.options != null && isValidQuestionOptionsList(data.options)));
     }
 
+    // Validasi nilai skor numerik (integer atau float) dalam rentang 0..100
     function isValidScoreValue(val) {
       return (val is int || val is float) && val >= 0 && val <= 100;
     }
 
+    // Validasi skor dan teks jawaban pada satu butir hasil audit
     function isValidAnswerScore(item) {
       return item is map
         && item.skor is int && item.skor >= 0 && item.skor <= 100
         && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80;
     }
 
+    // Validasi skema ketat (exact keys & panjang string) untuk setiap butir jawaban tersimpan
     function isValidAnswerItem(item) {
       return isValidAnswerScore(item)
         && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
@@ -95,6 +107,7 @@ service cloud.firestore {
         && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
     }
 
+    // Validasi format sidik jari SHA-256 (tepat 64 karakter heksadesimal huruf kecil)
     function isValidIntegrityHash(hash) {
       return hash is string && hash.matches('^[a-f0-9]{64}$');
     }
@@ -151,6 +164,7 @@ service cloud.firestore {
         && (answers.size() <= 20 || isValidAnswerItem(answers[answers.size() - 1]));
     }
 
+    // Validasi menyeluruh dokumen penilaian: kesesuaian skorTotal vs tingkat, skorDomain, answers, dan segel V2
     function isValidAssessment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 100

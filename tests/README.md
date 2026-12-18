@@ -14,7 +14,7 @@ Folder `tests/` menyimpan seluruh berkas pengujian otomatis untuk aplikasi **VER
 ### 1. Pengujian Unit & Pemeriksaan Sintaks / Build (Tanpa Dependensi Eksternal)
 ```bash
 npm test          # Menjalankan 15 pengujian unit di tests/data-scoring.test.js
-npm run lint      # Memeriksa sintaks seluruh berkas JS (server.mjs, web/, dan tests/)
+npm run lint      # Memeriksa sintaks seluruh 26 berkas JS (server.mjs, web/, dan tests/)
 npm run build     # Menjalankan lint + verifikasi kelengkapan aset produksi web/
 ```
 

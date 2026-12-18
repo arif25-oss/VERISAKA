@@ -1,6 +1,6 @@
 # Arsitektur Keamanan & Alur Data Sistem — VERISAKA (Web Murni)
 
-Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan laporan mata kuliah Keamanan Informasi. Seluruh komponen, aturan, angka, dan mekanisme di bawah ini bersumber langsung dari kode sumber aktif aplikasi **Web Murni (`web/`)**, **`firestore.rules`**, **`server.mjs`**, dan hasil pengujian otomatis dalam repositori ini—tanpa klaim rekayasa.
+Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan laporan mata kuliah Keamanan Informasi. Seluruh komponen, aturan, angka, dan mekanisme di bawah ini bersumber langsung dari kode sumber aktif aplikasi **Web Murni (`web/`)**, **`firestore.rules`**, **`server.mjs`**, dan hasil pengujian otomatis dalam repositori ini—tanpa klaim rekayasa. Untuk diagram visual Mermaid lengkap, peta seluruh berkas (*dari apa ke mana*), dan bedah potongan kode nyata, lihat [`docs/PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`](./PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md).
 
 ---
 
@@ -135,12 +135,12 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
 
 | Kategori Risiko OWASP | Mitigasi Terverifikasi di VERISAKA | Bukti Implementasi |
 | :--- | :--- | :--- |
-| **A01: Broken Access Control** | *Default-deny* catch-all, RBAC `isAdmin()`, isolasi kepemilikan `uid`, blokir update `assessments`, anti-eskalasi `role`, penjaga peran Admin sisi klien, validasi *path traversal* & *dotfile* di `server.mjs`. | `firestore.rules`, `tests/firestore.rules.test.js`, `web/app.js`, `server.mjs`. |
-| **A02: Cryptographic Failures** | Seluruh komunikasi melalui HTTPS/TLS (Firebase & GitHub Pages); penyegelan integritas SHA-256 V2 via Web Crypto API; nol penyimpanan sandi/token di `localStorage`/`sessionStorage`. | `web/data-scoring.js`, `web/js/draft-router.js`. |
+| **A01: Broken Access Control** | *Default-deny* catch-all, RBAC `isAdmin()`, isolasi kepemilikan `uid`, blokir update `assessments`, anti-eskalasi `role`, penjaga peran Admin sisi klien, validasi *path traversal* & *dotfile* di `server.mjs`. | `firestore.rules`, `tests/firestore.rules.test.js`, `web/app.js`, `web/js/controllers/`, `server.mjs`. |
+| **A02: Cryptographic Failures** | Seluruh komunikasi melalui HTTPS/TLS (Firebase & GitHub Pages); penyegelan integritas SHA-256 V2 via Web Crypto API; nol penyimpanan sandi/token di `localStorage`/`sessionStorage`. | `web/js/core/integrity-crypto.js`, `web/data-scoring.js`, `web/js/draft-router.js`. |
 | **A03: Injection (XSS & Input Rusak)** | Nol `innerHTML`/`outerHTML`, seluruh teks di-render via `textContent`, sanitasi panjang & karakter kontrol (`sanitizeText`), validasi ID dokumen `^[a-zA-Z0-9_-]{1,128}$`, `decodeURIComponent` aman di *hash router*, dan CSP ber-origin spesifik. | `web/js/dom-utils.js`, `web/js/draft-router.js`, `web/data-scoring.js`, `web/index.html`. |
 | **A05: Security Misconfiguration** | Header keamanan pada `server.mjs` (`nosniff`, `Permissions-Policy`, `COOP`, `Referrer-Policy`), isolasi berkas uji ke `tests/` di luar `web/`, izin *least-privilege* pada workflow GitHub Actions, pemisahan API Key Web vs Android. | `server.mjs`, `tests/`, `.github/workflows/deploy-web.yml`, `web/firebase-config.js`. |
-| **A07: Identification & Authentication Failures** | Kebijakan sandi 4 aturan (min. 8 char, huruf besar/kecil, angka), wajib `email_verified == true` secara ketat di klien & server, `browserSessionPersistence` (auto-logout saat tab/browser ditutup), reset sandi anti-enumerasi + cooldown 60 dtk, dan idle logout 15 menit lintas *refresh*. | `web/firebase-config.js`, `web/js/draft-router.js`, `web/data-scoring.js`, `web/app.js`, `firestore.rules`. |
-| **A08: Software & Data Integrity Failures** | Segel SHA-256 V2 terikat timestamp `sealedAtMillis`, pembandingan *constant-time*, dokumen penilaian *immutable*, validasi seluruh pilar & 20 butir jawaban di Firestore Rules, penolakan `NaN` & opsi *draft* palsu di klien. | `web/data-scoring.js`, `tests/data-scoring.test.js`, `firestore.rules`, `tests/firestore.rules.test.js`. |
+| **A07: Identification & Authentication Failures** | Kebijakan sandi 4 aturan (min. 8 char, huruf besar/kecil, angka), wajib `email_verified == true` secara ketat di klien & server, `browserSessionPersistence` (auto-logout saat tab/browser ditutup), reset sandi anti-enumerasi + cooldown 60 dtk, dan idle logout 15 menit lintas *refresh*. | `web/firebase-config.js`, `web/js/draft-router.js`, `web/js/controllers/session-idle.js`, `web/app.js`, `firestore.rules`. |
+| **A08: Software & Data Integrity Failures** | Segel SHA-256 V2 terikat timestamp `sealedAtMillis`, pembandingan *constant-time*, dokumen penilaian *immutable*, validasi seluruh pilar & 20 butir jawaban di Firestore Rules, penolakan `NaN` & opsi *draft* palsu di klien. | `web/js/core/integrity-crypto.js`, `web/data-scoring.js`, `tests/data-scoring.test.js`, `firestore.rules`, `tests/firestore.rules.test.js`. |
 
 ---
 
@@ -179,7 +179,7 @@ Sebagai prinsip kejujuran akademis dalam evaluasi keamanan informasi, berikut ke
 
 | Jenis Pengujian | Perintah | Cakupan & Status Terverifikasi |
 | :--- | :--- | :--- |
-| **Pemeriksaan Sintaks (Linter)** | `npm run lint` | Memeriksa sintaks seluruh **16 berkas JavaScript** (`server.mjs`, seluruh modul `web/`, dan seluruh berkas uji `tests/`). |
+| **Pemeriksaan Sintaks (Linter)** | `npm run lint` | Memeriksa sintaks seluruh **26 berkas JavaScript** (`server.mjs`, seluruh modul `web/`, dan seluruh berkas uji `tests/`). |
 | **Verifikasi Build Statis** | `npm run build` | Memastikan kelengkapan linter + 5 berkas inti (`server.mjs`, `web/index.html`, `web/app.js`, `web/style.css`, `web/manifest.json`). |
 | **Unit Test Web (`node:test`)** | `npm test` | **15/15 uji lulus** pada `tests/data-scoring.test.js`: batas kematangan, validasi 20 soal A–E terhadap aturan `firestore.rules`, skor 100 Tinggi, rata-rata opsi kustom, pengelompokan rekomendasi, 4 aturan sandi, sanitasi/ID, penyegelan & deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + ketahanan *percent-encoding* rusak, penolakan `NaN`/`Infinity`, penolakan opsi *draft* tak resmi, serta persistensi & kedaluwarsa timer sesi idle lintas *refresh*. |
 | **Uji Aturan Firestore (Emulator)** | `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules` | **5 kelompok skenario keamanan** pada `tests/firestore.rules.test.js`: penolakan *unauthenticated*/*unverified*, isolasi PII & anti-eskalasi peran (`users`), kontrol CRUD Admin & batas 2–5 opsi (`questions`), kewajiban segel SHA-256 V2 & *immutability* (`assessments`), serta validasi ketat seluruh pilar `skorDomain` dan seluruh 20 butir jawaban standar. |

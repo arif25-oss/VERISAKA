@@ -367,6 +367,7 @@ test("computeAssessment mengabaikan opsi atau skor palsu dari draft yang tidak a
   assert.equal(unknownStringAssessed.answers[0].jawaban, "Tidak");
 });
 
+/** Membuat tiruan `sessionStorage` berbasis Map di memori untuk pengujian unit Node.js. */
 function createMemoryStorage() {
   const store = new Map();
   return {

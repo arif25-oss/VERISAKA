@@ -142,6 +142,7 @@ export function clearQuizDraft(uid) {
   }
 }
 
+/** Mengembalikan instance `window.sessionStorage` jika berjalan di browser (aman untuk pengujian Node.js). */
 function getDefaultSessionStorage() {
   return typeof window !== "undefined" ? window.sessionStorage : null;
 }
