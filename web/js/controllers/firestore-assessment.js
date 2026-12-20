@@ -331,7 +331,9 @@ export function createFirestoreAssessmentController({
       qRef,
       (snapshot) => {
         if (!appState.user || appState.user.uid !== uid) return;
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const list = snapshot.docs
+          .filter((d) => !d.metadata?.hasPendingWrites)
+          .map((d) => ({ id: d.id, ...d.data() }));
         if (useFallbackQuery) {
           list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
         }
@@ -369,12 +371,13 @@ export function createFirestoreAssessmentController({
     activeListeners.adminRecap = onSnapshot(
       qRef,
       (snapshot) => {
-        const liveDocs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const confirmedDocs = snapshot.docs.filter((d) => !d.metadata?.hasPendingWrites);
+        const liveDocs = confirmedDocs.map((d) => ({ id: d.id, ...d.data() }));
         runtimeState.adminRecapBaseLastDoc =
-          snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null;
+          confirmedDocs.length > 0 ? confirmedDocs[confirmedDocs.length - 1] : null;
         appState.adminAssessments = mergeUniqueAssessments(liveDocs, runtimeState.adminRecapExtraDocs);
         if (runtimeState.adminRecapExtraDocs.length === 0) {
-          appState.adminHasMoreRecap = snapshot.docs.length >= LIMIT_ADMIN_ASSESSMENTS;
+          appState.adminHasMoreRecap = confirmedDocs.length >= LIMIT_ADMIN_ASSESSMENTS;
         }
         if (runtimeState.pendingDeepLinkAssessmentId) {
           const deepMatch = appState.adminAssessments.find(
@@ -597,9 +600,11 @@ export function createFirestoreAssessmentController({
     appState.submittingAssessment = true;
     renderActivePage();
 
+    let pendingDocId = null;
     try {
       const computed = computeAssessment(appState.questions, appState.selectedAnswers);
       const newDocRef = doc(collection(db, "assessments"));
+      pendingDocId = newDocRef.id;
       const cleanUserNama =
         sanitizeText(appState.profile?.nama || appState.user.displayName || "Pengguna Audit", 100) ||
         "Pengguna Audit";
@@ -667,6 +672,10 @@ export function createFirestoreAssessmentController({
       showToast("Penilaian berhasil disimpan dengan segel SHA-256 V2.");
       navigateTo("result", { force: true, assessmentId: newDocRef.id });
     } catch (err) {
+      if (pendingDocId && appState.activeAssessment?.id === pendingDocId) {
+        appState.activeAssessment = appState.history.find((h) => h.id !== pendingDocId) || null;
+        appState.activeAssessmentIntegrity = null;
+      }
       showToast(translateFirebaseError(err));
     } finally {
       appState.submittingAssessment = false;

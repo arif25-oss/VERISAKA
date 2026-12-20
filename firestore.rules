@@ -129,25 +129,25 @@ service cloud.firestore {
         && ms <= request.time.toMillis() + 600000;
     }
 
-    // Validasi penuh seluruh skor pilar dengan pemanggilan values() sekali & short-circuit blok > 5
-    function isValidScoreList(vals, n) {
+    // Validasi penuh seluruh skor pilar memakai scores.keys() & scores[key] (resmi rules.Map v2)
+    function isValidDomainScoreList(scores, ks, n) {
       return n >= 1 && n <= 10
-        && isValidScoreValue(vals[0])
-        && (n < 2 || isValidScoreValue(vals[1]))
-        && (n < 3 || isValidScoreValue(vals[2]))
-        && (n < 4 || isValidScoreValue(vals[3]))
-        && (n < 5 || isValidScoreValue(vals[4]))
+        && isValidScoreValue(scores[ks[0]])
+        && (n < 2 || isValidScoreValue(scores[ks[1]]))
+        && (n < 3 || isValidScoreValue(scores[ks[2]]))
+        && (n < 4 || isValidScoreValue(scores[ks[3]]))
+        && (n < 5 || isValidScoreValue(scores[ks[4]]))
         && (n <= 5 || (
-          isValidScoreValue(vals[5])
-          && (n < 7 || isValidScoreValue(vals[6]))
-          && (n < 8 || isValidScoreValue(vals[7]))
-          && (n < 9 || isValidScoreValue(vals[8]))
-          && (n < 10 || isValidScoreValue(vals[9]))
+          isValidScoreValue(scores[ks[5]])
+          && (n < 7 || isValidScoreValue(scores[ks[6]]))
+          && (n < 8 || isValidScoreValue(scores[ks[7]]))
+          && (n < 9 || isValidScoreValue(scores[ks[8]]))
+          && (n < 10 || isValidScoreValue(scores[ks[9]]))
         ));
     }
 
     function isValidDomainScores(scores) {
-      return scores is map && isValidScoreList(scores.values(), scores.size());
+      return scores is map && isValidDomainScoreList(scores, scores.keys(), scores.size());
     }
 
     // Validasi terpecah per blok 10 butir (indeks 1..49) agar blok tak terpakai langsung short-circuit
