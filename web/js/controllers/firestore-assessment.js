@@ -608,17 +608,17 @@ export function createFirestoreAssessmentController({
       const cleanUserNama =
         sanitizeText(appState.profile?.nama || appState.user.displayName || "Pengguna Audit", 100) ||
         "Pengguna Audit";
-      const sanitizedAnswers = computed.answers.map((ans) => ({
-        questionId: sanitizeText(ans.questionId, 128),
-        domainId: Math.min(5, Math.max(1, Number(ans.domainId) || 1)),
-        domainNama: sanitizeText(ans.domainNama, 100),
-        urutan: Math.min(50, Math.max(1, Number(ans.urutan) || 1)),
+      const sanitizedAnswers = computed.answers.map((ans, idx) => ({
+        questionId: sanitizeText(ans.questionId, 128) || `soal_${idx + 1}`,
+        domainId: Math.min(5, Math.max(1, Math.round(Number(ans.domainId) || 1))),
+        domainNama: sanitizeText(ans.domainNama, 100) || "Kebijakan Keamanan",
+        urutan: Math.min(50, Math.max(1, Math.round(Number(ans.urutan) || idx + 1))),
         teksPertanyaan: sanitizeText(ans.teksPertanyaan, 500),
         jawaban: sanitizeText(ans.jawaban, 80) || "Tidak",
         skor: Math.min(100, Math.max(0, Math.round(Number(ans.skor) || 0))),
         rekomendasi: sanitizeText(ans.rekomendasi, 800)
       }));
-      const sealedAtMillis = Date.now();
+      const sealedAtMillis = Math.trunc(Date.now());
       const baseAssessmentData = {
         userId: appState.user.uid,
         userNama: cleanUserNama,

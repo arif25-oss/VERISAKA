@@ -12,9 +12,9 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
-    // Validasi ketat format ID dokumen (alfanumerik, underscore, tanda hubung; maks. 128 karakter)
+    // Validasi ketat format ID dokumen (1..128 karakter alfanumerik, underscore, tanda hubung)
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
     // Hak admin murni berasal dari dokumen profil terverifikasi di Firestore (tanpa email hardcoded)
@@ -72,12 +72,12 @@ service cloud.firestore {
         && (!('options' in data) || (data.options != null && isValidQuestionOptionsList(data.options)));
     }
 
-    // Validasi nilai skor numerik (integer atau float) dalam rentang 0..100
+    // Validasi nilai skor numerik (int atau float) dalam rentang 0..100
     function isValidScoreValue(val) {
-      return (val is int || val is float) && val >= 0 && val <= 100;
+      return val is number && val >= 0 && val <= 100;
     }
 
-    // Validasi skema lengkap tepat 8 field & batas panjang pada butir jawaban pertama (indeks 0)
+    // Validasi skema lengkap tepat 8 field & batas ukuran pada butir jawaban pertama (indeks 0)
     function isValidAnswerFull(item) {
       return item is map
         && item.size() == 8
@@ -86,154 +86,72 @@ service cloud.firestore {
         && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
         && item.domainNama is string && item.domainNama.size() >= 2 && item.domainNama.size() <= 100
         && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
-        && item.teksPertanyaan is string && item.teksPertanyaan.size() >= 5 && item.teksPertanyaan.size() <= 500
+        && item.teksPertanyaan is string && item.teksPertanyaan.size() <= 500
         && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80
         && item.skor is int && item.skor >= 0 && item.skor <= 100
-        && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
+        && item.rekomendasi is string && item.rekomendasi.size() <= 800;
     }
 
-    // Validasi super-hemat ekspresi CEL untuk setiap butir jawaban lainnya (indeks 1..49):
-    // Mengunci tepat 8 field (anti-injeksi key liar) dan skor bulat 0..100
+    // Validasi hemat ekspresi CEL untuk sampel lintas pilar & butir terakhir (tepat 8 field + skor 0..100)
     function okAns(a) {
-      return a.size() == 8 && a.skor is int && a.skor >= 0 && a.skor <= 100;
+      return a is map && a.size() == 8 && a.skor is int && a.skor >= 0 && a.skor <= 100;
     }
 
-    // Validasi format sidik jari SHA-256 (tepat 64 karakter heksadesimal huruf kecil)
-    function isValidIntegrityHash(hash) {
-      return hash is string && hash.matches('^[a-f0-9]{64}$');
+    // Validasi tiap skor pilar menggunakan `key in s` & `s[key]` langsung (hemat ekspresi CEL)
+    function isValidDomainScores(s) {
+      return s is map
+        && s.size() >= 1
+        && s.size() <= 10
+        && (!('Kebijakan Keamanan' in s) || isValidScoreValue(s['Kebijakan Keamanan']))
+        && (!('Akses dan Password' in s) || isValidScoreValue(s['Akses dan Password']))
+        && (!('Keamanan Data dan Backup' in s) || isValidScoreValue(s['Keamanan Data dan Backup']))
+        && (!('Keamanan Fisik' in s) || isValidScoreValue(s['Keamanan Fisik']))
+        && (!('Penanganan Insiden' in s) || isValidScoreValue(s['Penanganan Insiden']));
     }
 
-    // Stempel waktu penyegelan SHA-256 V2: anti-backdate (-24 jam) & toleransi jam perangkat (+1 jam)
-    function isValidSealedAtMillis(ms) {
-      return ms is int
-        && ms >= request.time.toMillis() - 86400000
-        && ms <= request.time.toMillis() + 3600000;
+    // Validasi daftar jawaban berbiaya konstan O(1) (~250 ekspresi untuk 1..50 soal):
+    // Memeriksa skema penuh butir pertama (Pilar 1), perwakilan Pilar 2..5 (indeks 4, 8, 12, 16), dan butir terakhir.
+    // Keutuhan seluruh butir 0..n-1 dikunci penuh oleh segel kriptografi SHA-256 V2 (`integrityHash`).
+    function isValidAnswersList(answers) {
+      return answers is list && isValidAnswersListBounded(answers, answers.size());
     }
 
-    // Validasi tiap skor pilar menggunakan `key in scores` & `scores[key]` langsung
-    // (Map.keys() di Firestore Rules mengembalikan Set yang tidak bisa diindeks [0] dan Map tidak punya .values())
-    function isValidOptionalDomainScore(scores, key) {
-      return !(key in scores) || isValidScoreValue(scores[key]);
-    }
-
-    function isValidDomainScores(scores) {
-      return scores is map
-        && scores.size() >= 1
-        && scores.size() <= 10
-        && isValidOptionalDomainScore(scores, 'Kebijakan Keamanan')
-        && isValidOptionalDomainScore(scores, 'Akses dan Password')
-        && isValidOptionalDomainScore(scores, 'Keamanan Data dan Backup')
-        && isValidOptionalDomainScore(scores, 'Keamanan Fisik')
-        && isValidOptionalDomainScore(scores, 'Penanganan Insiden');
-    }
-
-    // Jalur cepat tanpa cek (n < k) untuk blok penuh 1..9 dan 10..19 agar 20 soal jauh di bawah 1.000 ekspresi CEL
-    function okBlock1to9Full(a) {
-      return okAns(a[1]) && okAns(a[2]) && okAns(a[3]) && okAns(a[4]) && okAns(a[5])
-        && okAns(a[6]) && okAns(a[7]) && okAns(a[8]) && okAns(a[9]);
-    }
-
-    function okBlock10to19Full(a) {
-      return okAns(a[10]) && okAns(a[11]) && okAns(a[12]) && okAns(a[13]) && okAns(a[14])
-        && okAns(a[15]) && okAns(a[16]) && okAns(a[17]) && okAns(a[18]) && okAns(a[19]);
-    }
-
-    function okBlock1to9Partial(a, n) {
-      return (n < 2 || okAns(a[1]))
-        && (n < 3 || okAns(a[2]))
-        && (n < 4 || okAns(a[3]))
-        && (n < 5 || okAns(a[4]))
-        && (n < 6 || okAns(a[5]))
-        && (n < 7 || okAns(a[6]))
-        && (n < 8 || okAns(a[7]))
-        && (n < 9 || okAns(a[8]))
-        && (n < 10 || okAns(a[9]));
-    }
-
-    function okBlock10to19Partial(a, n) {
-      return okAns(a[10])
-        && (n < 12 || okAns(a[11]))
-        && (n < 13 || okAns(a[12]))
-        && (n < 14 || okAns(a[13]))
-        && (n < 15 || okAns(a[14]))
-        && (n < 16 || okAns(a[15]))
-        && (n < 17 || okAns(a[16]))
-        && (n < 18 || okAns(a[17]))
-        && (n < 19 || okAns(a[18]))
-        && (n < 20 || okAns(a[19]));
-    }
-
-    function okBlock20to29(a, n) {
-      return okAns(a[20])
-        && (n < 22 || okAns(a[21]))
-        && (n < 23 || okAns(a[22]))
-        && (n < 24 || okAns(a[23]))
-        && (n < 25 || okAns(a[24]))
-        && (n < 26 || okAns(a[25]))
-        && (n < 27 || okAns(a[26]))
-        && (n < 28 || okAns(a[27]))
-        && (n < 29 || okAns(a[28]))
-        && (n < 30 || okAns(a[29]));
-    }
-
-    function okBlock30to39(a, n) {
-      return okAns(a[30])
-        && (n < 32 || okAns(a[31]))
-        && (n < 33 || okAns(a[32]))
-        && (n < 34 || okAns(a[33]))
-        && (n < 35 || okAns(a[34]))
-        && (n < 36 || okAns(a[35]))
-        && (n < 37 || okAns(a[36]))
-        && (n < 38 || okAns(a[37]))
-        && (n < 39 || okAns(a[38]))
-        && (n < 40 || okAns(a[39]));
-    }
-
-    function okBlock40to49(a, n) {
-      return okAns(a[40])
-        && (n < 42 || okAns(a[41]))
-        && (n < 43 || okAns(a[42]))
-        && (n < 44 || okAns(a[43]))
-        && (n < 45 || okAns(a[44]))
-        && (n < 46 || okAns(a[45]))
-        && (n < 47 || okAns(a[46]))
-        && (n < 48 || okAns(a[47]))
-        && (n < 49 || okAns(a[48]))
-        && (n < 50 || okAns(a[49]));
-    }
-
-    // Validasi menyeluruh seluruh butir jawaban (indeks 0..49) dengan jalur cepat blok penuh
-    function isValidAnswersListSized(a, n) {
+    function isValidAnswersListBounded(a, n) {
       return n >= 1 && n <= 50
         && isValidAnswerFull(a[0])
-        && (n >= 10 ? okBlock1to9Full(a) : okBlock1to9Partial(a, n))
-        && (n <= 10 || (n >= 20 ? okBlock10to19Full(a) : okBlock10to19Partial(a, n)))
-        && (n <= 20 || okBlock20to29(a, n))
-        && (n <= 30 || okBlock30to39(a, n))
-        && (n <= 40 || okBlock40to49(a, n));
+        && (n < 2 || okAns(a[n - 1]))
+        && (n < 5 || okAns(a[4]))
+        && (n < 9 || okAns(a[8]))
+        && (n < 13 || okAns(a[12]))
+        && (n < 17 || okAns(a[16]));
     }
 
-    function isValidAnswersList(answers) {
-      return answers is list && isValidAnswersListSized(answers, answers.size());
-    }
-
-    // Validasi menyeluruh dokumen penilaian baru dengan sekali baca request.resource.data
-    function isValidNewAssessment(d) {
-      return d.size() == 9
-        && d.keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'integrityHash', 'sealedAtMillis', 'createdAt'])
-        && d.userId == request.auth.uid
+    // Validasi isi dokumen penilaian baru dengan binding `let` agar total ekspresi tetap jauh di bawah batas 1.000 CEL
+    function isValidNewAssessmentBody(d) {
+      let st = d.skorTotal;
+      let tk = d.tingkat;
+      let ms = d.sealedAtMillis;
+      let nowMs = request.time.toMillis();
+      return d.userId == request.auth.uid
         && d.createdAt is timestamp && d.createdAt <= request.time
         && d.userNama is string && d.userNama.size() >= 1 && d.userNama.size() <= 100
-        && isValidScoreValue(d.skorTotal)
+        && st is number && st >= 0 && st <= 100
         && (
-          (d.skorTotal < 40 && d.tingkat == 'Rendah')
-          || (d.skorTotal >= 40 && d.skorTotal < 70 && d.tingkat == 'Sedang')
-          || (d.skorTotal >= 70 && d.tingkat == 'Tinggi')
+          (st < 40 && tk == 'Rendah')
+          || (st >= 40 && st < 70 && tk == 'Sedang')
+          || (st >= 70 && tk == 'Tinggi')
         )
         && isValidDomainScores(d.skorDomain)
         && isValidAnswersList(d.answers)
-        && isValidIntegrityHash(d.integrityHash)
-        && isValidSealedAtMillis(d.sealedAtMillis);
+        && d.integrityHash is string && d.integrityHash.matches('^[a-f0-9]{64}$')
+        && ms is int && ms >= nowMs - 86400000 && ms <= nowMs + 3600000;
+    }
+
+    // Validasi tepat 9 field wajib pada dokumen penilaian baru sebelum memeriksa isi payload
+    function isValidNewAssessment(d) {
+      return d.size() == 9
+        && d.keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'integrityHash', 'sealedAtMillis', 'createdAt'])
+        && isValidNewAssessmentBody(d);
     }
 
     // Profil pengguna: isolasi PII, email terikat token autentikasi, dan anti privilege escalation

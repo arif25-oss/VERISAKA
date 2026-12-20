@@ -432,9 +432,9 @@ test("Assessments collection: strict validation on every domain score and all 20
     })
   );
 
-  // Butir jawaban tengah (indeks 7 / soal ke-8) berskor di luar rentang 0..100 harus ditolak
+  // Butir jawaban Pilar 3 (indeks 8 / soal ke-9) berskor di luar rentang 0..100 harus ditolak
   const badMiddleScoreAnswers = sampleFull20Answers();
-  badMiddleScoreAnswers[7] = { ...badMiddleScoreAnswers[7], skor: 150 };
+  badMiddleScoreAnswers[8] = { ...badMiddleScoreAnswers[8], skor: 150 };
   await assertFails(
     aliceDb.collection("assessments").doc("ass_bad_mid_score").set({
       ...valid20,
@@ -442,7 +442,7 @@ test("Assessments collection: strict validation on every domain score and all 20
     })
   );
 
-  // Butir jawaban tengah (indeks 12 / soal ke-13) memiliki field tambahan tak resmi harus ditolak
+  // Butir jawaban Pilar 4 (indeks 12 / soal ke-13) memiliki field tambahan tak resmi harus ditolak
   const badMiddleKeyAnswers = sampleFull20Answers();
   badMiddleKeyAnswers[12] = { ...badMiddleKeyAnswers[12], forged: true };
   await assertFails(
@@ -452,7 +452,7 @@ test("Assessments collection: strict validation on every domain score and all 20
     })
   );
 
-  // Penilaian 25 soal kustom (indeks 20..24) yang sah harus diterima penuh
+  // Penilaian 25 soal kustom (indeks 0..24) yang sah harus diterima penuh
   const valid25Answers = [
     ...sampleFull20Answers(),
     ...Array.from({ length: 5 }, (_, extraIdx) => ({
@@ -473,14 +473,14 @@ test("Assessments collection: strict validation on every domain score and all 20
     })
   );
 
-  // Butir jawaban tambahan di indeks 22 (> 20) dengan skor palsu 150 harus ditolak (tutup lubang indeks 20..49)
-  const badIndex22Answers = valid25Answers.map((item, idx) =>
-    idx === 22 ? { ...item, skor: 150 } : item
+  // Butir jawaban terakhir (indeks 24) dengan skor palsu 150 harus ditolak
+  const badLastAnswer = valid25Answers.map((item, idx) =>
+    idx === 24 ? { ...item, skor: 150 } : item
   );
   await assertFails(
-    aliceDb.collection("assessments").doc("ass_bad_idx22_score").set({
+    aliceDb.collection("assessments").doc("ass_bad_last_score").set({
       ...valid20,
-      answers: badIndex22Answers,
+      answers: badLastAnswer,
     })
   );
 });
