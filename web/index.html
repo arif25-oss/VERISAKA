@@ -16,9 +16,9 @@
   />
   <link rel="icon" type="image/png" href="./verisaka-logo.png" />
   <link rel="apple-touch-icon" href="./verisaka-logo.png" />
-  <link rel="manifest" href="./manifest.json?v=20261220a" />
+  <link rel="manifest" href="./manifest.json?v=20261220b" />
   <!-- Inisialisasi Tema & Proteksi Frame Pra-Render (eksternal & sinkron, patuh CSP tanpa inline script) -->
-  <script src="./js/theme-init.js?v=20261220a"></script>
+  <script src="./js/theme-init.js?v=20261220b"></script>
   <!-- Tipografi Audit: Plus Jakarta Sans (UI & Angka Tabular) + JetBrains Mono (SHA-256 & ID) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,15 +27,15 @@
     rel="stylesheet"
   />
   <!-- Lembar gaya dimuat paralel (1-hop, tanpa antrean @import bertingkat) -->
-  <link rel="stylesheet" href="./styles/tokens.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/base.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/layout.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/views-dashboard.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/views-questionnaire.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/views-result.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/views-admin.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/views-modals.css?v=20261220a" />
-  <link rel="stylesheet" href="./styles/print.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/base.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/layout.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/views-dashboard.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/views-questionnaire.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/views-result.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/views-admin.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/views-modals.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles/print.css?v=20261220b" />
 </head>
 <body>
   <a id="skip-to-content" href="#main-content" class="skip-link no-print">Lewati ke konten utama</a>
@@ -359,43 +359,98 @@
       </nav>
 
       <div class="side-rail-footer">
-        <div class="side-rail-utilities">
-          <button id="btn-theme-toggle" type="button" class="theme-toggle-btn side-util-btn" aria-label="Ubah tema tampilan">
-            <span class="theme-label">Sistem</span>
-          </button>
-          <button id="btn-topbar-about" type="button" class="theme-toggle-btn side-util-btn" aria-label="Tentang VERISAKA">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-            <span>Filosofi</span>
-          </button>
-          <button id="btn-topbar-privacy" type="button" class="theme-toggle-btn side-util-btn side-privacy-btn" aria-label="Privasi dan ekspor data pribadi">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-            <span>Privasi &amp; Data Saya</span>
-          </button>
-        </div>
-
-        <div class="side-user-card">
-          <span id="header-user-avatar" class="desktop-user-avatar" aria-hidden="true">PG</span>
-          <div class="side-user-copy">
-            <span id="header-user-name" class="user-name">Pengguna</span>
-            <span id="header-user-role" class="role-badge">Pengguna</span>
-          </div>
-          <button
-            id="btn-logout"
-            type="button"
-            class="icon-btn side-logout-btn"
-            aria-label="Keluar dari akun"
-            title="Keluar dari akun"
+        <div class="side-account-wrap">
+          <div
+            id="desktop-account-popover"
+            class="side-account-popover hidden"
+            role="menu"
+            aria-label="Menu akun dan tampilan"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
+            <div class="side-popover-head">
+              <strong id="desktop-popover-name" class="side-popover-name">Pengguna</strong>
+              <span id="desktop-popover-email" class="side-popover-email">Pengguna</span>
+            </div>
+
+            <div class="side-popover-section">
+              <span class="side-popover-label">Tema Tampilan</span>
+              <div class="side-theme-grid" role="group" aria-label="Pilih tema tampilan">
+                <button type="button" class="side-theme-btn" data-theme-choice="light" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <line x1="12" y1="2" x2="12" y2="4" />
+                    <line x1="12" y1="20" x2="12" y2="22" />
+                    <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                    <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                    <line x1="2" y1="12" x2="4" y2="12" />
+                    <line x1="20" y1="12" x2="22" y2="12" />
+                    <line x1="6.34" y1="17.66" x2="4.93" y2="19.07" />
+                    <line x1="19.07" y1="4.93" x2="17.66" y2="6.34" />
+                  </svg>
+                  <span>Terang</span>
+                </button>
+                <button type="button" class="side-theme-btn" data-theme-choice="dark" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                  <span>Gelap</span>
+                </button>
+                <button type="button" class="side-theme-btn" data-theme-choice="system" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                  </svg>
+                  <span>Sistem</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="side-popover-divider" role="separator"></div>
+
+            <button id="btn-topbar-about" type="button" class="side-popover-item" role="menuitem">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+              <span>Filosofi VERISAKA</span>
+            </button>
+
+            <button id="btn-topbar-privacy" type="button" class="side-popover-item" role="menuitem">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>Privasi &amp; Data Saya</span>
+            </button>
+
+            <div class="side-popover-divider" role="separator"></div>
+
+            <button id="btn-logout" type="button" class="side-popover-item danger" role="menuitem">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Keluar dari Akun</span>
+            </button>
+          </div>
+
+          <button
+            id="btn-desktop-account"
+            type="button"
+            class="side-user-card side-user-trigger"
+            aria-label="Buka menu akun dan pengaturan tampilan"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="desktop-account-popover"
+          >
+            <span id="header-user-avatar" class="desktop-user-avatar" aria-hidden="true">PG</span>
+            <span class="side-user-copy">
+              <span id="header-user-name" class="user-name">Pengguna</span>
+              <span id="header-user-role" class="role-badge">Pengguna</span>
+            </span>
+            <svg class="side-user-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="18 15 12 9 6 15" />
             </svg>
           </button>
         </div>
@@ -813,6 +868,6 @@
   <!-- Notifikasi Toast -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=20261220a"></script>
+  <script type="module" src="./app.js?v=20261220b"></script>
 </body>
 </html>

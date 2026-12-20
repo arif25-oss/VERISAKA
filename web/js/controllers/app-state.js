@@ -137,6 +137,10 @@ export const dom = {
   btnSendReset: document.getElementById("btn-send-reset"),
 
   topbarBreadcrumbPage: document.getElementById("topbar-breadcrumb-page"),
+  btnDesktopAccount: document.getElementById("btn-desktop-account"),
+  desktopAccountPopover: document.getElementById("desktop-account-popover"),
+  desktopPopoverName: document.getElementById("desktop-popover-name"),
+  desktopPopoverEmail: document.getElementById("desktop-popover-email"),
   headerUserAvatar: document.getElementById("header-user-avatar"),
   headerUserName: document.getElementById("header-user-name"),
   headerUserRole: document.getElementById("header-user-role"),

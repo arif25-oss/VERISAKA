@@ -2,7 +2,7 @@
 
 Dokumen ini merupakan **peta belajar dan referensi audit kode menyeluruh** bagi **mahasiswa** maupun **dosen pengampu** untuk memahami secara utuh bagaimana **VERISAKA (Web Murni)** bekerja—mulai dari arsitektur sistem, ketergantungan antar-modul (*import/export*), alur keamanan sesi dan kriptografi, hingga **bedah potongan kode nyata** pada setiap berkas di repositori publik ini.
 
-> **Kesesuaian Fakta:** Seluruh diagram, nama berkas, fungsi, dan contoh kode pada dokumen ini disusun 100% sesuai kode sumber aktif pada cabang `main` (`26` berkas JavaScript terverifikasi `npm run lint` + `10` berkas CSS modular + `firestore.rules`).
+> **Kesesuaian Fakta:** Seluruh diagram, nama berkas, fungsi, dan contoh kode pada dokumen ini disusun 100% sesuai kode sumber aktif pada cabang `main` (`26` berkas JavaScript terverifikasi `npm run lint` + `9` berkas CSS modular paralel + `firestore.rules`).
 
 ---
 
@@ -28,11 +28,11 @@ flowchart TB
     subgraph DEV["Pengembangan Lokal & CI/CD"]
         SRV["server.mjs<br/>HTTP Statis Port 3000 + Security Headers"]
         GHA[".github/workflows/deploy-web.yml<br/>Publikasi Otomatis Folder web/"]
-        TST["tests/<br/>15 Unit Test + 5 Rules Test<br/>(Terisolasi di luar web/)"]
+        TST["tests/<br/>19 Unit Test + 5 Rules Test<br/>(Terisolasi di luar web/)"]
     end
 
     subgraph BROWSER["Browser Klien (Desktop & Mobile — SPA Web Murni)"]
-        HTML["web/index.html + CSP Ketat<br/>+ web/style.css (10 CSS Modular)"]
+        HTML["web/index.html + CSP Ketat<br/>+ 9 CSS Modular Paralel (web/styles/)"]
         APP["web/app.js (Orkestrator SPA)<br/>+ 5 Modul web/js/controllers/"]
         CORE["web/data-scoring.js<br/>+ default-questions.js + integrity-crypto.js"]
         VIEW["web/ui-render.js<br/>+ 7 Modul web/js/views/ (Anti-XSS el())"]
@@ -77,21 +77,19 @@ Pasca pemecahan berkas besar, seluruh modul JavaScript menganut arah ketergantun
 
 ```mermaid
 flowchart LR
-    IDX["web/index.html"] --> TINIT["web/js/theme-init.js<br/>(Pra-render Tema)"]
+    IDX["web/index.html"] --> TINIT["web/js/theme-init.js<br/>(Pra-render Tema & Frame-Busting)"]
     IDX --> APP["web/app.js<br/>(Orkestrator SPA)"]
-    IDX --> STY["web/style.css"]
 
-    subgraph CSS["Lapisan Gaya (CSS Modular)"]
-        STY --> C1["styles/tokens.css"]
-        STY --> C2["styles/base.css"]
-        STY --> C3["styles/layout.css"]
-        STY --> C4["styles/views.css"]
-        STY --> C5["styles/print.css"]
-        C4 --> V1["views-dashboard.css"]
-        C4 --> V2["views-questionnaire.css"]
-        C4 --> V3["views-result.css"]
-        C4 --> V4["views-admin.css"]
-        C4 --> V5["views-modals.css"]
+    subgraph CSS["Lapisan Gaya Paralel 1-Hop (web/styles/)"]
+        IDX --> C1["styles/tokens.css"]
+        IDX --> C2["styles/base.css"]
+        IDX --> C3["styles/layout.css"]
+        IDX --> V1["styles/views-dashboard.css"]
+        IDX --> V2["styles/views-questionnaire.css"]
+        IDX --> V3["styles/views-result.css"]
+        IDX --> V4["styles/views-admin.css"]
+        IDX --> V5["styles/views-modals.css"]
+        IDX --> C5["styles/print.css"]
     end
 
     subgraph CTRL["5 Modul Pengendali (web/js/controllers/)"]
@@ -224,7 +222,7 @@ sequenceDiagram
     DS-->>APP: integrityHash
 
     APP->>FSR: setDoc(assessments/{id}, payload + serverTimestamp)
-    Note over FSR: Cek isSignedIn(), userId==uid,<br/>isValidDomainScores(), isValidAnswersList(0..19),<br/>integrityHash 64-hex, sealedAtMillis, immutable
+    Note over FSR: Cek isSignedIn(), userId==uid,<br/>isValidDomainScores(), isValidAnswersListBounded(),<br/>integrityHash 64-hex, sealedAtMillis, immutable
     FSR-->>APP: Tersimpan Permanen (200 OK)
 
     APP->>SS: clearQuizDraft(uid)
@@ -253,7 +251,7 @@ flowchart TD
     SERVERCHK -- "Sah" --> PANEL["admin-view.js<br/>Render Header + Tab Switcher"]
 
     PANEL --> TAB{"Tab Aktif"}
-    TAB -- "Rekap Penilaian (#/admin/rekap)" --> RECAP["admin-recap-tab.js:<br/>• 4 KPI Organisasi<br/>• Direktori Akun (limit 200)<br/>• Pencarian debounce 160ms + Filter Tingkat & Peran<br/>• Tabel Desktop / Kartu Mobile (limit 100)"]
+    TAB -- "Rekap Penilaian (#/admin/rekap)" --> RECAP["admin-recap-tab.js:<br/>• Strip KPI Organisasi Bersekat Garis Tipis<br/>• Direktori Akun (limit 200)<br/>• Pencarian debounce 160ms + Filter Tingkat & Peran<br/>• Tabel Desktop / Kartu Mobile (limit 100 + pagination)"]
     RECAP --> RACT{"Aksi Rekap"}
     RACT -- "Ekspor PDF" --> EXP{"Ada filter aktif?"}
     EXP -- "Ya" --> EXPMOD["Modal Pilih Cakupan:<br/>Terfilter vs Semua User"]
@@ -261,7 +259,7 @@ flowchart TD
     EXPMOD --> PRNT
     RACT -- "Hapus Riwayat" --> DELASS["Modal Konfirmasi -> deleteDoc(assessments/{id})"]
 
-    TAB -- "Bank Soal (#/admin/soal)" --> QTAB["admin-questions-tab.js:<br/>• Filter 5 Pilar<br/>• Daftar Soal Desktop / Mobile<br/>• Chip Pratinjau Opsi & Bobot"]
+    TAB -- "Bank Soal (#/admin/soal)" --> QTAB["admin-questions-tab.js:<br/>• Filter 5 Pilar<br/>• Daftar Soal Desktop / Mobile<br/>• Ringkasan Bobot Opsi Datar Tabular"]
     QTAB --> QACT{"Aksi Bank Soal"}
     QACT -- "Tambah / Ubah Soal" --> QMOD["admin-controller.js:<br/>Editor Opsi Dinamis (2–5 pilihan, skor 0–100)<br/>Validasi panjang teks & sanitasi"]
     QMOD --> QSAVE["setDoc / updateDoc ke questions/{id}<br/>(Divalidasi isValidQuestion di firestore.rules)"]
@@ -279,19 +277,17 @@ Tabel berikut memetakan **setiap berkas penting** dalam repositori publik agar m
 
 | Berkas | Dipanggil Oleh (Dari Mana) | Memanggil / Mengarah Ke (Ke Mana) | Fungsi Inti & Alasan Desain |
 | :--- | :--- | :--- | :--- |
-| `web/index.html` | Browser (titik masuk SPA) | `web/js/theme-init.js`, `web/style.css`, `web/app.js`, `web/manifest.json` | Menyediakan CSP ketat (`connect-src` spesifik proyek), shell aksesibel (Auth, Verifikasi, Sidebar/Topbar/Bottom Nav), 7 modal, dan slot cetak `#admin-print-sheet`. |
+| `web/index.html` | Browser (titik masuk SPA) | `web/js/theme-init.js`, 9 berkas `web/styles/*.css`, `web/app.js`, `web/manifest.json` | Menyediakan CSP ketat (`connect-src` spesifik proyek), shell aksesibel (Auth, Verifikasi, Sidebar + Pop-up Profil Desktop, Topbar + Bottom Nav Mobile), 8 modal, dan slot cetak `#admin-print-sheet`. |
 | `web/manifest.json` | `web/index.html` | `web/verisaka-logo.png` | Metadata Web App (nama, warna tema Emerald, ikon). |
-| `web/style.css` | `web/index.html` | `styles/tokens.css`, `base.css`, `layout.css`, `views.css`, `print.css` | Titik masuk stylesheet berurutan (kaskade terjaga tanpa build step). |
-| `web/styles/tokens.css` | `web/style.css` | Variabel CSS seluruh halaman | Token warna *VERISAKA Emerald* WCAG AA (`#047857` Terang, `#34d399` Gelap), permukaan *flat* (`--shadow-card: none`), dan skala tipografi/spasi. |
-| `web/styles/base.css` | `web/style.css` | Elemen dasar & komponen global | Reset, tipografi *Plus Jakarta Sans* & *JetBrains Mono*, tombol, lencana status, kartu, input formulir, dan *skeleton loader*. |
-| `web/styles/layout.css` | `web/style.css` | Kerangka Desktop & Mobile | Layar autentikasi *split-screen* 40/60, sidebar kiri `244px`, topbar breadcrumb `60px`, dan bilah bawah Mobile `58px`. |
-| `web/styles/views.css` | `web/style.css` | `views-dashboard.css`, `views-questionnaire.css`, `views-result.css`, `views-admin.css`, `views-modals.css` | Titik masuk gaya halaman yang dipecah per fitur agar mudah dirawat. |
-| `web/styles/views-dashboard.css` | `web/styles/views.css` | Halaman Beranda | Strip metrik, grid 5 pilar SAKA, dan ledger riwayat audit. |
-| `web/styles/views-questionnaire.css` | `web/styles/views.css` | Halaman Kuesioner | Tata letak Desktop 2-kolom (`1fr + 296px`), header sticky Mobile, chip pilar, kartu soal, dan opsi radio. |
-| `web/styles/views-result.css` | `web/styles/views.css` | Halaman Hasil Penilaian | Cincin skor SVG, grafik batang 5 domain (garis 40% & 70%), rekomendasi terkelompok, dan kartu segel SHA-256. |
-| `web/styles/views-admin.css` | `web/styles/views.css` | Panel Administrator | Header tab, KPI organisasi, pencarian & popover filter, direktori akun, tabel Desktop, dan kartu Mobile. |
-| `web/styles/views-modals.css` | `web/styles/views.css` | 7 Modal & Toast | Gaya modal aksesibel, editor opsi dinamis, bottom-sheet akun mobile, dan animasi toast. |
-| `web/styles/print.css` | `web/style.css` | Mode cetak `@media print` | Mengatur kertas A4 bersih untuk laporan individu maupun lembar cetak rekap organisasi Admin. |
+| `web/styles/tokens.css` | `web/index.html` | Variabel CSS seluruh halaman | Token warna *VERISAKA Emerald* WCAG AA (`#047857` Terang, `#34d399` Gelap), permukaan *flat* (`--shadow-card: none`), dan skala tipografi/spasi. |
+| `web/styles/base.css` | `web/index.html` | Elemen dasar & komponen global | Reset, tipografi *Plus Jakarta Sans* & *JetBrains Mono*, tombol, lencana status, kartu, input formulir, `prefers-reduced-motion`, dan *skeleton loader*. |
+| `web/styles/layout.css` | `web/index.html` | Kerangka Desktop & Mobile | Layar autentikasi *split-screen* 40/60 (footer alur normal di Mobile), sidebar kiri `244px` + pop-up profil Desktop tanpa topbar kosong, serta topbar `54px` & bilah bawah Mobile `58px`. |
+| `web/styles/views-dashboard.css` | `web/index.html` | Halaman Beranda | Strip metrik bersekat garis tipis, grid 5 pilar SAKA, dan ledger riwayat audit. |
+| `web/styles/views-questionnaire.css` | `web/index.html` | Halaman Kuesioner | Tata letak Desktop 2-kolom (`1fr + 296px`), strip progres sticky 1-baris Mobile, chip pilar non-sticky, kartu soal, dan opsi radio ringan. |
+| `web/styles/views-result.css` | `web/index.html` | Halaman Hasil Penilaian | Cincin skor SVG (hero horizontal rata kiri di Mobile), grafik batang 5 domain (garis 40% & 70%), rekomendasi terkelompok, dan kartu segel SHA-256. |
+| `web/styles/views-admin.css` | `web/index.html` | Panel Administrator | Header tab, strip KPI organisasi bersekat garis tipis, pencarian & popover filter, direktori akun, tabel Desktop, kartu Mobile, dan metadata bobot opsi datar. |
+| `web/styles/views-modals.css` | `web/index.html` | 8 Modal & Breakpoint Responsif | Gaya modal aksesibel, editor opsi dinamis, bottom-sheet akun mobile, dan penyesuaian breakpoint responsif. |
+| `web/styles/print.css` | `web/index.html` | Mode cetak `@media print` | Mengatur kertas A4 bersih untuk laporan individu maupun lembar cetak rekap organisasi Admin. |
 
 ### B. Konfigurasi Cloud, Orkestrator & 5 Pengendali (`web/` & `web/js/controllers/`)
 
@@ -336,8 +332,8 @@ Tabel berikut memetakan **setiap berkas penting** dalam repositori publik agar m
 | Berkas | Dipanggil Oleh (Dari Mana) | Memanggil / Mengarah Ke (Ke Mana) | Fungsi Inti & Alasan Desain |
 | :--- | :--- | :--- | :--- |
 | `server.mjs` | `npm run dev` / `npm start` | Menyajikan berkas di folder `web/` | Server HTTP statis Node.js (port 3000) dengan validasi `realpath` anti *path traversal*, pemblokiran dotfile/null-byte, metode `GET`/`HEAD` saja, dan HTTP Security Headers. |
-| `firestore.rules` | Cloud Firestore Server & Emulator | Koleksi `users`, `questions`, `assessments` | Otorisasi *default-deny*, wajib `email_verified == true`, RBAC `isAdmin()`, isolasi PII, validasi penuh seluruh pilar `skorDomain` & 20 jawaban standar, segel V2 wajib, dan *immutability* audit. |
-| `tests/data-scoring.test.js` | `npm test` | `web/data-scoring.js`, `web/js/draft-router.js` | 15 uji unit terisolasi di luar `web/` (skor, 20 soal A–E, kebijakan sandi, SHA-256 V2/V1/LEGACY, hash router, anti-`NaN`, anti-opsi palsu, timer idle lintas refresh). |
+| `firestore.rules` | Cloud Firestore Server & Emulator | Koleksi `users`, `questions`, `assessments` | Otorisasi *default-deny*, wajib `email_verified == true`, RBAC `isAdmin()`, isolasi PII, validasi 5 pilar `skorDomain` & jawaban O(1) `isValidAnswersListBounded`, segel V2 wajib, dan *immutability* audit. |
+| `tests/data-scoring.test.js` | `npm test` | `web/data-scoring.js`, `web/js/draft-router.js` | 19 uji unit terisolasi di luar `web/` (skor, 20 soal A–E, kebijakan sandi, SHA-256 V2/V1/LEGACY, audit matematis ganda, hash router, anti-`NaN`, anti-opsi palsu, jeda submit 30d, pagination merge Admin, timer idle lintas refresh). |
 | `tests/firestore.rules.test.js` | `npm run test:rules` | `firestore.rules` via Firestore Emulator | 5 kelompok uji keamanan server-side untuk membuktikan setiap aturan `allow/deny` berjalan sesuai spesifikasi. |
 | `.github/workflows/deploy-web.yml` | Push ke cabang `main` (`web/**`) | GitHub Pages | Publikasi statis folder `web/` saja dengan izin *least-privilege* dan `persist-credentials: false`. |
 
@@ -476,7 +472,7 @@ match /assessments/{assessmentId} {
 }
 ```
 
-- **Kenapa penting:** Di dalam `isValidAssessment()`, server Firestore memeriksa bukan hanya elemen pertama, melainkan **seluruh pilar** pada `skorDomain` (`isValidDomainScores`, hingga 10 pilar) dan **seluruh 20 butir jawaban standar** (`isValidAnswersList`, indeks `0..19` + butir terakhir), kesesuaian matematis `skorTotal`↔`tingkat`, keabsahan `sealedAtMillis`, serta memblokir segala upaya `update` setelah laporan tersimpan (`allow update: if false`).
+- **Kenapa penting:** Di dalam `isValidNewAssessmentBody()`, server Firestore memeriksa **seluruh 5 pilar** pada `skorDomain` (`isValidDomainScores`, hingga 10 pilar) dan validasi jawaban berbatas ekspresi CEL (`isValidAnswersListBounded`: validasi 8-field penuh pada butir pertama, perwakilan 5 pilar pada indeks 4, 8, 12, 16, serta elemen terakhir agar selalu jauh di bawah batas 1.000 ekspresi Cloud Firestore), kesesuaian matematis `skorTotal`↔`tingkat`, keabsahan `sealedAtMillis`, serta memblokir segala upaya `update` setelah laporan tersimpan (`allow update: if false`).
 
 ---
 
@@ -488,7 +484,7 @@ Seluruh struktur modular dan kontrol keamanan pada panduan ini dapat diverifikas
 # 1. Verifikasi sintaks seluruh 26 berkas JavaScript (server.mjs + web/ + tests/)
 npm run lint
 
-# 2. Jalankan 15 unit test (skor, 20 soal A-E, SHA-256 V2, hash router, anti-NaN, idle guard)
+# 2. Jalankan 19 unit test (skor, 20 soal A-E, SHA-256 V2, audit matematis, hash router, anti-NaN, idle guard)
 npm test
 
 # 3. Verifikasi kelengkapan build statis Web

@@ -296,6 +296,10 @@ function syncHeaderUi() {
   dom.headerUserName.textContent = displayName;
   dom.headerUserRole.textContent = roleLabel;
   dom.headerUserRole.classList.toggle("admin", isAdmin);
+  if (dom.desktopPopoverName) dom.desktopPopoverName.textContent = displayName;
+  if (dom.desktopPopoverEmail) {
+    dom.desktopPopoverEmail.textContent = email || roleLabel;
+  }
   dom.navAdminDesktop.classList.toggle("hidden", !isAdmin);
   dom.navAdminMobile.classList.toggle("hidden", !isAdmin);
 
@@ -687,10 +691,44 @@ function bindStaticEvents() {
     }, 160);
   });
 
+  const setDesktopAccountPopover = (open, { restoreFocus = false } = {}) => {
+    if (!dom.desktopAccountPopover || !dom.btnDesktopAccount) return;
+    const isOpen = Boolean(open);
+    dom.desktopAccountPopover.classList.toggle("hidden", !isOpen);
+    dom.btnDesktopAccount.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (!isOpen && restoreFocus) {
+      dom.btnDesktopAccount.focus();
+    }
+  };
+
+  dom.btnDesktopAccount?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const currentlyOpen = !dom.desktopAccountPopover?.classList.contains("hidden");
+    setDesktopAccountPopover(!currentlyOpen);
+  });
+
   document.addEventListener("click", (e) => {
     if (appState.adminFilterMenuOpen && !e.target.closest(".admin-filter-wrap")) {
       appState.adminFilterMenuOpen = false;
       if (appState.route === "admin") renderActivePage();
+    }
+    if (
+      dom.desktopAccountPopover &&
+      !dom.desktopAccountPopover.classList.contains("hidden") &&
+      !e.target.closest(".side-account-wrap")
+    ) {
+      setDesktopAccountPopover(false);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "Escape" &&
+      dom.desktopAccountPopover &&
+      !dom.desktopAccountPopover.classList.contains("hidden")
+    ) {
+      e.preventDefault();
+      setDesktopAccountPopover(false, { restoreFocus: true });
     }
   });
 
@@ -950,7 +988,10 @@ function bindStaticEvents() {
     }
   });
 
-  dom.btnLogout?.addEventListener("click", sessionCtrl.requestLogoutConfirmation);
+  dom.btnLogout?.addEventListener("click", () => {
+    setDesktopAccountPopover(false);
+    sessionCtrl.requestLogoutConfirmation();
+  });
 
   dom.btnIdleStay?.addEventListener("click", () => {
     sessionCtrl.resetIdleActivityTimer(true);
@@ -984,7 +1025,10 @@ function bindStaticEvents() {
   });
 
   document.querySelectorAll("[data-route]").forEach((btn) => {
-    btn.addEventListener("click", () => navigateTo(btn.dataset.route));
+    btn.addEventListener("click", () => {
+      setDesktopAccountPopover(false);
+      navigateTo(btn.dataset.route);
+    });
   });
 
   dom.appShell.addEventListener("click", handleAppClick);
@@ -1024,7 +1068,10 @@ function bindStaticEvents() {
     closeAccessibleModal(dom.aboutModal);
   };
   dom.btnAuthAbout?.addEventListener("click", openAboutModal);
-  dom.btnTopbarAbout?.addEventListener("click", openAboutModal);
+  dom.btnTopbarAbout?.addEventListener("click", () => {
+    setDesktopAccountPopover(false);
+    openAboutModal();
+  });
   dom.btnCloseAboutModal?.addEventListener("click", closeAboutModal);
   dom.btnAboutOk?.addEventListener("click", closeAboutModal);
   dom.aboutModal?.addEventListener("click", (e) => {
@@ -1097,7 +1144,10 @@ function bindStaticEvents() {
     }
   };
   dom.btnAuthPrivacy?.addEventListener("click", openPrivacyModal);
-  dom.btnTopbarPrivacy?.addEventListener("click", openPrivacyModal);
+  dom.btnTopbarPrivacy?.addEventListener("click", () => {
+    setDesktopAccountPopover(false);
+    openPrivacyModal();
+  });
   dom.btnClosePrivacyModal?.addEventListener("click", closePrivacyModal);
   dom.btnPrivacyOk?.addEventListener("click", closePrivacyModal);
   dom.btnExportMyData?.addEventListener("click", exportPersonalDataJson);
@@ -1141,6 +1191,8 @@ function bindStaticEvents() {
     const nextMobile = Boolean(evt.matches);
     if (!nextMobile) {
       sessionCtrl.closeMobileAccountSheet({ restoreFocus: false });
+    } else {
+      setDesktopAccountPopover(false);
     }
     if (appState.isMobileViewport !== nextMobile) {
       appState.isMobileViewport = nextMobile;

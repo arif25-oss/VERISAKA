@@ -14,7 +14,7 @@
 
 .result-side-col {
   position: sticky;
-  top: 76px;
+  top: 24px;
   min-width: 0;
 }
 
@@ -33,10 +33,32 @@
 
 @media (max-width: 640px) {
   .result-score-hero {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    text-align: center;
-    padding: 18px 16px;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    justify-items: start;
+    text-align: left;
+    padding: 16px;
+  }
+
+  .result-score-hero .score-ring-wrap,
+  .result-score-hero .score-ring-svg {
+    width: 88px;
+    height: 88px;
+  }
+
+  .result-score-hero .score-ring-track,
+  .result-score-hero .score-ring-progress {
+    stroke-width: 11;
+  }
+
+  .result-score-hero .score-ring-value {
+    font-size: 1.35rem;
+  }
+
+  .result-score-hero .score-ring-unit {
+    font-size: 0.66rem;
+    margin-top: 1px;
   }
 }
 
@@ -119,7 +141,7 @@
 
 @media (max-width: 640px) {
   .compliance-summary {
-    justify-content: center;
+    justify-content: flex-start;
   }
 }
 
@@ -330,7 +352,7 @@
 
 @media (max-width: 640px) {
   .result-seal-inline {
-    align-self: center;
+    align-self: flex-start;
     min-height: 44px;
     padding: 6px 12px;
   }

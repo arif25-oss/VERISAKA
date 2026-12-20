@@ -22,22 +22,29 @@ import {
 } from "../dom-utils.js";
 
 /**
- * Merender daftar chip bobot opsi jawaban (kunci & skor) secara ringkas dan
- * rapi untuk ditampilkan di bawah setiap butir soal pada Bank Soal Admin.
+ * Merender ringkasan bobot opsi jawaban (kunci & skor) sebagai baris metadata
+ * datar bertabular dengan pemisah titik tengah agar cepat dipindai tanpa kotak berulang.
  */
 function buildQuestionOptionChips(qOptions) {
+  const children = [];
+  qOptions.forEach((o, idx) => {
+    if (idx > 0) {
+      children.push(el("span", { className: "meta-sep", "aria-hidden": "true" }, "·"));
+    }
+    const shortKey = String(o.key || o.label || "").trim().slice(0, 14);
+    children.push(
+      el(
+        "span",
+        { className: "q-opt-chip tabular", title: `${o.label} (Skor ${o.score})` },
+        el("span", { className: "q-opt-chip-key" }, `${shortKey}:`),
+        el("span", { className: "q-opt-chip-score" }, String(o.score))
+      )
+    );
+  });
   return el(
     "div",
     { className: "q-options-chips", "aria-label": `Daftar ${qOptions.length} opsi jawaban` },
-    qOptions.map((o) => {
-      const shortKey = String(o.key || o.label || "").trim().slice(0, 14);
-      return el(
-        "span",
-        { className: "q-opt-chip tabular", title: `${o.label} (Skor ${o.score})` },
-        el("span", { className: "q-opt-chip-key" }, shortKey),
-        el("span", { className: "q-opt-chip-score" }, String(o.score))
-      );
-    })
+    ...children
   );
 }
 

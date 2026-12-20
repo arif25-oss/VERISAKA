@@ -337,7 +337,7 @@
   word-break: break-all;
 }
 
-/* Auth Mobile & Tablet (<= 1023px) — Topbar Ringkas + Form Fokus Above the Fold */
+/* Auth Mobile & Tablet (<= 1023px) — Topbar Ringkas + Form Fokus + Footer Alur Normal */
 @media (max-width: 1023px) {
   .auth-split-layout {
     display: flex;
@@ -346,23 +346,21 @@
   }
 
   .auth-brand-rail {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 64px 10px 16px;
-    min-height: 54px;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    gap: 10px;
+    display: contents;
   }
 
   .auth-brand-lockup {
+    order: 1;
     flex-direction: row;
     align-items: center;
     gap: 10px;
+    padding: 10px 64px 10px 16px;
+    min-height: 54px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
   }
 
-  .auth-brand-rail .shield-emblem {
+  .auth-brand-lockup .shield-emblem {
     width: 32px;
     height: 32px;
   }
@@ -380,25 +378,23 @@
     display: none;
   }
 
-  .auth-brand-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: center;
-    padding: 8px 16px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg);
-    border-top: 1px solid var(--border-subtle);
-    margin: 0;
-    z-index: 10;
-  }
-
   .auth-form-stage {
+    order: 2;
     flex: 1;
     justify-content: flex-start;
-    padding: 20px 16px 76px;
+    padding: 20px 16px 12px;
     position: static;
+  }
+
+  .auth-brand-footer {
+    order: 3;
+    position: static;
+    display: flex;
+    justify-content: center;
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    background: transparent;
+    border-top: none;
+    margin: 0;
   }
 
   .auth-topbar-tools {
@@ -510,60 +506,46 @@
 .rail-link.active {
   background: var(--primary-container);
   color: var(--on-primary-container);
-  border-color: color-mix(in srgb, var(--quiz-accent) 26%, var(--border));
-}
-
-.rail-link.active::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--quiz-accent);
+  border-color: color-mix(in srgb, var(--quiz-accent) 22%, transparent);
 }
 
 .side-rail-footer {
   padding: 12px;
   border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   flex-shrink: 0;
 }
 
-.side-rail-utilities {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.side-util-btn {
-  width: 100%;
-  justify-content: center;
-  min-height: 34px;
-  padding: 5px 8px;
-  font-size: 0.76rem;
-  background: var(--surface-subtle);
-}
-
-.side-util-btn:hover {
-  background: var(--surface-hover);
-}
-
-.side-privacy-btn {
-  grid-column: 1 / -1;
+.side-account-wrap {
+  position: relative;
 }
 
 .side-user-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 8px 8px 10px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.side-user-trigger:hover,
+.side-user-trigger[aria-expanded="true"] {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+}
+
+.side-user-trigger:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .desktop-user-avatar {
@@ -572,7 +554,7 @@
   border-radius: var(--radius-sm);
   background: var(--primary-container);
   color: var(--on-primary-container);
-  border: 1px solid color-mix(in srgb, var(--quiz-accent) 30%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--quiz-accent) 28%, var(--border));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -599,19 +581,186 @@
   white-space: nowrap;
 }
 
-.side-logout-btn {
-  width: 32px;
-  height: 32px;
+.side-user-chevron {
+  width: 15px;
+  height: 15px;
+  color: var(--text-secondary);
   flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.side-user-trigger[aria-expanded="true"] .side-user-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+/* Menu Pop-up Profil & Tampilan Desktop */
+.side-account-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: popoverUp 0.14s var(--ease-out) both;
+}
+
+@keyframes popoverUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.side-popover-head {
+  padding: 6px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.side-popover-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-popover-email {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-popover-section {
+  padding: 6px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.side-popover-label {
+  padding: 0 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--text-secondary);
 }
 
-.side-logout-btn:hover {
-  background: var(--rose-bg);
+.side-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.side-theme-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 40px;
+  padding: 4px 2px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.side-theme-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.side-theme-btn:hover {
+  color: var(--text-primary);
+}
+
+.side-theme-btn.active {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--border);
+}
+
+.side-popover-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 2px 0;
+}
+
+.side-popover-item {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.81rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.side-popover-item svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.side-popover-item:hover {
+  background: var(--surface-subtle);
+}
+
+.side-popover-item.danger {
   color: var(--rose-text);
 }
 
-/* Kolom Utama Kanan Desktop + Topbar Breadcrumb */
+.side-popover-item.danger svg {
+  color: var(--rose);
+}
+
+.side-popover-item.danger:hover {
+  background: var(--rose-bg);
+}
+
+/* Kolom Utama Kanan Desktop + Topbar (Khusus Mobile <= 1023px) */
 .app-main-col {
   flex: 1;
   min-width: 0;
@@ -625,6 +774,12 @@
   z-index: 20;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 1024px) {
+  .topbar {
+    display: none;
+  }
 }
 
 .topbar-inner {
@@ -716,7 +871,7 @@
   width: 100%;
   max-width: 1160px;
   margin: 0 auto;
-  padding: 28px 32px 56px;
+  padding: 32px 36px 56px;
 }
 
 .page-section:not(.hidden) {

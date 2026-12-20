@@ -7,7 +7,7 @@
     "dev": "node server.mjs",
     "start": "node server.mjs",
     "lint": "node -e \"const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');const scan=(dir)=>fs.existsSync(dir)?fs.readdirSync(dir,{recursive:true}).filter(f=>f.endsWith('.js')).map(f=>path.join(dir,f)):[];const files=['server.mjs',...scan('web'),...scan('tests')];for(const f of files){execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('Syntax OK:',files.length,'files');\"",
-    "build": "npm run lint && node -e \"const fs=require('node:fs');for(const f of ['server.mjs','web/index.html','web/app.js','web/style.css','web/manifest.json']){if(!fs.existsSync(f)){console.error('Missing required file:',f);process.exit(1);}}console.log('Build verification passed.');\"",
+    "build": "npm run lint && node -e \"const fs=require('node:fs');for(const f of ['server.mjs','web/index.html','web/app.js','web/styles/tokens.css','web/styles/layout.css','web/manifest.json']){if(!fs.existsSync(f)){console.error('Missing required file:',f);process.exit(1);}}console.log('Build verification passed.');\"",
     "test": "node --test tests/data-scoring.test.js",
     "test:rules": "node --test tests/firestore.rules.test.js"
   }

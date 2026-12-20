@@ -1,8 +1,0 @@
-/* ==========================================================================
-   VERISAKA Web Murni — Entry Stylesheet Modular (Swiss Utilitarian Modern)
-   ========================================================================== */
-@import url("./styles/tokens.css?v=20261217b");
-@import url("./styles/base.css?v=20261217b");
-@import url("./styles/layout.css?v=20261217b");
-@import url("./styles/views.css?v=20261217b");
-@import url("./styles/print.css?v=20261217b");

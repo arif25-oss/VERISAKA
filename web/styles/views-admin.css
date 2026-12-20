@@ -15,22 +15,30 @@
   min-width: 280px;
 }
 
-/* 4 Kartu Ringkasan KPI Admin */
+/* Strip Metrik Ringkasan Organisasi Bersekat Garis Tipis (Selaras Beranda) */
 .admin-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
 }
 
 .admin-kpi-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+}
+
+.admin-kpi-card:last-child {
+  border-right: none;
 }
 
 .admin-kpi-sub {
@@ -491,24 +499,25 @@
   margin-top: 6px;
 }
 
-/* Ringkasan Opsi Jawaban Rapi pada Bank Soal (Desktop & Mobile) */
+/* Ringkasan Bobot Opsi Jawaban Datar Tanpa Kotak pada Bank Soal (Desktop & Mobile) */
 .q-options-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  gap: 3px 7px;
   margin-top: 6px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .q-opt-chip {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  font-size: 0.73rem;
-  line-height: 1.35;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
 .q-opt-chip-key {
@@ -518,7 +527,7 @@
 
 .q-opt-chip-score {
   font-weight: 700;
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 /* Kartu Manajemen Soal (Mobile / Tablet <= 1023px) */
