@@ -7,6 +7,7 @@ import { isValidDocId, sanitizeText } from "../data-scoring.js";
 
 const DRAFT_KEY_PREFIX = "verisaka_draft_";
 const SESSION_ACTIVITY_KEY_PREFIX = "verisaka_activity_";
+const SUBMIT_COOLDOWN_KEY_PREFIX = "verisaka_submit_";
 
 /** Memetakan string hash URL menjadi deskriptor rute aplikasi yang aman. */
 export function parseHashRoute(rawHash) {
@@ -234,4 +235,63 @@ export function evaluatePersistedIdleState(
     warning
   };
 }
+
+/**
+ * Membaca timestamp pengiriman penilaian terakhir per UID dari sessionStorage
+ * untuk menegakkan jeda anti-kirim ganda tanpa menyimpan PII.
+ */
+export function loadLastSubmitTimestamp(uid, nowMs = Date.now(), storage = getDefaultSessionStorage()) {
+  if (!uid || !isValidDocId(uid) || !storage) return 0;
+  try {
+    const raw = storage.getItem(`${SUBMIT_COOLDOWN_KEY_PREFIX}${uid}`);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? Math.floor(nowMs) : Date.now();
+    return Math.min(Math.floor(parsed), safeNow);
+  } catch {
+    return 0;
+  }
+}
+
+/** Menyimpan timestamp pengiriman penilaian terakhir (epoch ms) ke sessionStorage. */
+export function saveLastSubmitTimestamp(uid, timestampMs = Date.now(), storage = getDefaultSessionStorage()) {
+  if (!uid || !isValidDocId(uid) || !storage) return;
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return;
+  try {
+    storage.setItem(`${SUBMIT_COOLDOWN_KEY_PREFIX}${uid}`, String(Math.floor(timestampMs)));
+  } catch {
+    /* Abaikan bila sessionStorage dibatasi */
+  }
+}
+
+/** Menghitung sisa waktu jeda (ms) antar pengiriman penilaian di sisi klien. */
+export function getRemainingSubmitCooldownMs(lastSubmittedAt, nowMs = Date.now(), cooldownMs = 30_000) {
+  if (!Number.isFinite(lastSubmittedAt) || lastSubmittedAt <= 0) return 0;
+  if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) return 0;
+  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? Math.floor(nowMs) : Date.now();
+  const elapsed = safeNow - Math.floor(lastSubmittedAt);
+  if (elapsed < 0) return 0;
+  return Math.max(0, Math.floor(cooldownMs) - elapsed);
+}
+
+/**
+ * Menggabungkan daftar penilaian terbaru (live snapshot) dan halaman lama (pagination kursor)
+ * tanpa duplikasi ID dokumen dengan mempertahankan urutan terbaru ke terlama.
+ */
+export function mergeUniqueAssessments(primaryItems = [], olderItems = []) {
+  const seen = new Set();
+  const merged = [];
+  for (const list of [primaryItems, olderItems]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const id = String(item?.id || "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 

@@ -383,6 +383,8 @@ async function handleAppClick(event) {
     firestoreCtrl.subscribeQuestions();
   } else if (action === "retry-admin-recap") {
     firestoreCtrl.subscribeAdminRecap();
+  } else if (action === "load-more-admin-recap") {
+    await firestoreCtrl.loadMoreAdminRecap();
   } else if (action === "retry-admin-users") {
     firestoreCtrl.subscribeAdminUsers();
   } else if (action === "toggle-admin-filter") {
@@ -567,10 +569,17 @@ async function handleAppClick(event) {
       onConfirm: async () => {
         try {
           await deleteDoc(doc(db, "assessments", id));
+          runtimeState.adminRecapExtraDocs = (runtimeState.adminRecapExtraDocs || []).filter(
+            (item) => item.id !== id
+          );
+          appState.adminAssessments = (appState.adminAssessments || []).filter(
+            (item) => item.id !== id
+          );
           if (appState.activeAssessment?.id === id) {
             appState.activeAssessment = null;
             appState.activeAssessmentIntegrity = null;
           }
+          renderActivePage();
           showToast("Riwayat penilaian berhasil dihapus.");
         } catch (err) {
           showToast(translateFirebaseError(err));
@@ -592,6 +601,20 @@ function bindStaticEvents() {
   );
   initNetworkBanner(dom.offlineBanner, (online) => {
     showToast(online ? "Koneksi internet tersambung kembali." : "Anda sedang dalam mode offline.");
+  });
+
+  // Skip-link keyboard adaptif: selalu fokus ke layar aktif (Masuk, Verifikasi, atau Konten Utama)
+  dom.skipToContent?.addEventListener("click", (e) => {
+    e.preventDefault();
+    let targetEl = document.getElementById("main-content");
+    if (dom.authView && !dom.authView.classList.contains("hidden")) {
+      targetEl = dom.authView;
+    } else if (dom.verifyEmailView && !dom.verifyEmailView.classList.contains("hidden")) {
+      targetEl = dom.verifyEmailView;
+    }
+    if (targetEl && typeof targetEl.focus === "function") {
+      targetEl.focus({ preventScroll: false });
+    }
   });
 
   dom.tabLogin.addEventListener("click", () => setAuthMode("login"));
@@ -1008,6 +1031,80 @@ function bindStaticEvents() {
     if (e.target === dom.aboutModal) closeAboutModal();
   });
 
+  const openPrivacyModal = () => {
+    const canExport = Boolean(appState.user && isUserEmailVerified(appState.user));
+    dom.btnExportMyData?.classList.toggle("hidden", !canExport);
+    openAccessibleModal(dom.privacyModal, {
+      initialFocusEl: canExport ? dom.btnExportMyData : dom.btnPrivacyOk,
+      onEscape: closePrivacyModal
+    });
+  };
+  const closePrivacyModal = () => {
+    closeAccessibleModal(dom.privacyModal);
+  };
+  const exportPersonalDataJson = () => {
+    if (!appState.user || !isUserEmailVerified(appState.user)) return;
+    const toIsoOrNull = (ts) => {
+      if (!ts) return null;
+      try {
+        const d = typeof ts?.toDate === "function" ? ts.toDate() : new Date(ts);
+        return Number.isNaN(d.getTime()) ? null : d.toISOString();
+      } catch {
+        return null;
+      }
+    };
+    const payload = {
+      application: "VERISAKA",
+      exportedAt: new Date().toISOString(),
+      profile: {
+        userId: appState.user.uid,
+        nama: appState.profile?.nama || appState.user.displayName || "",
+        email: appState.profile?.email || appState.user.email || "",
+        role: appState.profile?.role || "pengguna",
+        createdAt: toIsoOrNull(appState.profile?.createdAt),
+        updatedAt: toIsoOrNull(appState.profile?.updatedAt)
+      },
+      assessmentsCount: (appState.history || []).length,
+      assessments: (appState.history || []).map((item) => ({
+        id: item.id,
+        skorTotal: item.skorTotal,
+        tingkat: item.tingkat,
+        skorDomain: item.skorDomain || {},
+        integrityHash: item.integrityHash || "",
+        sealedAtMillis: item.sealedAtMillis || null,
+        createdAt: toIsoOrNull(item.createdAt),
+        answers: Array.isArray(item.answers) ? item.answers : []
+      }))
+    };
+
+    try {
+      const jsonBlob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json;charset=utf-8"
+      });
+      const url = URL.createObjectURL(jsonBlob);
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const uidShort = String(appState.user.uid || "user").slice(0, 8);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `verisaka-data-${uidShort}-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Salinan data pribadi (JSON) berhasil diunduh.");
+    } catch {
+      showToast("Gagal membuat berkas ekspor JSON pada peramban ini.");
+    }
+  };
+  dom.btnAuthPrivacy?.addEventListener("click", openPrivacyModal);
+  dom.btnTopbarPrivacy?.addEventListener("click", openPrivacyModal);
+  dom.btnClosePrivacyModal?.addEventListener("click", closePrivacyModal);
+  dom.btnPrivacyOk?.addEventListener("click", closePrivacyModal);
+  dom.btnExportMyData?.addEventListener("click", exportPersonalDataJson);
+  dom.privacyModal?.addEventListener("click", (e) => {
+    if (e.target === dom.privacyModal) closePrivacyModal();
+  });
+
   dom.btnMobileAccount?.addEventListener("click", sessionCtrl.openMobileAccountSheet);
   dom.btnCloseMobileSheet?.addEventListener("click", () => sessionCtrl.closeMobileAccountSheet());
   dom.mobileAccountSheet?.addEventListener("click", (e) => {
@@ -1016,6 +1113,10 @@ function bindStaticEvents() {
   dom.btnSheetAbout?.addEventListener("click", () => {
     sessionCtrl.closeMobileAccountSheet({ restoreFocus: false });
     openAboutModal();
+  });
+  dom.btnSheetPrivacy?.addEventListener("click", () => {
+    sessionCtrl.closeMobileAccountSheet({ restoreFocus: false });
+    openPrivacyModal();
   });
   dom.btnSheetLogout?.addEventListener("click", () => {
     sessionCtrl.closeMobileAccountSheet({ restoreFocus: false });

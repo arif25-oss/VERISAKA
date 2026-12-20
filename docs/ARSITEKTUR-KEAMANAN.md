@@ -26,9 +26,9 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
 | **Kriptografi Browser** | Web Crypto API (`crypto.subtle`) | Perhitungan digest SHA-256 kanonis `VERISAKA-SHA256-V2` secara native di browser. |
 | **Pertukaran & Penyimpanan Data** | JSON, Document NoSQL (Cloud Firestore), `sessionStorage`, `localStorage` | Dokumen koleksi `users`, `questions`, `assessments`; sesi auth (`browserSessionPersistence`), auto-draft & timestamp idle per UID (`sessionStorage`); preferensi tema (`localStorage`). |
 | **Autentikasi & Atestasi** | Firebase Auth (`initializeAuth` + `browserSessionPersistence`, JWT ID Token, OAuth 2.0 Google) + Firebase App Check (reCAPTCHA Enterprise) | Verifikasi identitas pengguna (`email_verified == true`), sesi terikat tab (auto-logout saat browser ditutup), dan atestasi permintaan klien anti-bot. |
-| **Otorisasi Server-Side** | Firestore Security Rules v2 (CEL — *Common Expression Language*) | Kontrol akses *default-deny*, isolasi PII, validasi menyeluruh seluruh pilar & 20 butir jawaban, serta *immutability* hasil audit. |
-| **Server Lokal & Pengujian** | Node.js v20+ (`server.mjs`, `tests/`, `node:test`, `@firebase/rules-unit-testing`) | Server pengembang lokal ber-header keamanan, 15 unit test logika (`tests/data-scoring.test.js`), dan 5 kelompok uji emulator Firestore (`tests/firestore.rules.test.js`) terisolasi di luar `web/`. |
-| **CI/CD Publikasi** | YAML (`.github/workflows/deploy-web.yml`) | Publikasi otomatis folder `web/` ke GitHub Pages dengan izin *least-privilege*. |
+| **Otorisasi Server-Side** | Firestore Security Rules v2 (CEL — *Common Expression Language*) | Kontrol akses *default-deny*, isolasi PII, validasi menyeluruh seluruh pilar & seluruh butir jawaban (indeks 0..49), jendela waktu segel ketat (-10m..+5m), serta *immutability* hasil audit. |
+| **Server Lokal & Pengujian** | Node.js v20+ (`server.mjs`, `tests/`, `node:test`, `@firebase/rules-unit-testing`) | Server pengembang lokal ber-header keamanan, 19 unit test logika (`tests/data-scoring.test.js`), dan 5 kelompok uji emulator Firestore (`tests/firestore.rules.test.js`) terisolasi di luar `web/`. |
+| **CI/CD Publikasi** | YAML (`.github/workflows/deploy-web.yml`) | Gerbang kualitas wajib (`npm run build` + `npm test`) sebelum publikasi otomatis folder `web/` ke GitHub Pages dengan izin *least-privilege*. |
 
 ---
 
@@ -75,8 +75,9 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
                                         • computeAssessment(): hitung skor per domain & total
                                         • computeAssessmentIntegrityHash(): hitung digest SHA-256 V2
                                           atas payload kanonis + sealedAtMillis
-                                        • addDoc(assessments): divalidasi oleh firestore.rules
-                                          (wajib hash 64-hex, rentang skor, konsistensi tingkat)
+                                        • setDoc(doc(collection(db, "assessments")), payload):
+                                          divalidasi oleh firestore.rules (wajib hash 64-hex,
+                                          rentang skor, seluruh butir jawaban, & konsistensi tingkat)
                                         • Hapus draft di sessionStorage
                                               │
                                               ▼
@@ -105,11 +106,11 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
 6. **Persistensi Sesi Tab (`browserSessionPersistence`) & Penjaga Sesi Idle 15 Menit Lintas Refresh:** `web/firebase-config.js` menginisialisasi Firebase Auth dengan `browserSessionPersistence` sehingga menutup tab atau browser Chrome secara otomatis mengakhiri sesi Pengguna maupun Admin. Selama tab terbuka, sistem memaksa keluar otomatis setelah 15 menit tanpa aktivitas (peringatan hitung mundur menit ke-14) dan menyimpan *timestamp* aktivitas terakhir di `sessionStorage` sehingga *refresh* halaman (`F5`) tidak me-reset timer dan langsung memaksa keluar bila batas 15 menit telah terlewati.
 
 ### B. Integritas (*Integrity*)
-1. **Penyegelan Kriptografi `VERISAKA-SHA256-V2`:**
-   - Saat hasil penilaian dibuat, browser membangun string payload kanonis:
-     `VERISAKA-SHA256-V2|uid=<userId>|nama=<userNama>|sealedAt=<sealedAtMillis>|total=<skorTotal>|tingkat=<tingkat>|domains=<urut>|answers=<urut_lengkap>`
+1. **Penyegelan Kriptografi `VERISAKA-SHA256-V2` & Verifikasi Matematis Ganda:**
+   - Saat hasil penilaian dibuat, browser membangun string payload kanonis dipisahkan baris baru (`\n`):
+     `VERISAKA-SHA256-V2\nuid=<userId>\nnama=<userNama>\nsealedAt=<sealedAtMillis>\nskor=<skorTotal>\ntingkat=<tingkat>\ndomains=<urut>\nanswers=<urut_lengkap>`
    - Digest dihitung menggunakan `crypto.subtle.digest("SHA-256", bytes)` menghasilkan 64 karakter heksadesimal huruf kecil.
-   - Saat halaman hasil dibuka, hash dihitung ulang dan dibandingkan dengan `integrityHash` tersimpan secara *constant-time* (XOR tiap karakter) untuk mendeteksi perubahan sekecil apa pun pada skor, nama, waktu segel, maupun teks rekomendasi.
+   - Saat halaman hasil dibuka, hash dihitung ulang dan dibandingkan dengan `integrityHash` tersimpan secara *constant-time* (XOR tiap karakter) **sekaligus** diaudit konsistensi matematisnya (`verifyAssessmentMathConsistency`: rata-rata skor tiap jawaban ↔ skor 5 pilar ↔ skor total ↔ kategori tingkat) untuk mendeteksi manipulasi nilai sekecil apa pun.
 2. **Audit Trail *Immutable* & Validasi Menyeluruh di Server (`firestore.rules`):**
    - Koleksi `assessments` menerapkan `allow update: if false;` — bahkan akun **Admin sekalipun tidak dapat mengubah** skor atau jawaban setelah penilaian disegel.
    - Aturan `isValidAssessment()` memverifikasi kesesuaian matematis kategori tingkat (`< 40` Rendah, `40–69.9` Sedang, `>= 70` Tinggi), validasi **seluruh pilar** `skorDomain` (`isValidDomainScores`, maks 10 pilar, masing-masing `0..100`), validasi **seluruh 20 butir jawaban standar** (`isValidAnswersList`, struktur & rentang skor ketat), format `integrityHash` (`^[a-f0-9]{64}$`), dan keabsahan `sealedAtMillis` (maksimal +5 menit dari `request.time`).
@@ -124,9 +125,9 @@ Dokumen teknis ini disusun sebagai **referensi faktual** untuk penyusunan lapora
 
 ### C. Ketersediaan (*Availability*)
 1. **Atestasi Anti-Bot (Firebase App Check — Fraud Defense):**
-   - `web/firebase-config.js` mengaktifkan `initializeAppCheck` dengan `ReCaptchaEnterpriseProvider` dan `isTokenAutoRefreshEnabled: true` menggunakan Web App ID dan API Key terpisah dari Android.
-   - Widget reCAPTCHA Enterprise bekerja di latar belakang (*invisible*) tanpa mengganggu antarmuka pengguna; pengiriman token terverifikasi telah dikonfirmasi langsung pada grafik **Firebase Console → App Check → Authentication** (meningkat dari `0` menjadi `5` *Verified requests* pasca publikasi ke GitHub Pages).
-2. **Pembatasan Kuota Kueri:** Seluruh *listener* Firestore menerapkan batas eksplisit (`limit(50)` untuk bank soal & riwayat pengguna, `limit(100)` untuk rekap Admin, `limit(200)` untuk direktori akun) agar mencegah lonjakan pembacaan tak terbatas.
+   - `web/firebase-config.js` mengaktifkan `initializeAppCheck` dengan `ReCaptchaEnterpriseProvider` dan `isTokenAutoRefreshEnabled: true` menggunakan Web App ID dan API Key terpisah dari Android (serta pembatasan HTTP Referrer & 25 API Firebase di Google Cloud Console).
+   - Widget reCAPTCHA Enterprise bekerja di latar belakang (*invisible*) tanpa mengganggu antarmuka pengguna; **Cloud Firestore** telah beroperasi pada mode **Enforced** di Firebase App Check (sedangkan **Authentication** berada pada mode Monitoring).
+2. **Pembatasan Kuota Kueri & Pagination Admin:** Seluruh kueri dan *listener* Firestore menerapkan batas eksplisit (`limit(50)` untuk bank soal & riwayat pengguna termasuk aksi sinkronisasi Admin, `limit(100)` per halaman untuk rekap Admin dengan *pagination* kursor `startAfter()`, dan `limit(200)` untuk direktori akun) agar mencegah lonjakan pembacaan tak terbatas.
 3. **Ketahanan Jaringan & Batas Waktu:** Banner status *offline/online* real-time (`theme-network.js`), penyimpanan draft lokal saat jaringan putus, serta *timeout* 15 detik saat menyimpan penilaian agar antarmuka tidak pernah macet permanen.
 
 ---
@@ -166,11 +167,11 @@ Sebagai prinsip kejujuran akademis dalam evaluasi keamanan informasi, berikut ke
    - *Risiko Residu:* Pengguna yang memodifikasi skrip di DevTools sebelum menekan simpan secara teoritis dapat menyusun payload jawaban dengan skor buatan yang tetap valid secara skema dan memiliki hash SHA-256 yang cocok dengan payload buatan tersebut.
    - *Mitigasi Saat Ini:* `firestore.rules` tetap memaksa struktur lengkap, batas skor `0–100`, konsistensi `skorTotal`↔`tingkat`, *timestamp* segel valid, kepemilikan `uid`, dan melarang perubahan pasca-simpan (*immutable*).
    - *Rekomendasi Lanjutan:* Memindahkan kalkulasi skor dan penandatanganan HMAC/JWT ke **Cloud Functions / Cloud Run** pada tahap produksi tingkat organisasi.
-2. **Status App Check Saat Ini (`Monitoring` vs `Enforced`):**
-   - *Fakta:* Firebase App Check telah terintegrasi dan menghasilkan *Verified requests* nyata di konsol, namun masih berada pada mode **Monitoring** (belum *Enforced*) agar permintaan lama selama masa transisi tidak langsung diblokir.
-   - *Rekomendasi Lanjutan:* Mengaktifkan mode **Enforce** pada Cloud Firestore dan Authentication setelah persentase *Verified requests* stabil tinggi.
+2. **Status App Check Saat Ini (`Enforced` di Firestore, `Monitoring` di Auth):**
+   - *Fakta:* Firebase App Check telah **Enforced** pada **Cloud Firestore** sehingga permintaan database tanpa token reCAPTCHA Enterprise yang sah langsung ditolak di level server Google, sementara **Authentication** masih pada mode Monitoring.
+   - *Rekomendasi Lanjutan:* Mengaktifkan mode **Enforce** pada Authentication setelah seluruh alur login/reset sandi lintas browser dipastikan stabil 100%.
 3. **Header Keamanan HTTP di GitHub Pages:**
-   - *Fakta:* Header respons HTTP (`X-Content-Type-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`) hanya dikirim ketika aplikasi dijalankan lewat `server.mjs`. GitHub Pages tidak mendukung kustomisasi header respons HTTP, sehingga pada lingkungan GitHub Pages proteksi browser mengandalkan `<meta http-equiv="Content-Security-Policy">` dan `<meta name="referrer">`.
+   - *Fakta:* Header respons HTTP (`X-Content-Type-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, serta opsi `ENFORCE_FRAME_DENY=1` untuk `X-Frame-Options: DENY` & `frame-ancestors 'none'`) hanya dikirim ketika aplikasi dijalankan lewat `server.mjs`. GitHub Pages tidak mendukung kustomisasi header respons HTTP, sehingga pada lingkungan GitHub Pages proteksi browser mengandalkan `<meta http-equiv="Content-Security-Policy">`, `<meta name="referrer">`, dan penjaga *frame-busting* pra-render khusus domain produksi (`web/js/theme-init.js`).
    - *Rekomendasi Lanjutan:* Bila memerlukan kontrol penuh atas HTTP Security Headers di produksi, folder `web/` dapat di-deploy langsung ke **Firebase Hosting** atau **Cloudflare Pages** tanpa mengubah kode aplikasi.
 
 ---
@@ -181,6 +182,6 @@ Sebagai prinsip kejujuran akademis dalam evaluasi keamanan informasi, berikut ke
 | :--- | :--- | :--- |
 | **Pemeriksaan Sintaks (Linter)** | `npm run lint` | Memeriksa sintaks seluruh **26 berkas JavaScript** (`server.mjs`, seluruh modul `web/`, dan seluruh berkas uji `tests/`). |
 | **Verifikasi Build Statis** | `npm run build` | Memastikan kelengkapan linter + 5 berkas inti (`server.mjs`, `web/index.html`, `web/app.js`, `web/style.css`, `web/manifest.json`). |
-| **Unit Test Web (`node:test`)** | `npm test` | **15/15 uji lulus** pada `tests/data-scoring.test.js`: batas kematangan, validasi 20 soal A–E terhadap aturan `firestore.rules`, skor 100 Tinggi, rata-rata opsi kustom, pengelompokan rekomendasi, 4 aturan sandi, sanitasi/ID, penyegelan & deteksi *tampering* SHA-256 V2/V1/LEGACY, Hash Router + ketahanan *percent-encoding* rusak, penolakan `NaN`/`Infinity`, penolakan opsi *draft* tak resmi, serta persistensi & kedaluwarsa timer sesi idle lintas *refresh*. |
-| **Uji Aturan Firestore (Emulator)** | `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules` | **5 kelompok skenario keamanan** pada `tests/firestore.rules.test.js`: penolakan *unauthenticated*/*unverified*, isolasi PII & anti-eskalasi peran (`users`), kontrol CRUD Admin & batas 2–5 opsi (`questions`), kewajiban segel SHA-256 V2 & *immutability* (`assessments`), serta validasi ketat seluruh pilar `skorDomain` dan seluruh 20 butir jawaban standar. |
-| **Verifikasi App Check Live** | Pengamatan Firebase Console | Setelah publikasi ke GitHub Pages & login akun Google, metrik **App Check → Authentication** mencatat kenaikan *Verified requests* dari `0` menjadi `5` (membuktikan token reCAPTCHA Enterprise aktif terkirim di latar belakang). |
+| **Unit Test Web (`node:test`)** | `npm test` | **19/19 uji lulus** pada `tests/data-scoring.test.js`: batas kematangan, validasi 20 soal A–E terhadap aturan `firestore.rules`, skor 100 Tinggi, rata-rata opsi kustom, pengelompokan rekomendasi, 4 aturan sandi, sanitasi/ID, penyegelan & deteksi *tampering* SHA-256 V2/V1/LEGACY, audit konsistensi matematis (termasuk deteksi hash palsu), Hash Router + ketahanan *percent-encoding* rusak, penolakan `NaN`/`Infinity`, penolakan opsi *draft* tak resmi, jeda anti-submit ganda 30 detik, *pagination merge* Admin, serta persistensi & kedaluwarsa timer sesi idle lintas *refresh*. |
+| **Uji Aturan Firestore (Emulator)** | `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules` | **5 kelompok skenario keamanan** pada `tests/firestore.rules.test.js`: penolakan *unauthenticated*/*unverified*, isolasi PII & anti-eskalasi peran (`users`), kontrol CRUD Admin & batas 2–5 opsi (`questions`), kewajiban segel SHA-256 V2 + jendela anti-*backdate* `sealedAtMillis` & *immutability* (`assessments`), serta validasi ketat seluruh pilar `skorDomain` dan seluruh butir jawaban (termasuk indeks > 20). |
+| **Verifikasi App Check Live** | Pengamatan Firebase Console | **Cloud Firestore** telah beroperasi pada mode **Enforced** dengan token reCAPTCHA Enterprise terverifikasi di domain `arif25-oss.github.io` (API Key dibatasi ke domain resmi & 25 API Firebase). |

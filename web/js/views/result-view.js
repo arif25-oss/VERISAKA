@@ -101,12 +101,17 @@ function renderIntegritySealCard(assessment, integrityResult) {
     badgeClass = "badge-emerald";
     badgeLabel = "Terverifikasi Utuh";
     description =
-      "Seluruh skor, 5 domain, dan rincian jawaban cocok dengan sidik jari SHA-256 saat laporan diterbitkan.";
+      "Seluruh skor, 5 domain, dan rincian jawaban cocok dengan sidik jari SHA-256 serta lulus audit konsistensi matematis.";
   } else if (integrityResult.status === "TAMPERED") {
     badgeClass = "badge-rose";
-    badgeLabel = "Terdeteksi Perubahan Data";
-    description =
-      "Peringatan: sidik jari SHA-256 hasil hitung ulang tidak cocok dengan segel tersimpan. Isi laporan kemungkinan telah berubah.";
+    if (integrityResult.hashMatch && integrityResult.mathConsistent === false) {
+      badgeLabel = "Inkonsistensi Matematis";
+      description = `Peringatan: ${integrityResult.mathReason || "Skor total atau skor pilar tidak sesuai dengan rincian jawaban."} Laporan ini tidak dapat dipercaya meski sidik jari cocok.`;
+    } else {
+      badgeLabel = "Terdeteksi Perubahan Data";
+      description =
+        "Peringatan: sidik jari SHA-256 hasil hitung ulang tidak cocok dengan segel tersimpan. Isi laporan kemungkinan telah berubah.";
+    }
   }
 
   const displayHash = integrityResult.storedHash || integrityResult.computedHash || "";
@@ -153,7 +158,7 @@ function renderIntegritySealCard(assessment, integrityResult) {
       { className: "integrity-hash-box" },
       el("div", { className: "stat-label" }, "Sidik Jari Digital (SHA-256)"),
       el("code", { className: "mono integrity-digest" }, displayHash || "-"),
-      integrityResult.status === "TAMPERED" && integrityResult.computedHash
+      integrityResult.status === "TAMPERED" && !integrityResult.hashMatch && integrityResult.computedHash
         ? el(
             "div",
             { className: "mt-sm" },

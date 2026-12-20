@@ -36,10 +36,10 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
   - **Lupa Kata Sandi Anti-Enumerasi** dengan pesan netral dan jeda anti-spam 60 detik.
   - **Persistensi Sesi Tab (`browserSessionPersistence`) & Idle Session Guard 15 Menit Lintas Refresh:** menutup tab atau browser Chrome secara otomatis mengakhiri sesi Pengguna maupun Admin sehingga wajib masuk ulang; peringatan hitung mundur 60 detik muncul pada menit ke-14, dan *timestamp* aktivitas terakhir disimpan di `sessionStorage` (tanpa token/PII) sehingga *refresh* (`F5`) melanjutkan sisa waktu idle secara akurat dan langsung memaksa keluar bila sudah ≥ 15 menit (draft kuesioner di tab aktif tetap aman).
 - **Segel Integritas Kriptografi `VERISAKA-SHA256-V2` & Laporan PDF A4**
-  - Setiap hasil penilaian disegel menggunakan Web Crypto API (`crypto.subtle.digest("SHA-256")`) atas payload kanonis `VERISAKA-SHA256-V2` (mengikat `userId`, `userNama`, `sealedAtMillis`, `skorTotal`, `tingkat`, `skorDomain`, dan rincian jawaban lengkap) serta diverifikasi dengan pembandingan *constant-time*.
-  - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis *Saka Terlemah* & *Pilar Terkuat*, grafik batang 5 pilar (ambang 40% & 70%), rekomendasi perbaikan terkelompok untuk seluruh skor `< 100`, dan ekspor **PDF A4** melalui `@media print`.
+  - Setiap hasil penilaian disegel menggunakan Web Crypto API (`crypto.subtle.digest("SHA-256")`) atas payload kanonis `VERISAKA-SHA256-V2` (mengikat `userId`, `userNama`, `sealedAtMillis`, `skorTotal`, `tingkat`, `skorDomain`, dan rincian jawaban lengkap), diverifikasi dengan pembandingan *constant-time* **serta** audit konsistensi matematis (skor jawaban ↔ 5 pilar ↔ skor total ↔ kategori tingkat).
+  - Cincin skor kematangan (`0–39` Rendah, `40–69` Sedang, `70–100` Tinggi), analisis *Saka Terlemah* & *Pilar Terkuat*, grafik batang 5 pilar (ambang 40% & 70%), rekomendasi perbaikan terkelompok untuk seluruh skor `< 100`, ekspor **PDF A4** melalui `@media print`, serta **Modal Privasi & Ekspor Data Pribadi (JSON)**.
 - **Panel Administrator (`role == "admin"`)**
-  - Rekap penilaian lintas pengguna dengan pencarian & filter terpadu, direktori akun terdaftar, ekspor PDF A4 rekap seluruh audit, penghapusan riwayat penilaian, manajemen CRUD bank soal (Desktop & Mobile), serta tombol **Sinkronkan 20 Soal Baru** berbasis transaksi `writeBatch`.
+  - Rekap penilaian lintas pengguna dengan pencarian, filter terpadu, dan *pagination* berbasis kursor (**Muat Lebih Banyak**), direktori akun terdaftar, ekspor PDF A4 rekap seluruh audit, penghapusan riwayat penilaian, manajemen CRUD bank soal (Desktop & Mobile), serta tombol **Sinkronkan 20 Soal Baru** berbasis transaksi `writeBatch`.
 - **Desain Arsitektural Flat — VERISAKA Emerald**
   - Permukaan datar (*flat*) berbingkai `1px` tegas tanpa bayangan kabur (`--shadow-card: none`): Mode Terang memakai kanvas `#f5f7f6`, permukaan kartu `#ffffff`, batas `#dce3e0`, dan aksen hijau **WCAG AA** `#047857` untuk teks aksen serta tombol utama berteks putih (`#059669` khusus elemen non-teks); Mode Gelap memakai kanvas `#0b0f13`, permukaan `#11171e`, batas `#222d38`, dan aksen `#34d399` (tombol solid `#047857`).
   - Tipografi *Plus Jakarta Sans* (`tabular-nums`) untuk antarmuka dan angka metrik/skor biasa, serta *JetBrains Mono* khusus untuk digest `SHA-256` dan ID laporan/verifikasi.
@@ -50,10 +50,10 @@ Repositori ini dilengkapi dokumentasi terverifikasi untuk kebutuhan pembacaan ma
 
 ## Ringkasan Keamanan Berlapis
 
-1. **Proteksi Klien (Browser):** *Content Security Policy* (CSP) ketat pada `web/index.html` dengan `connect-src` terbatas ke origin spesifik proyek Firebase & reCAPTCHA (tanpa wildcard luas `*.googleapis.com`/`*.firebaseio.com`), nol `innerHTML`/`outerHTML`, nol skrip *inline*, pengamanan *hash router* terhadap URL *percent-encoding* rusak, penolakan nilai skor `NaN`/`Infinity` serta opsi *draft* tak resmi, penjaga peran Admin sisi klien (*defense-in-depth*), serta `Referrer-Policy: strict-origin-when-cross-origin`.
-2. **Atestasi Aplikasi (Anti-Bot):** **Firebase App Check** terintegrasi dengan **Google Cloud Fraud Defense (reCAPTCHA Enterprise)** melalui `ReCaptchaEnterpriseProvider` (`isTokenAutoRefreshEnabled: true`) serta konfigurasi Web App terpisah dari Android. *(Catatan status aktual: aktif pada mode Monitoring dengan token terverifikasi tercatat pada konsol Firebase).*
-3. **Otorisasi & Integritas Basis Data (`firestore.rules`):** *Default-deny catch-all*, wajib `email_verified == true`, isolasi PII (`users/{uid}`), anti-eskalasi peran (*role* tidak dapat diubah sendiri), validasi menyeluruh atas **seluruh pilar** `skorDomain` (`isValidDomainScores`) dan **seluruh 20 butir jawaban standar** (`isValidAnswersList`), kewajiban segel `integrityHash` 64-hex + `sealedAtMillis`, serta koleksi `assessments` bersifat *immutable* (`allow update: if false`).
-4. **Server Lokal (`server.mjs`) & Isolasi Pengujian:** Menyajikan hanya folder `web/` (berkas uji berada terpisah di `tests/` sehingga tidak pernah terekspos ke publik) dengan proteksi *path traversal*, pemblokiran *dotfile* & *null byte*, pembatasan metode `GET`/`HEAD`, serta header `X-Content-Type-Options: nosniff`, `Permissions-Policy`, dan `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+1. **Proteksi Klien (Browser):** *Content Security Policy* (CSP) ketat pada `web/index.html` dengan `connect-src` terbatas ke origin spesifik proyek Firebase & reCAPTCHA (tanpa wildcard luas `*.googleapis.com`/`*.firebaseio.com`), nol `innerHTML`/`outerHTML`, nol skrip *inline*, penjaga anti-*Clickjacking* (*frame-busting*) pra-render khusus domain produksi, jeda anti-kirim beruntun, audit matematis ganda pada verifikasi SHA-256, pengamanan *hash router* terhadap URL *percent-encoding* rusak, penolakan nilai skor `NaN`/`Infinity` serta opsi *draft* tak resmi, penjaga peran Admin sisi klien (*defense-in-depth*), serta `Referrer-Policy: strict-origin-when-cross-origin`.
+2. **Atestasi Aplikasi (Anti-Bot):** **Firebase App Check** terintegrasi dengan **Google Cloud Fraud Defense (reCAPTCHA Enterprise)** melalui `ReCaptchaEnterpriseProvider` (`isTokenAutoRefreshEnabled: true`) serta konfigurasi Web App terpisah dari Android dan pembatasan HTTP Referrer di Google Cloud Credentials. *(Status aktual: **Cloud Firestore Enforced**, Authentication pada mode Monitoring).*
+3. **Otorisasi & Integritas Basis Data (`firestore.rules`):** *Default-deny catch-all*, wajib `email_verified == true`, isolasi PII (`users/{uid}`), anti-eskalasi peran (*role* tidak dapat diubah sendiri), validasi menyeluruh atas **seluruh pilar** `skorDomain` (`isValidDomainScores`) dan **seluruh butir jawaban** (`isValidAnswersList` hingga indeks maks), jendela waktu `sealedAtMillis` ketat anti-*backdate*, kewajiban segel `integrityHash` 64-hex, serta koleksi `assessments` bersifat *immutable* (`allow update: if false`).
+4. **Server Lokal (`server.mjs`) & Isolasi Pengujian:** Menyajikan hanya folder `web/` (berkas uji berada terpisah di `tests/` sehingga tidak pernah terekspos ke publik) dengan proteksi *path traversal*, pemblokiran *dotfile* & *null byte*, pembatasan metode `GET`/`HEAD`, serta header `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, dan dukungan `ENFORCE_FRAME_DENY=1`.
 
 ---
 
@@ -73,16 +73,16 @@ Repositori ini diaudit agar **tidak mengandung data sensitif atau rahasia server
 
 | Jalur | Peran Utama |
 | :--- | :--- |
-| `web/index.html` & `web/manifest.json` | Shell HTML5 semantik, kebijakan CSP ketat, banner offline, 7 modal aksesibel, dan manifest Web App. |
-| `web/style.css` & `web/styles/` | CSS modular: `tokens.css` (VERISAKA Emerald), `base.css`, `layout.css`, `views.css` (mengimpor `views-dashboard.css`, `views-questionnaire.css`, `views-result.css`, `views-admin.css`, `views-modals.css`), dan `print.css`. |
+| `web/index.html` & `web/manifest.json` | Shell HTML5 semantik (1 `<main>` aktif, skip-link adaptif), CSP ketat, muat CSS paralel 1-hop, banner offline, 8 modal aksesibel (termasuk Privasi & Ekspor JSON), dan manifest Web App. |
+| `web/style.css` & `web/styles/` | CSS modular (`tokens.css` VERISAKA Emerald WCAG AA, `base.css`, `layout.css`, `views-*.css`, `print.css`) yang dimuat paralel dari `web/index.html`. |
 | `web/firebase-config.js` | Inisialisasi Firebase Web SDK v11.6.0 (`initializeAuth` + `browserSessionPersistence`, Named Firestore DB, dan App Check reCAPTCHA Enterprise). |
-| `web/data-scoring.js`, `web/js/data/` & `web/js/core/` | Facade mesin hitung skor & validasi input yang memisahkan bank 20 soal A–E (`default-questions.js`) dan kriptografi `VERISAKA-SHA256-V2` (`integrity-crypto.js`). |
+| `web/data-scoring.js`, `web/js/data/` & `web/js/core/` | Facade mesin hitung skor & validasi input yang memisahkan bank 20 soal A–E (`default-questions.js`) dan kriptografi `VERISAKA-SHA256-V2` + audit matematis (`integrity-crypto.js`). |
 | `web/app.js` & `web/js/controllers/` | Orkestrator utama SPA (`app.js`) bersama 5 modul pengendali: `app-state.js`, `auth-ui.js`, `session-idle.js`, `firestore-assessment.js`, dan `admin-controller.js`. |
 | `web/ui-render.js` & `web/js/views/` | Perender tampilan DOM aman (`dashboard-view.js`, `questionnaire-view.js`, `result-view.js`, serta `admin-view.js` bersama `admin-recap-tab.js`, `admin-questions-tab.js`, `admin-print-sheet.js`). |
-| `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js` (router, draft & timestamp idle), `modal-focus.js`, `theme-init.js`, dan `theme-network.js`. |
-| `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan dan proteksi *path traversal*. |
-| `firestore.rules` | Aturan keamanan *server-side* Cloud Firestore (*default-deny*, validasi seluruh pilar & 20 butir jawaban). |
-| `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (15 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
+| `web/js/` | Utilitas modular: `dom-utils.js`, `draft-router.js` (router, draft, cooldown submit, pagination merge & timestamp idle), `modal-focus.js`, `theme-init.js` (tema & frame-busting domain produksi), dan `theme-network.js`. |
+| `server.mjs` | Server HTTP statis Node.js lokal (port 3000) dengan header keamanan, opsi `ENFORCE_FRAME_DENY=1`, dan proteksi *path traversal*. |
+| `firestore.rules` | Aturan keamanan *server-side* Cloud Firestore (*default-deny*, validasi seluruh pilar, seluruh butir jawaban 0..49, dan jendela timestamp segel ketat). |
+| `tests/` | Suite pengujian terisolasi di luar `web/`: `data-scoring.test.js` (19 uji unit), `firestore.rules.test.js` (5 kelompok uji aturan Firestore), dan `README.md`. |
 | `docs/` | Dokumentasi akademis terverifikasi: Panduan Arsitektur Visual & Bedah Kode (`PANDUAN-ARSITEKTUR-DAN-ALUR-KODE.md`), Laporan (`ARSITEKTUR-KEAMANAN.md`), dan Slide (`OUTLINE-LAPORAN-PPT.md`). |
 | Cabang `archive/android-native` *(Arsip)* | Cadangan utuh proyek Android native terdahulu pada cabang Git terpisah (tidak berada di cabang `main`). |
 
@@ -102,14 +102,14 @@ npm run lint
 # 3. Verifikasi kelengkapan build statis Web
 npm run build
 
-# 4. Jalankan 15 uji unit logika skor, 20 soal A-E, ketahanan router/draft/sesi idle, dan SHA-256 V2
+# 4. Jalankan 19 uji unit logika skor, 20 soal A-E, ketahanan router/draft/sesi idle, audit matematis & SHA-256 V2
 npm test
 ```
 
-Untuk menguji 5 kelompok aturan keamanan Firestore terhadap emulator lokal (membutuhkan Firebase CLI & Java):
+Untuk menguji 5 kelompok aturan keamanan Firestore terhadap emulator lokal (membutuhkan Firebase CLI, Java, dan `npm install --no-save @firebase/rules-unit-testing`):
 
 ```bash
 FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules
 ```
 
-Publikasi ke GitHub Pages berjalan otomatis setiap push ke cabang `main` yang menyentuh `web/**` melalui `.github/workflows/deploy-web.yml` (menggunakan izin *least-privilege* dan `persist-credentials: false`).
+Publikasi ke GitHub Pages berjalan otomatis setiap push ke cabang `main` yang menyentuh `web/**` melalui `.github/workflows/deploy-web.yml` (dengan gerbang wajib `npm run build` + `npm test`, izin *least-privilege*, dan `persist-credentials: false`).

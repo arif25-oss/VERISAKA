@@ -10,6 +10,8 @@
  *                   penyimpanan hasil penilaian serta saat membuka halaman Hasil.
  */
 
+import { SECURITY_DOMAINS } from "../data/default-questions.js";
+
 const INTEGRITY_PROTOCOL_HEADER_V1 = "VERISAKA-SHA256-V1";
 const INTEGRITY_PROTOCOL_HEADER_V2 = "VERISAKA-SHA256-V2";
 const HEX_64_REGEX = /^[a-f0-9]{64}$/;
@@ -197,28 +199,142 @@ function constantTimeHexEqual(a, b) {
 }
 
 /**
- * Memverifikasi keutuhan laporan penilaian dengan menghitung ulang SHA-256 (V2/V1)
- * dan membandingkannya secara constant-time terhadap `integrityHash` yang tersimpan.
+ * Mengaudit konsistensi matematis laporan secara independen: memverifikasi bahwa
+ * rata-rata skor butir jawaban cocok dengan `skorDomain`, rata-rata pilar cocok
+ * dengan `skorTotal`, dan kategori `tingkat` sesuai ambang (<40, 40–69.9, >=70).
+ * Menangkap manipulasi skor bahkan apabila penyerang menghitung ulang hash SHA-256 palsu.
+ */
+export function verifyAssessmentMathConsistency(assessment) {
+  const answers = assessment?.answers;
+  if (!Array.isArray(answers) || answers.length === 0) {
+    return {
+      consistent: false,
+      reason: "Rincian jawaban audit kosong atau tidak valid."
+    };
+  }
+
+  const storedDomains = assessment?.skorDomain;
+  if (!storedDomains || typeof storedDomains !== "object" || Array.isArray(storedDomains)) {
+    return {
+      consistent: false,
+      reason: "Data skor per pilar tidak ditemukan atau tidak valid."
+    };
+  }
+
+  for (const item of answers) {
+    const score = Number(item?.skor);
+    if (!Number.isFinite(score) || score < 0 || score > 100) {
+      return {
+        consistent: false,
+        reason: "Terdapat nilai skor butir jawaban di luar rentang sah (0–100)."
+      };
+    }
+  }
+
+  const expectedDomains = {};
+  for (const domain of SECURITY_DOMAINS) {
+    const items = answers.filter(
+      (a) =>
+        Number(a?.domainId) === domain.id ||
+        String(a?.domainNama || "").trim().toLowerCase() === domain.nama.toLowerCase()
+    );
+    if (items.length > 0) {
+      const avg = items.reduce((sum, item) => sum + Number(item.skor), 0) / items.length;
+      expectedDomains[domain.nama] = Math.round(avg * 10) / 10;
+    }
+  }
+
+  for (const item of answers) {
+    const domName = String(item?.domainNama || "").trim();
+    if (domName && !(domName in expectedDomains)) {
+      const sameDomain = answers.filter((a) => String(a?.domainNama || "").trim() === domName);
+      const avg = sameDomain.reduce((sum, a) => sum + Number(a.skor), 0) / sameDomain.length;
+      expectedDomains[domName] = Math.round(avg * 10) / 10;
+    }
+  }
+
+  const storedEntries = Object.entries(storedDomains);
+  const expectedKeys = Object.keys(expectedDomains);
+  if (storedEntries.length !== expectedKeys.length) {
+    return {
+      consistent: false,
+      reason: "Jumlah pilar pada ringkasan skor tidak cocok dengan pilar rincian jawaban."
+    };
+  }
+
+  for (const [key, rawVal] of storedEntries) {
+    const cleanKey = String(key).trim();
+    const numericVal = Number(rawVal);
+    if (
+      !(cleanKey in expectedDomains) ||
+      !Number.isFinite(numericVal) ||
+      formatFixedOne(numericVal) !== formatFixedOne(expectedDomains[cleanKey])
+    ) {
+      return {
+        consistent: false,
+        reason: `Skor pilar "${cleanKey}" tidak cocok dengan rata-rata jawaban butir soalnya.`
+      };
+    }
+  }
+
+  const domainVals = Object.values(expectedDomains);
+  const expectedTotal =
+    domainVals.length > 0
+      ? Math.round((domainVals.reduce((sum, v) => sum + v, 0) / domainVals.length) * 10) / 10
+      : 0;
+  const actualTotal = Number(assessment?.skorTotal);
+  if (!Number.isFinite(actualTotal) || formatFixedOne(actualTotal) !== formatFixedOne(expectedTotal)) {
+    return {
+      consistent: false,
+      reason: `Skor total (${formatFixedOne(actualTotal)}) tidak sesuai rata-rata 5 pilar (${formatFixedOne(expectedTotal)}).`
+    };
+  }
+
+  const expectedTingkat =
+    expectedTotal >= 70 ? "Tinggi" : expectedTotal >= 40 ? "Sedang" : "Rendah";
+  const actualTingkat = String(assessment?.tingkat || "").trim();
+  if (actualTingkat !== expectedTingkat) {
+    return {
+      consistent: false,
+      reason: `Kategori tingkat "${actualTingkat || "-"}" tidak sesuai dengan skor total ${formatFixedOne(expectedTotal)}.`
+    };
+  }
+
+  return { consistent: true, reason: "" };
+}
+
+/**
+ * Memverifikasi keutuhan laporan penilaian secara berlapis:
+ * 1. Menghitung ulang digest SHA-256 (V2/V1) & membandingkannya secara constant-time.
+ * 2. Mengaudit konsistensi matematis (jawaban ↔ 5 pilar ↔ skor total ↔ kategori tingkat).
  * Mengembalikan status `VERIFIED`, `TAMPERED`, atau `LEGACY` (pra-segel).
  */
 export async function verifyAssessmentIntegrity(assessment) {
   const computedHash = await computeAssessmentIntegrityHash(assessment);
   const storedHash = String(assessment?.integrityHash ?? "").trim().toLowerCase();
+  const mathAudit = verifyAssessmentMathConsistency(assessment);
 
   if (!storedHash) {
     return {
       status: "LEGACY",
+      hashMatch: false,
+      mathConsistent: mathAudit.consistent,
+      mathReason: mathAudit.reason,
       storedHash: "",
       computedHash,
       shortCode: formatVerificationCode(computedHash)
     };
   }
 
-  const isMatch = HEX_64_REGEX.test(storedHash) && constantTimeHexEqual(storedHash, computedHash);
+  const hashMatch = HEX_64_REGEX.test(storedHash) && constantTimeHexEqual(storedHash, computedHash);
+  const isVerified = hashMatch && mathAudit.consistent;
   return {
-    status: isMatch ? "VERIFIED" : "TAMPERED",
+    status: isVerified ? "VERIFIED" : "TAMPERED",
+    hashMatch,
+    mathConsistent: mathAudit.consistent,
+    mathReason: mathAudit.reason,
     storedHash,
     computedHash,
-    shortCode: formatVerificationCode(isMatch ? storedHash : computedHash)
+    shortCode: formatVerificationCode(hashMatch ? storedHash : computedHash)
   };
 }

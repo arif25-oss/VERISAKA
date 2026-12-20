@@ -30,7 +30,8 @@ export {
   buildCanonicalIntegrityPayloadV2,
   computeAssessmentIntegrityHash,
   formatVerificationCode,
-  verifyAssessmentIntegrity
+  verifyAssessmentIntegrity,
+  verifyAssessmentMathConsistency
 } from "./js/core/integrity-crypto.js";
 
 /**

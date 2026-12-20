@@ -94,11 +94,11 @@ service cloud.firestore {
         && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80;
     }
 
-    // Validasi skema ketat (exact keys & panjang string) untuk setiap butir jawaban tersimpan
+    // Validasi skema ketat (tepat 8 field & batas panjang) untuk butir jawaban standar (indeks 0..19)
     function isValidAnswerItem(item) {
       return isValidAnswerScore(item)
+        && item.keys().size() == 8
         && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
-        && item.keys().hasOnly(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
         && item.questionId is string && item.questionId.size() >= 1 && item.questionId.size() <= 128
         && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
         && item.domainNama is string && item.domainNama.size() >= 2 && item.domainNama.size() <= 100
@@ -107,15 +107,28 @@ service cloud.firestore {
         && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
     }
 
+    // Validasi ringkas-ketat untuk butir jawaban tambahan (indeks 20..49) agar tetap aman di bawah batas 1.000 ekspresi CEL
+    function isValidExtendedAnswerItem(item) {
+      return item is map
+        && item.keys().size() == 8
+        && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
+        && item.skor is int && item.skor >= 0 && item.skor <= 100
+        && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
+        && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
+        && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80
+        && item.questionId is string && item.domainNama is string
+        && item.teksPertanyaan is string && item.rekomendasi is string;
+    }
+
     // Validasi format sidik jari SHA-256 (tepat 64 karakter heksadesimal huruf kecil)
     function isValidIntegrityHash(hash) {
       return hash is string && hash.matches('^[a-f0-9]{64}$');
     }
 
-    // Stempel waktu penyegelan SHA-256 V2: harus integer valid pasca-2023 dan maksimal +5 menit dari jam server
+    // Stempel waktu penyegelan SHA-256 V2: jendela ketat -10 menit s.d. +5 menit dari jam server (anti-backdate & replay)
     function isValidSealedAtMillis(ms) {
       return ms is int
-        && ms >= 1700000000000
+        && ms >= request.time.toMillis() - 600000
         && ms <= request.time.toMillis() + 300000;
     }
 
@@ -136,7 +149,7 @@ service cloud.firestore {
         && (scores.size() < 10 || isValidScoreValue(scores.values()[9]));
     }
 
-    // Validasi penuh seluruh 20 butir jawaban standar (indeks 0..19) serta butir terakhir bila > 20 soal
+    // Validasi menyeluruh 100% seluruh butir jawaban (indeks 0..49 tanpa celah validasi)
     function isValidAnswersList(answers) {
       return answers is list
         && answers.size() >= 1
@@ -161,7 +174,36 @@ service cloud.firestore {
         && (answers.size() < 18 || isValidAnswerItem(answers[17]))
         && (answers.size() < 19 || isValidAnswerItem(answers[18]))
         && (answers.size() < 20 || isValidAnswerItem(answers[19]))
-        && (answers.size() <= 20 || isValidAnswerItem(answers[answers.size() - 1]));
+        && (answers.size() < 21 || isValidExtendedAnswerItem(answers[20]))
+        && (answers.size() < 22 || isValidExtendedAnswerItem(answers[21]))
+        && (answers.size() < 23 || isValidExtendedAnswerItem(answers[22]))
+        && (answers.size() < 24 || isValidExtendedAnswerItem(answers[23]))
+        && (answers.size() < 25 || isValidExtendedAnswerItem(answers[24]))
+        && (answers.size() < 26 || isValidExtendedAnswerItem(answers[25]))
+        && (answers.size() < 27 || isValidExtendedAnswerItem(answers[26]))
+        && (answers.size() < 28 || isValidExtendedAnswerItem(answers[27]))
+        && (answers.size() < 29 || isValidExtendedAnswerItem(answers[28]))
+        && (answers.size() < 30 || isValidExtendedAnswerItem(answers[29]))
+        && (answers.size() < 31 || isValidExtendedAnswerItem(answers[30]))
+        && (answers.size() < 32 || isValidExtendedAnswerItem(answers[31]))
+        && (answers.size() < 33 || isValidExtendedAnswerItem(answers[32]))
+        && (answers.size() < 34 || isValidExtendedAnswerItem(answers[33]))
+        && (answers.size() < 35 || isValidExtendedAnswerItem(answers[34]))
+        && (answers.size() < 36 || isValidExtendedAnswerItem(answers[35]))
+        && (answers.size() < 37 || isValidExtendedAnswerItem(answers[36]))
+        && (answers.size() < 38 || isValidExtendedAnswerItem(answers[37]))
+        && (answers.size() < 39 || isValidExtendedAnswerItem(answers[38]))
+        && (answers.size() < 40 || isValidExtendedAnswerItem(answers[39]))
+        && (answers.size() < 41 || isValidExtendedAnswerItem(answers[40]))
+        && (answers.size() < 42 || isValidExtendedAnswerItem(answers[41]))
+        && (answers.size() < 43 || isValidExtendedAnswerItem(answers[42]))
+        && (answers.size() < 44 || isValidExtendedAnswerItem(answers[43]))
+        && (answers.size() < 45 || isValidExtendedAnswerItem(answers[44]))
+        && (answers.size() < 46 || isValidExtendedAnswerItem(answers[45]))
+        && (answers.size() < 47 || isValidExtendedAnswerItem(answers[46]))
+        && (answers.size() < 48 || isValidExtendedAnswerItem(answers[47]))
+        && (answers.size() < 49 || isValidExtendedAnswerItem(answers[48]))
+        && (answers.size() < 50 || isValidExtendedAnswerItem(answers[49]));
     }
 
     // Validasi menyeluruh dokumen penilaian: kesesuaian skorTotal vs tingkat, skorDomain, answers, dan segel V2

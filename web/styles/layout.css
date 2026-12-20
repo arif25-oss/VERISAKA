@@ -141,6 +141,10 @@
 
 .auth-brand-footer {
   margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 
 .about-trigger-btn {
@@ -546,6 +550,10 @@
 
 .side-util-btn:hover {
   background: var(--surface-hover);
+}
+
+.side-privacy-btn {
+  grid-column: 1 / -1;
 }
 
 .side-user-card {

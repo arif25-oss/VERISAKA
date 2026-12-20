@@ -463,7 +463,9 @@ h3 {
   gap: 6px;
 }
 
-.form-field label {
+.form-field label,
+.form-group-label {
+  display: block;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -823,7 +825,9 @@ h3 {
 @media (max-width: 1023px) {
   .btn-sm,
   .btn-link,
-  .reset-link-inline {
+  .reset-link-inline,
+  .theme-toggle-btn,
+  .seg-tab {
     min-height: 44px;
   }
 

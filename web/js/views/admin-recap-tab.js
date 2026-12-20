@@ -660,9 +660,33 @@ export function renderAdminRecapTab(state) {
       exportPdfButton
     ),
     recapListNode,
-    recapRows.length >= 100
-      ? el("div", { className: "history-meta" }, "Menampilkan 100 laporan penilaian terbaru.")
-      : null
+    state.adminHasMoreRecap
+      ? el(
+          "div",
+          { className: "section-header mt-sm" },
+          el(
+            "span",
+            { className: "history-meta tabular" },
+            `Menampilkan ${recapRows.length} laporan penilaian terbaru.`
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-outline btn-sm",
+              dataset: { action: "load-more-admin-recap" },
+              disabled: Boolean(state.adminLoadingMoreRecap)
+            },
+            state.adminLoadingMoreRecap ? "Memuat..." : "Muat Lebih Banyak"
+          )
+        )
+      : recapRows.length > 100
+        ? el(
+            "div",
+            { className: "history-meta tabular" },
+            `Seluruh ${recapRows.length} laporan penilaian telah dimuat.`
+          )
+        : null
   );
 
   return el(

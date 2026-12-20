@@ -38,7 +38,14 @@ import {
 } from "../../data-scoring.js";
 import { renderAdminRecapPrintSheet } from "../../ui-render.js";
 import { closeAccessibleModal, openAccessibleModal } from "../modal-focus.js";
-import { appState, dom, openConfirmModal, runtimeState, showToast } from "./app-state.js";
+import {
+  LIMIT_QUESTIONS,
+  appState,
+  dom,
+  openConfirmModal,
+  runtimeState,
+  showToast
+} from "./app-state.js";
 
 /**
  * Membuat pengendali operasi khusus Administrator (CRUD soal, sinkronisasi batch, dan ekspor PDF).
@@ -51,7 +58,9 @@ export function createAdminController({ renderActivePage }) {
     renderActivePage();
 
     try {
-      const existingSnap = await getDocs(collection(db, "questions"));
+      const existingSnap = await getDocs(
+        query(collection(db, "questions"), limit(LIMIT_QUESTIONS))
+      );
       const existingIds = new Set(existingSnap.docs.map((d) => d.id));
       const missingQuestions = DEFAULT_QUESTIONS.filter((q) => !existingIds.has(q.id));
 
@@ -95,7 +104,9 @@ export function createAdminController({ renderActivePage }) {
     renderActivePage();
 
     try {
-      const existingSnap = await getDocs(collection(db, "questions"));
+      const existingSnap = await getDocs(
+        query(collection(db, "questions"), limit(LIMIT_QUESTIONS))
+      );
       const existingIds = new Set(existingSnap.docs.map((d) => d.id));
       const batch = writeBatch(db);
 
@@ -163,6 +174,7 @@ export function createAdminController({ renderActivePage }) {
         btnDel.type = "button";
         btnDel.className = "btn btn-danger-outline btn-sm";
         btnDel.textContent = "Hapus Opsi";
+        btnDel.setAttribute("aria-label", `Hapus pilihan ${idx + 1}`);
         btnDel.addEventListener("click", () => {
           runtimeState.modalOptionsDraft.splice(idx, 1);
           renderQuestionOptionsEditor();
@@ -178,6 +190,7 @@ export function createAdminController({ renderActivePage }) {
       labelInput.maxLength = 60;
       labelInput.required = true;
       labelInput.placeholder = "Contoh: Opsi A / Ya";
+      labelInput.setAttribute("aria-label", `Label pilihan ${idx + 1}`);
       labelInput.value = opt.label;
       labelInput.addEventListener("input", (e) => {
         runtimeState.modalOptionsDraft[idx].label = e.target.value;
@@ -189,6 +202,7 @@ export function createAdminController({ renderActivePage }) {
       scoreInput.max = "100";
       scoreInput.required = true;
       scoreInput.placeholder = "Skor (0–100)";
+      scoreInput.setAttribute("aria-label", `Skor pilihan ${idx + 1} (0 sampai 100)`);
       scoreInput.value = String(opt.score);
       scoreInput.addEventListener("input", (e) => {
         runtimeState.modalOptionsDraft[idx].score = e.target.value;
@@ -202,6 +216,7 @@ export function createAdminController({ renderActivePage }) {
       descInput.maxLength = 140;
       descInput.placeholder =
         "Keterangan singkat (opsional), mis. Diterapkan penuh & terdokumentasi";
+      descInput.setAttribute("aria-label", `Keterangan singkat pilihan ${idx + 1} (opsional)`);
       descInput.value = opt.description;
       descInput.addEventListener("input", (e) => {
         runtimeState.modalOptionsDraft[idx].description = e.target.value;

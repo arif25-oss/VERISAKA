@@ -70,6 +70,7 @@ export function createSessionIdleController({
     closeAdminExportModal();
     closeMobileAccountSheet({ restoreFocus: false });
     closeAccessibleModal(dom.aboutModal, { restoreFocus: false });
+    closeAccessibleModal(dom.privacyModal, { restoreFocus: false });
     closeAccessibleModal(dom.resetPasswordModal, { restoreFocus: false });
     closeAccessibleModal(dom.idleWarningModal, { restoreFocus: false });
     idleGuard.warningVisible = false;

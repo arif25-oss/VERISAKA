@@ -31,6 +31,9 @@ export const SESSION_IDLE_WARNING_MS = 840_000;
 export const ACTIVITY_THROTTLE_MS = 800;
 export const ACTIVITY_PERSIST_THROTTLE_MS = 1000;
 
+/** Jeda minimum antar pengiriman penilaian di sisi klien untuk mencegah submit ganda/spam ringan. */
+export const ASSESSMENT_SUBMIT_COOLDOWN_MS = 30_000;
+
 /** Media query pendeteksi viewport mobile (< 1024px) untuk adaptasi tata letak SPA. */
 export const mobileMediaQuery =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -69,6 +72,8 @@ export const appState = {
   adminAssessments: [],
   adminRecapLoading: false,
   adminRecapError: null,
+  adminHasMoreRecap: false,
+  adminLoadingMoreRecap: false,
   adminUsers: [],
   adminUsersLoading: false,
   adminUsersError: null,
@@ -83,6 +88,7 @@ export const appState = {
 
 /** Peta referensi elemen DOM statis yang dirender di `web/index.html`. */
 export const dom = {
+  skipToContent: document.getElementById("skip-to-content"),
   offlineBanner: document.getElementById("offline-banner"),
   bootScreen: document.getElementById("boot-screen"),
   authView: document.getElementById("auth-view"),
@@ -147,6 +153,7 @@ export const dom = {
   sheetProfileSub: document.getElementById("sheet-profile-sub"),
   btnCloseMobileSheet: document.getElementById("btn-close-mobile-sheet"),
   btnSheetAbout: document.getElementById("btn-sheet-about"),
+  btnSheetPrivacy: document.getElementById("btn-sheet-privacy"),
   btnSheetLogout: document.getElementById("btn-sheet-logout"),
   themeChoiceButtons: Array.from(document.querySelectorAll("[data-theme-choice]")),
 
@@ -183,6 +190,13 @@ export const dom = {
   btnCloseAboutModal: document.getElementById("btn-close-about-modal"),
   btnAboutOk: document.getElementById("btn-about-ok"),
 
+  privacyModal: document.getElementById("privacy-modal"),
+  btnAuthPrivacy: document.getElementById("btn-auth-privacy"),
+  btnTopbarPrivacy: document.getElementById("btn-topbar-privacy"),
+  btnClosePrivacyModal: document.getElementById("btn-close-privacy-modal"),
+  btnPrivacyOk: document.getElementById("btn-privacy-ok"),
+  btnExportMyData: document.getElementById("btn-export-my-data"),
+
   idleWarningModal: document.getElementById("idle-warning-modal"),
   idleCountdownSec: document.getElementById("idle-countdown-sec"),
   btnIdleStay: document.getElementById("btn-idle-stay"),
@@ -214,7 +228,11 @@ export const runtimeState = {
   pendingDeepLinkAssessmentId: null,
   adminSearchTimer: null,
   copyFeedbackTimer: null,
-  isIntentionalLogout: false
+  isIntentionalLogout: false,
+  adminRecapBaseLastDoc: null,
+  adminRecapExtraLastDoc: null,
+  adminRecapExtraDocs: [],
+  lastAssessmentSubmittedAt: 0
 };
 
 /** Registry listener real-time Firestore agar selalu bersih saat logout atau perubahan peran. */

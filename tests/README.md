@@ -6,20 +6,21 @@ Folder `tests/` menyimpan seluruh berkas pengujian otomatis untuk aplikasi **VER
 
 | Berkas | Jenis Pengujian | Cakupan Utama |
 | --- | --- | --- |
-| `tests/data-scoring.test.js` | Unit Test (`node:test`) — **15 skenario** | Pengelompokan tingkat kematangan, integritas 20 soal A–E pada 5 pilar, mesin hitung skor & opsi kustom, pengelompokan rekomendasi, kebijakan kata sandi, validasi input & sanitasi teks, segel integritas kriptografi `VERISAKA-SHA256-V2` + deteksi *tampering* + kompatibilitas V1/LEGACY, pemetaan rute hash, ketahanan `decodeURIComponent` terhadap URL rusak, penolakan nilai `NaN`/`Infinity`, penolakan opsi/skor palsu dari *draft* lokal, serta evaluasi & persistensi *timestamp* sesi idle lintas *refresh*. |
-| `tests/firestore.rules.test.js` | Security Rules Test (`@firebase/rules-unit-testing`) — **5 kelompok skenario** | Penolakan pengguna anonim & belum verifikasi email, pengikatan email token & larangan *self-admin* pada koleksi `users`, isolasi PII, CRUD bank soal khusus Admin (`2–5` opsi & batas nilai), kewajiban segel `integrityHash` + `sealedAtMillis` & sifat *immutable* pada koleksi `assessments`, serta validasi menyeluruh atas seluruh pilar `skorDomain` dan seluruh 20 butir jawaban standar. |
+| `tests/data-scoring.test.js` | Unit Test (`node:test`) — **19 skenario** | Pengelompokan tingkat kematangan, integritas 20 soal A–E pada 5 pilar, mesin hitung skor & opsi kustom, pengelompokan rekomendasi, kebijakan kata sandi, validasi input & sanitasi teks, segel integritas kriptografi `VERISAKA-SHA256-V2` + deteksi *tampering* + audit konsistensi matematis (termasuk deteksi hash palsu) + kompatibilitas V1/LEGACY, pemetaan rute hash, ketahanan `decodeURIComponent` terhadap URL rusak, penolakan nilai `NaN`/`Infinity`, penolakan opsi/skor palsu dari *draft* lokal, jeda anti-submit ganda 30 detik, *pagination merge* Admin, serta evaluasi & persistensi *timestamp* sesi idle lintas *refresh*. |
+| `tests/firestore.rules.test.js` | Security Rules Test (`@firebase/rules-unit-testing`) — **5 kelompok skenario** | Penolakan pengguna anonim & belum verifikasi email, pengikatan email token & larangan *self-admin* pada koleksi `users`, isolasi PII, CRUD bank soal khusus Admin (`2–5` opsi & batas nilai), kewajiban segel `integrityHash` + jendela anti-*backdate* `sealedAtMillis` & sifat *immutable* pada koleksi `assessments`, serta validasi menyeluruh atas seluruh pilar `skorDomain` dan seluruh butir jawaban (indeks 0..49). |
 
 ## Cara Menjalankan
 
 ### 1. Pengujian Unit & Pemeriksaan Sintaks / Build (Tanpa Dependensi Eksternal)
 ```bash
-npm test          # Menjalankan 15 pengujian unit di tests/data-scoring.test.js
+npm test          # Menjalankan 19 pengujian unit di tests/data-scoring.test.js
 npm run lint      # Memeriksa sintaks seluruh 26 berkas JS (server.mjs, web/, dan tests/)
 npm run build     # Menjalankan lint + verifikasi kelengkapan aset produksi web/
 ```
 
 ### 2. Pengujian Aturan Keamanan Firestore (Dengan Firebase Emulator)
-Pastikan `@firebase/rules-unit-testing` tersedia pada lingkungan lokal serta Firestore Emulator aktif pada port `8085` (atau atur variabel lingkungan `FIRESTORE_EMULATOR_HOST`):
+Pasang paket uji emulator secara lokal (tanpa mengubah `package.json`), pastikan Firestore Emulator aktif pada port `8085`, lalu jalankan:
 ```bash
-npm run test:rules
+npm install --no-save @firebase/rules-unit-testing
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" npm run test:rules
 ```

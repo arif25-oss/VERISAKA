@@ -15,12 +15,14 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
@@ -35,8 +37,16 @@ import {
   sanitizeText,
   translateFirebaseError
 } from "../../data-scoring.js";
-import { clearQuizDraft, saveQuizDraft } from "../draft-router.js";
 import {
+  clearQuizDraft,
+  getRemainingSubmitCooldownMs,
+  loadLastSubmitTimestamp,
+  mergeUniqueAssessments,
+  saveLastSubmitTimestamp,
+  saveQuizDraft
+} from "../draft-router.js";
+import {
+  ASSESSMENT_SUBMIT_COOLDOWN_MS,
   LIMIT_ADMIN_ASSESSMENTS,
   LIMIT_ADMIN_USERS,
   LIMIT_QUESTIONS,
@@ -76,6 +86,11 @@ export function createFirestoreAssessmentController({
     stopListener("adminRecap");
     stopListener("adminUsers");
     appState.adminAssessments = [];
+    appState.adminHasMoreRecap = false;
+    appState.adminLoadingMoreRecap = false;
+    runtimeState.adminRecapBaseLastDoc = null;
+    runtimeState.adminRecapExtraLastDoc = null;
+    runtimeState.adminRecapExtraDocs = [];
     appState.adminUsers = [];
     appState.adminRecapLoading = false;
     appState.adminRecapError = null;
@@ -334,12 +349,16 @@ export function createFirestoreAssessmentController({
     );
   }
 
-  /** Berlangganan seluruh rekap penilaian organisasi (khusus Admin, dibatasi 100 terbaru). */
+  /** Berlangganan seluruh rekap penilaian organisasi (khusus Admin, 100 terbaru real-time + cursor pagination). */
   function subscribeAdminRecap() {
     if (appState.profile?.role !== "admin") return;
     stopListener("adminRecap");
     appState.adminRecapLoading = true;
     appState.adminRecapError = null;
+    appState.adminLoadingMoreRecap = false;
+    runtimeState.adminRecapBaseLastDoc = null;
+    runtimeState.adminRecapExtraLastDoc = null;
+    runtimeState.adminRecapExtraDocs = [];
     renderActivePage();
 
     const qRef = query(
@@ -350,7 +369,13 @@ export function createFirestoreAssessmentController({
     activeListeners.adminRecap = onSnapshot(
       qRef,
       (snapshot) => {
-        appState.adminAssessments = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const liveDocs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        runtimeState.adminRecapBaseLastDoc =
+          snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null;
+        appState.adminAssessments = mergeUniqueAssessments(liveDocs, runtimeState.adminRecapExtraDocs);
+        if (runtimeState.adminRecapExtraDocs.length === 0) {
+          appState.adminHasMoreRecap = snapshot.docs.length >= LIMIT_ADMIN_ASSESSMENTS;
+        }
         if (runtimeState.pendingDeepLinkAssessmentId) {
           const deepMatch = appState.adminAssessments.find(
             (i) => i.id === runtimeState.pendingDeepLinkAssessmentId
@@ -371,6 +396,58 @@ export function createFirestoreAssessmentController({
         renderActivePage();
       }
     );
+  }
+
+  /** Memuat halaman berikutnya (hingga 100 laporan lebih lama) pada tab Rekap Admin menggunakan kursor `startAfter`. */
+  async function loadMoreAdminRecap() {
+    if (
+      appState.profile?.role !== "admin" ||
+      appState.adminLoadingMoreRecap ||
+      !appState.adminHasMoreRecap
+    ) {
+      return;
+    }
+    const cursorDoc = runtimeState.adminRecapExtraLastDoc || runtimeState.adminRecapBaseLastDoc;
+    if (!cursorDoc) {
+      appState.adminHasMoreRecap = false;
+      renderActivePage();
+      return;
+    }
+
+    appState.adminLoadingMoreRecap = true;
+    renderActivePage();
+    try {
+      const nextQuery = query(
+        collection(db, "assessments"),
+        orderBy("createdAt", "desc"),
+        startAfter(cursorDoc),
+        limit(LIMIT_ADMIN_ASSESSMENTS)
+      );
+      const snap = await getDocs(nextQuery);
+      const olderDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (snap.docs.length > 0) {
+        runtimeState.adminRecapExtraLastDoc = snap.docs[snap.docs.length - 1];
+        runtimeState.adminRecapExtraDocs = mergeUniqueAssessments(
+          runtimeState.adminRecapExtraDocs,
+          olderDocs
+        );
+        appState.adminAssessments = mergeUniqueAssessments(
+          appState.adminAssessments,
+          runtimeState.adminRecapExtraDocs
+        );
+      }
+      appState.adminHasMoreRecap = snap.docs.length >= LIMIT_ADMIN_ASSESSMENTS;
+      if (olderDocs.length > 0) {
+        showToast(`${olderDocs.length} laporan tambahan berhasil dimuat.`);
+      } else {
+        showToast("Seluruh laporan penilaian telah ditampilkan.");
+      }
+    } catch (err) {
+      showToast(translateFirebaseError(err));
+    } finally {
+      appState.adminLoadingMoreRecap = false;
+      renderActivePage();
+    }
   }
 
   /** Berlangganan direktori akun pengguna terdaftar (khusus Admin, dibatasi 200 akun). */
@@ -487,12 +564,28 @@ export function createFirestoreAssessmentController({
     return true;
   }
 
+  /** Memeriksa apakah pengiriman penilaian sedang berada dalam jendela jeda anti-submit ganda. */
+  function getActiveSubmitCooldownSeconds() {
+    const uid = appState.user?.uid;
+    const now = Date.now();
+    const persistedTs = uid ? loadLastSubmitTimestamp(uid, now) : 0;
+    const latestTs = Math.max(runtimeState.lastAssessmentSubmittedAt || 0, persistedTs);
+    const remainingMs = getRemainingSubmitCooldownMs(latestTs, now, ASSESSMENT_SUBMIT_COOLDOWN_MS);
+    return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+  }
+
   /**
    * Menghitung skor akhir 5 pilar, menyanitasi jawaban, membentuk segel SHA-256 V2,
    * lalu menyimpannya sebagai dokumen immutable di koleksi `assessments` dengan timeout 15 detik.
    */
   async function handleSubmitAssessment() {
     if (!appState.user || appState.questions.length === 0) return;
+
+    const cooldownSecs = getActiveSubmitCooldownSeconds();
+    if (cooldownSecs > 0) {
+      showToast(`Mohon tunggu ${cooldownSecs} detik sebelum mengirim penilaian berikutnya.`);
+      return;
+    }
 
     const unanswered = appState.questions.filter((q) => !appState.selectedAnswers?.[q.id]).length;
     if (unanswered > 0) {
@@ -554,6 +647,10 @@ export function createFirestoreAssessmentController({
         if (timeoutHandle) clearTimeout(timeoutHandle);
       }
 
+      const submittedAt = Date.now();
+      runtimeState.lastAssessmentSubmittedAt = submittedAt;
+      saveLastSubmitTimestamp(appState.user.uid, submittedAt);
+
       appState.activeAssessment = {
         id: newDocRef.id,
         ...payload,
@@ -580,6 +677,11 @@ export function createFirestoreAssessmentController({
   /** Memverifikasi kelengkapan 100% jawaban lalu membuka modal konfirmasi sebelum penyegelan permanen. */
   function requestSubmitAssessmentConfirmation() {
     if (!appState.user || appState.questions.length === 0 || appState.submittingAssessment) return;
+    const cooldownSecs = getActiveSubmitCooldownSeconds();
+    if (cooldownSecs > 0) {
+      showToast(`Mohon tunggu ${cooldownSecs} detik sebelum mengirim penilaian berikutnya.`);
+      return;
+    }
     const questions = (appState.questions ?? []).slice(0, 50);
     const unanswered = questions.filter((q) => !appState.selectedAnswers?.[q.id]).length;
     if (unanswered > 0) {
@@ -605,6 +707,7 @@ export function createFirestoreAssessmentController({
     applyUserHistorySnapshot,
     subscribeUserHistory,
     subscribeAdminRecap,
+    loadMoreAdminRecap,
     subscribeAdminUsers,
     hydrateAssessmentById,
     focusFirstUnansweredQuestion,

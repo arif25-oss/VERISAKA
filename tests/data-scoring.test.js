@@ -23,15 +23,20 @@ import {
   isValidFullName,
   resolveQuestionOptions,
   sanitizeText,
-  verifyAssessmentIntegrity
+  verifyAssessmentIntegrity,
+  verifyAssessmentMathConsistency
 } from "../web/data-scoring.js";
 import {
   buildHashRoute,
   clearAllSessionActivity,
   clearSessionLastActivity,
   evaluatePersistedIdleState,
+  getRemainingSubmitCooldownMs,
+  loadLastSubmitTimestamp,
   loadSessionLastActivity,
+  mergeUniqueAssessments,
   parseHashRoute,
+  saveLastSubmitTimestamp,
   saveSessionLastActivity
 } from "../web/js/draft-router.js";
 
@@ -446,3 +451,91 @@ test("clearSessionLastActivity & clearAllSessionActivity membersihkan kunci akti
   assert.equal(loadSessionLastActivity("uid_b", now, storage), null);
   assert.ok(storage.getItem("verisaka_draft_uid_a"), "Draft kuesioner harus tetap terjaga");
 });
+
+test("verifyAssessmentMathConsistency & verifyAssessmentIntegrity menangkap manipulasi skor meski hash SHA-256 dipalsukan", async () => {
+  const realComputed = computeAssessment(
+    DEFAULT_QUESTIONS.slice(0, 4),
+    {
+      default_01: { key: "A", label: "Opsi A", score: 100 },
+      default_02: { key: "A", label: "Opsi A", score: 20 },
+      default_03: { key: "A", label: "Opsi A", score: 20 },
+      default_04: { key: "E", label: "Opsi E", score: 20 }
+    }
+  );
+  // Rata-rata asli = (100+20+20+20)/4 = 40 (Sedang)
+  const forgedRecord = {
+    userId: "uid_forger",
+    userNama: "Penguji Manipulasi",
+    sealedAtMillis: 1765929600000,
+    skorTotal: 95,
+    tingkat: "Tinggi",
+    skorDomain: { "Kebijakan Keamanan": 95 },
+    answers: realComputed.answers
+  };
+  const forgedMatchingHash = await computeAssessmentIntegrityHash(forgedRecord);
+  const mathCheck = verifyAssessmentMathConsistency(forgedRecord);
+  assert.equal(mathCheck.consistent, false);
+
+  const verdict = await verifyAssessmentIntegrity({
+    ...forgedRecord,
+    integrityHash: forgedMatchingHash
+  });
+  assert.equal(verdict.hashMatch, true);
+  assert.equal(verdict.mathConsistent, false);
+  assert.equal(verdict.status, "TAMPERED");
+});
+
+test("Penilaian lengkap 20 soal 5 pilar lulus verifikasi ganda SHA-256 V2 dan audit matematis", async () => {
+  const allSelections = Object.fromEntries(
+    DEFAULT_QUESTIONS.map((q, idx) => {
+      const opts = resolveQuestionOptions(q);
+      const chosen = idx % 2 === 0 ? opts[0] : opts[2];
+      return [q.id, { key: chosen.key, label: chosen.label, score: chosen.score }];
+    })
+  );
+  const computed = computeAssessment(DEFAULT_QUESTIONS, allSelections);
+  const record = {
+    userId: "uid_auditor_20",
+    userNama: "Siti Rahmawati",
+    sealedAtMillis: 1765929600000,
+    ...computed
+  };
+  const hash = await computeAssessmentIntegrityHash(record);
+  const verdict = await verifyAssessmentIntegrity({ ...record, integrityHash: hash });
+  assert.equal(verdict.status, "VERIFIED");
+  assert.equal(verdict.hashMatch, true);
+  assert.equal(verdict.mathConsistent, true);
+});
+
+test("getRemainingSubmitCooldownMs & persistensi timestamp menegakkan jeda anti-submit ganda 30 detik", () => {
+  const storage = createMemoryStorage();
+  const base = 1_765_929_600_000;
+
+  saveLastSubmitTimestamp("uid_user_01", base, storage);
+  assert.equal(loadLastSubmitTimestamp("uid_user_01", base + 10_000, storage), base);
+  assert.equal(getRemainingSubmitCooldownMs(base, base + 10_000, 30_000), 20_000);
+  assert.equal(getRemainingSubmitCooldownMs(base, base + 30_000, 30_000), 0);
+
+  // Timestamp masa depan palsu dijepit ke nowMs agar tidak merusak cooldown
+  storage.setItem("verisaka_submit_uid_user_01", String(base + 999_999));
+  assert.equal(loadLastSubmitTimestamp("uid_user_01", base + 5_000, storage), base + 5_000);
+  assert.equal(loadLastSubmitTimestamp("../evil", base, storage), 0);
+});
+
+test("mergeUniqueAssessments menggabungkan snapshot live dan halaman pagination Admin tanpa duplikasi", () => {
+  const live = [
+    { id: "a_3", skorTotal: 80 },
+    { id: "a_2", skorTotal: 70 }
+  ];
+  const older = [
+    { id: "a_2", skorTotal: 70 },
+    { id: "a_1", skorTotal: 60 },
+    { id: "", skorTotal: 0 }
+  ];
+  const merged = mergeUniqueAssessments(live, older);
+  assert.deepEqual(
+    merged.map((x) => x.id),
+    ["a_3", "a_2", "a_1"]
+  );
+});
+

@@ -42,12 +42,20 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8"
 };
 
+const ENFORCE_FRAME_DENY = process.env.ENFORCE_FRAME_DENY === "1";
+
 const BASE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
-  "Cache-Control": "no-cache"
+  "Cache-Control": "no-cache",
+  ...(ENFORCE_FRAME_DENY
+    ? {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'"
+      }
+    : {})
 };
 
 /** Mengirim respons teks polos beserta header keamanan dasar (untuk kode status galat HTTP). */

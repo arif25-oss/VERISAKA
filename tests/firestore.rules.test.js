@@ -7,11 +7,22 @@
  *               segel wajib SHA-256 V2, imutabilitas audit, serta validasi penuh
  *               skorDomain dan seluruh 20 butir jawaban pada `firestore.rules`.
  */
+let rulesTesting;
+try {
+  rulesTesting = require("@firebase/rules-unit-testing");
+} catch {
+  console.error(
+    "[VERISAKA] Paket '@firebase/rules-unit-testing' belum terpasang di lingkungan lokal.\n" +
+      "Jalankan terlebih dahulu: npm install --no-save @firebase/rules-unit-testing\n" +
+      "Lalu jalankan ulang dengan Firestore Emulator aktif: FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 npm run test:rules"
+  );
+  process.exit(1);
+}
 const {
   initializeTestEnvironment,
   assertFails,
   assertSucceeds,
-} = require("@firebase/rules-unit-testing");
+} = rulesTesting;
 const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -345,6 +356,14 @@ test("Assessments collection: mandatory V2 SHA-256 seal + sealedAtMillis, immuta
     })
   );
 
+  // sealedAtMillis mundur terlalu jauh (> 10 menit / anti-backdate) ditolak
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_backdated_seal").set({
+      ...sampleAssessmentPayload(ALICE_UID, now),
+      sealedAtMillis: Date.now() - 900_000,
+    })
+  );
+
   // Format hash tidak valid ditolak
   await assertFails(
     aliceDb.collection("assessments").doc("ass_bad_hash").set({
@@ -430,6 +449,38 @@ test("Assessments collection: strict validation on every domain score and all 20
     aliceDb.collection("assessments").doc("ass_bad_mid_key").set({
       ...valid20,
       answers: badMiddleKeyAnswers,
+    })
+  );
+
+  // Penilaian 25 soal kustom (indeks 20..24) yang sah harus diterima penuh
+  const valid25Answers = [
+    ...sampleFull20Answers(),
+    ...Array.from({ length: 5 }, (_, extraIdx) => ({
+      questionId: `custom_${21 + extraIdx}`,
+      domainId: (extraIdx % 5) + 1,
+      domainNama: "Kebijakan Keamanan",
+      urutan: 21 + extraIdx,
+      teksPertanyaan: `Pertanyaan tambahan kustom nomor ${21 + extraIdx}?`,
+      jawaban: "Diterapkan Penuh",
+      skor: 100,
+      rekomendasi: `Rekomendasi kustom untuk butir ${21 + extraIdx}.`,
+    })),
+  ];
+  await assertSucceeds(
+    aliceDb.collection("assessments").doc("ass_full_25").set({
+      ...valid20,
+      answers: valid25Answers,
+    })
+  );
+
+  // Butir jawaban tambahan di indeks 22 (> 20) dengan skor palsu 150 harus ditolak (tutup lubang indeks 20..49)
+  const badIndex22Answers = valid25Answers.map((item, idx) =>
+    idx === 22 ? { ...item, skor: 150 } : item
+  );
+  await assertFails(
+    aliceDb.collection("assessments").doc("ass_bad_idx22_score").set({
+      ...valid20,
+      answers: badIndex22Answers,
     })
   );
 });

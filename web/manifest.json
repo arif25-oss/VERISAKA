@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "VERISAKA — Verifikasi 5 Pilar Keamanan Informasi",
   "short_name": "VERISAKA",
   "description": "Aplikasi penilaian dan verifikasi tingkat kematangan 5 pilar kontrol keamanan informasi berbasis ISO/IEC 27001 dengan laporan PDF A4 bersegel SHA-256.",
@@ -9,12 +10,25 @@
   "background_color": "#f5f7f6",
   "theme_color": "#047857",
   "lang": "id",
+  "categories": ["security", "utilities"],
   "icons": [
+    {
+      "src": "./verisaka-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "./verisaka-logo.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./verisaka-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

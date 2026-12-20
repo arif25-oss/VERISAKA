@@ -16,9 +16,9 @@
   />
   <link rel="icon" type="image/png" href="./verisaka-logo.png" />
   <link rel="apple-touch-icon" href="./verisaka-logo.png" />
-  <link rel="manifest" href="./manifest.json?v=20261217b" />
-  <!-- Inisialisasi Tema Pra-Render (eksternal & sinkron, patuh CSP tanpa inline script) -->
-  <script src="./js/theme-init.js?v=20261217b"></script>
+  <link rel="manifest" href="./manifest.json?v=20261220a" />
+  <!-- Inisialisasi Tema & Proteksi Frame Pra-Render (eksternal & sinkron, patuh CSP tanpa inline script) -->
+  <script src="./js/theme-init.js?v=20261220a"></script>
   <!-- Tipografi Audit: Plus Jakarta Sans (UI & Angka Tabular) + JetBrains Mono (SHA-256 & ID) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,10 +26,19 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./style.css?v=20261217b" />
+  <!-- Lembar gaya dimuat paralel (1-hop, tanpa antrean @import bertingkat) -->
+  <link rel="stylesheet" href="./styles/tokens.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/base.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/layout.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/views-dashboard.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/views-questionnaire.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/views-result.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/views-admin.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/views-modals.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles/print.css?v=20261220a" />
 </head>
 <body>
-  <a href="#main-content" class="skip-link no-print">Lewati ke konten utama</a>
+  <a id="skip-to-content" href="#main-content" class="skip-link no-print">Lewati ke konten utama</a>
 
   <!-- Banner Status Jaringan Offline Real-Time -->
   <div id="offline-banner" class="offline-banner hidden no-print" role="status" aria-live="polite">
@@ -46,7 +55,7 @@
   </div>
 
   <!-- Layar Autentikasi (Desktop Split 40/60 Minimalis · Mobile Header Ringkas) -->
-  <main id="auth-view" class="auth-layout auth-split-layout hidden" aria-label="Halaman Autentikasi">
+  <div id="auth-view" class="auth-layout auth-split-layout hidden" role="region" aria-label="Halaman Autentikasi" tabindex="-1">
     <aside class="auth-brand-rail">
       <div class="auth-brand-lockup">
         <div class="shield-emblem">
@@ -75,7 +84,13 @@
             <line x1="12" y1="16" x2="12" y2="12" />
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
-          <span>Tentang Filosofi VERISAKA</span>
+          <span>Tentang Filosofi</span>
+        </button>
+        <button id="btn-auth-privacy" type="button" class="btn btn-ghost btn-sm about-trigger-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Privasi &amp; Data</span>
         </button>
       </div>
     </aside>
@@ -224,10 +239,10 @@
         </div>
       </div>
     </section>
-  </main>
+  </div>
 
   <!-- Layar Penahanan Verifikasi Email Diperlukan -->
-  <main id="verify-email-view" class="auth-layout verify-layout hidden" aria-label="Verifikasi Email Diperlukan">
+  <div id="verify-email-view" class="auth-layout verify-layout hidden" role="region" aria-label="Verifikasi Email Diperlukan" tabindex="-1">
     <div class="auth-topbar-tools no-print">
       <button id="btn-verify-theme-toggle" type="button" class="theme-toggle-btn" aria-label="Ubah tema tampilan">
         <span class="theme-label">Sistem</span>
@@ -288,7 +303,7 @@
         </div>
       </div>
     </section>
-  </main>
+  </div>
 
   <!-- Shell Aplikasi Terautentikasi (Desktop Sidebar Penuh >= 1024px · Mobile Shell <= 1023px) -->
   <div id="app-shell" class="app-shell hidden">
@@ -355,6 +370,12 @@
               <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
             <span>Filosofi</span>
+          </button>
+          <button id="btn-topbar-privacy" type="button" class="theme-toggle-btn side-util-btn side-privacy-btn" aria-label="Privasi dan ekspor data pribadi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <span>Privasi &amp; Data Saya</span>
           </button>
         </div>
 
@@ -510,12 +531,12 @@
           <div class="form-field editor-options-section">
             <div class="section-header">
               <div>
-                <label>Opsi Jawaban (2–5 Pilihan)</label>
+                <span id="q-options-heading" class="form-group-label">Opsi Jawaban (2–5 Pilihan)</span>
                 <div class="history-meta">Atur label jawaban, skor (0–100), dan keterangan singkat tiap pilihan.</div>
               </div>
               <button id="btn-add-option" type="button" class="btn btn-outline-primary btn-sm">+ Tambah Opsi</button>
             </div>
-            <div id="q-options-list" class="options-editor-list"></div>
+            <div id="q-options-list" class="options-editor-list" role="group" aria-labelledby="q-options-heading"></div>
           </div>
           <div id="question-form-error" class="alert alert-error hidden" role="alert"></div>
         </div>
@@ -584,6 +605,51 @@
       </div>
       <div class="modal-actions mt-md">
         <button id="btn-about-ok" type="button" class="btn btn-primary">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ringkasan Privasi & Portabilitas Data Pribadi (UU PDP) -->
+  <div id="privacy-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="privacy-modal-title">Privasi &amp; Data Pribadi</h2>
+          <p class="brand-sub">Transparansi penyimpanan &amp; hak atas data Anda</p>
+        </div>
+        <button id="btn-close-privacy-modal" type="button" class="icon-btn" aria-label="Tutup dialog Privasi dan Data">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="about-philosophy-list">
+        <section class="about-pillar-block">
+          <h3>Data yang Disimpan</h3>
+          <p>
+            VERISAKA hanya menyimpan nama, alamat email terverifikasi, peran akun, serta skor dan rincian jawaban
+            penilaian yang Anda kirimkan untuk menghasilkan laporan audit dan rekap organisasi.
+          </p>
+        </section>
+        <section class="about-pillar-block">
+          <h3>Keamanan Sesi &amp; Penyimpanan Lokal</h3>
+          <p>
+            Sesi login terikat pada tab aktif dan berakhir otomatis setelah 15 menit tanpa aktivitas atau saat browser
+            ditutup. Draft kuesioner disimpan sementara di memori tab tanpa menyimpan kata sandi atau token sesi.
+          </p>
+        </section>
+        <section class="about-pillar-block">
+          <h3>Hak Akses, Ekspor &amp; Penghapusan</h3>
+          <p>
+            Anda berhak mengunduh salinan profil dan seluruh riwayat penilaian Anda dalam format JSON kapan saja.
+            Untuk penghapusan akun atau riwayat penilaian tertentu, hubungi Administrator organisasi Anda.
+          </p>
+        </section>
+      </div>
+      <div id="privacy-export-wrap" class="modal-actions mt-md">
+        <button id="btn-export-my-data" type="button" class="btn btn-outline hidden">Unduh Salinan Data (JSON)</button>
+        <button id="btn-privacy-ok" type="button" class="btn btn-primary">Tutup</button>
       </div>
     </div>
   </div>
@@ -723,6 +789,12 @@
           </svg>
           <span>Tentang Filosofi VERISAKA</span>
         </button>
+        <button id="btn-sheet-privacy" type="button" class="sheet-action-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Privasi &amp; Data Saya</span>
+        </button>
         <button id="btn-sheet-logout" type="button" class="sheet-action-row danger">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -741,6 +813,6 @@
   <!-- Notifikasi Toast -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=20261217b"></script>
+  <script type="module" src="./app.js?v=20261220a"></script>
 </body>
 </html>

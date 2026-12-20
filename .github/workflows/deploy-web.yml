@@ -35,6 +35,17 @@ jobs:
           ref: ${{ github.ref }}
           persist-credentials: false
 
+      - name: Siapkan Node.js 20 untuk gerbang kualitas
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verifikasi sintaks & kelengkapan build Web
+        run: npm run build
+
+      - name: Jalankan unit test otomatis (logika, router, SHA-256)
+        run: npm test
+
       - name: Konfigurasi GitHub Pages
         uses: actions/configure-pages@v5
 
