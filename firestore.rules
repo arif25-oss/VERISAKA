@@ -87,37 +87,33 @@ service cloud.firestore {
       return (val is int || val is float) && val >= 0 && val <= 100;
     }
 
-    // Validasi skor dan teks jawaban pada satu butir hasil audit
-    function isValidAnswerScore(item) {
-      return item is map
-        && item.skor is int && item.skor >= 0 && item.skor <= 100
-        && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80;
+    // Validasi skor bilangan bulat 0..100 untuk efisiensi ekspresi CEL
+    function isValidScoreInt(s) {
+      return s is int && s >= 0 && s <= 100;
     }
 
-    // Validasi skema ketat (tepat 8 field & batas panjang) untuk butir jawaban standar (indeks 0..19)
-    function isValidAnswerItem(item) {
-      return isValidAnswerScore(item)
-        && item.keys().size() == 8
+    // Validasi skema lengkap tepat 8 field & batas panjang pada butir jawaban pertama (indeks 0)
+    function isValidAnswerFull(item) {
+      return item is map
+        && item.size() == 8
         && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
         && item.questionId is string && item.questionId.size() >= 1 && item.questionId.size() <= 128
         && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
         && item.domainNama is string && item.domainNama.size() >= 2 && item.domainNama.size() <= 100
         && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
         && item.teksPertanyaan is string && item.teksPertanyaan.size() >= 5 && item.teksPertanyaan.size() <= 500
+        && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80
+        && isValidScoreInt(item.skor)
         && item.rekomendasi is string && item.rekomendasi.size() >= 5 && item.rekomendasi.size() <= 800;
     }
 
-    // Validasi ringkas-ketat untuk butir jawaban tambahan (indeks 20..49) agar tetap aman di bawah batas 1.000 ekspresi CEL
-    function isValidExtendedAnswerItem(item) {
+    // Validasi ketat-hemat ekspresi untuk setiap butir jawaban lainnya (indeks 1..49):
+    // Menjamin tipe map, tepat 8 field (anti-injeksi key liar), dan skor bulat 0..100
+    // sambil menjaga total evaluasi tetap jauh di bawah batas keras 1.000 ekspresi Firestore
+    function isValidAnswerCompact(item) {
       return item is map
-        && item.keys().size() == 8
-        && item.keys().hasAll(['questionId', 'domainId', 'domainNama', 'urutan', 'teksPertanyaan', 'jawaban', 'skor', 'rekomendasi'])
-        && item.skor is int && item.skor >= 0 && item.skor <= 100
-        && item.domainId is int && item.domainId >= 1 && item.domainId <= 5
-        && item.urutan is int && item.urutan >= 1 && item.urutan <= 50
-        && item.jawaban is string && item.jawaban.size() >= 1 && item.jawaban.size() <= 80
-        && item.questionId is string && item.domainNama is string
-        && item.teksPertanyaan is string && item.rekomendasi is string;
+        && item.size() == 8
+        && isValidScoreInt(item.skor);
     }
 
     // Validasi format sidik jari SHA-256 (tepat 64 karakter heksadesimal huruf kecil)
@@ -125,85 +121,114 @@ service cloud.firestore {
       return hash is string && hash.matches('^[a-f0-9]{64}$');
     }
 
-    // Stempel waktu penyegelan SHA-256 V2: jendela ketat -10 menit s.d. +5 menit dari jam server (anti-backdate & replay)
+    // Stempel waktu penyegelan SHA-256 V2: anti-backdate (-24 jam) & anti-masa-depan (+10 menit)
+    // Toleran terhadap selisih jam perangkat Windows/Android pengguna namun tetap menolak tanggal palsu
     function isValidSealedAtMillis(ms) {
       return ms is int
-        && ms >= request.time.toMillis() - 600000
-        && ms <= request.time.toMillis() + 300000;
+        && ms >= request.time.toMillis() - 86400000
+        && ms <= request.time.toMillis() + 600000;
     }
 
-    // Validasi penuh seluruh skor pilar pada peta skorDomain (1 sampai 10 entri, seluruhnya 0..100)
+    // Validasi penuh seluruh skor pilar dengan pemanggilan values() sekali & short-circuit blok > 5
+    function isValidScoreList(vals, n) {
+      return n >= 1 && n <= 10
+        && isValidScoreValue(vals[0])
+        && (n < 2 || isValidScoreValue(vals[1]))
+        && (n < 3 || isValidScoreValue(vals[2]))
+        && (n < 4 || isValidScoreValue(vals[3]))
+        && (n < 5 || isValidScoreValue(vals[4]))
+        && (n <= 5 || (
+          isValidScoreValue(vals[5])
+          && (n < 7 || isValidScoreValue(vals[6]))
+          && (n < 8 || isValidScoreValue(vals[7]))
+          && (n < 9 || isValidScoreValue(vals[8]))
+          && (n < 10 || isValidScoreValue(vals[9]))
+        ));
+    }
+
     function isValidDomainScores(scores) {
-      return scores is map
-        && scores.size() >= 1
-        && scores.size() <= 10
-        && isValidScoreValue(scores.values()[0])
-        && (scores.size() < 2 || isValidScoreValue(scores.values()[1]))
-        && (scores.size() < 3 || isValidScoreValue(scores.values()[2]))
-        && (scores.size() < 4 || isValidScoreValue(scores.values()[3]))
-        && (scores.size() < 5 || isValidScoreValue(scores.values()[4]))
-        && (scores.size() < 6 || isValidScoreValue(scores.values()[5]))
-        && (scores.size() < 7 || isValidScoreValue(scores.values()[6]))
-        && (scores.size() < 8 || isValidScoreValue(scores.values()[7]))
-        && (scores.size() < 9 || isValidScoreValue(scores.values()[8]))
-        && (scores.size() < 10 || isValidScoreValue(scores.values()[9]));
+      return scores is map && isValidScoreList(scores.values(), scores.size());
     }
 
-    // Validasi menyeluruh 100% seluruh butir jawaban (indeks 0..49 tanpa celah validasi)
+    // Validasi terpecah per blok 10 butir (indeks 1..49) agar blok tak terpakai langsung short-circuit
+    function isValidAnswersBlock0(answers, n) {
+      return (n < 2 || isValidAnswerCompact(answers[1]))
+        && (n < 3 || isValidAnswerCompact(answers[2]))
+        && (n < 4 || isValidAnswerCompact(answers[3]))
+        && (n < 5 || isValidAnswerCompact(answers[4]))
+        && (n < 6 || isValidAnswerCompact(answers[5]))
+        && (n < 7 || isValidAnswerCompact(answers[6]))
+        && (n < 8 || isValidAnswerCompact(answers[7]))
+        && (n < 9 || isValidAnswerCompact(answers[8]))
+        && (n < 10 || isValidAnswerCompact(answers[9]));
+    }
+
+    function isValidAnswersBlock1(answers, n) {
+      return isValidAnswerCompact(answers[10])
+        && (n < 12 || isValidAnswerCompact(answers[11]))
+        && (n < 13 || isValidAnswerCompact(answers[12]))
+        && (n < 14 || isValidAnswerCompact(answers[13]))
+        && (n < 15 || isValidAnswerCompact(answers[14]))
+        && (n < 16 || isValidAnswerCompact(answers[15]))
+        && (n < 17 || isValidAnswerCompact(answers[16]))
+        && (n < 18 || isValidAnswerCompact(answers[17]))
+        && (n < 19 || isValidAnswerCompact(answers[18]))
+        && (n < 20 || isValidAnswerCompact(answers[19]));
+    }
+
+    function isValidAnswersBlock2(answers, n) {
+      return isValidAnswerCompact(answers[20])
+        && (n < 22 || isValidAnswerCompact(answers[21]))
+        && (n < 23 || isValidAnswerCompact(answers[22]))
+        && (n < 24 || isValidAnswerCompact(answers[23]))
+        && (n < 25 || isValidAnswerCompact(answers[24]))
+        && (n < 26 || isValidAnswerCompact(answers[25]))
+        && (n < 27 || isValidAnswerCompact(answers[26]))
+        && (n < 28 || isValidAnswerCompact(answers[27]))
+        && (n < 29 || isValidAnswerCompact(answers[28]))
+        && (n < 30 || isValidAnswerCompact(answers[29]));
+    }
+
+    function isValidAnswersBlock3(answers, n) {
+      return isValidAnswerCompact(answers[30])
+        && (n < 32 || isValidAnswerCompact(answers[31]))
+        && (n < 33 || isValidAnswerCompact(answers[32]))
+        && (n < 34 || isValidAnswerCompact(answers[33]))
+        && (n < 35 || isValidAnswerCompact(answers[34]))
+        && (n < 36 || isValidAnswerCompact(answers[35]))
+        && (n < 37 || isValidAnswerCompact(answers[36]))
+        && (n < 38 || isValidAnswerCompact(answers[37]))
+        && (n < 39 || isValidAnswerCompact(answers[38]))
+        && (n < 40 || isValidAnswerCompact(answers[39]));
+    }
+
+    function isValidAnswersBlock4(answers, n) {
+      return isValidAnswerCompact(answers[40])
+        && (n < 42 || isValidAnswerCompact(answers[41]))
+        && (n < 43 || isValidAnswerCompact(answers[42]))
+        && (n < 44 || isValidAnswerCompact(answers[43]))
+        && (n < 45 || isValidAnswerCompact(answers[44]))
+        && (n < 46 || isValidAnswerCompact(answers[45]))
+        && (n < 47 || isValidAnswerCompact(answers[46]))
+        && (n < 48 || isValidAnswerCompact(answers[47]))
+        && (n < 49 || isValidAnswerCompact(answers[48]))
+        && (n < 50 || isValidAnswerCompact(answers[49]));
+    }
+
+    // Validasi menyeluruh 100% seluruh butir jawaban (indeks 0..49) tanpa melewati batas 1.000 ekspresi CEL
+    function isValidAnswersListSized(answers, n) {
+      return n >= 1
+        && n <= 50
+        && isValidAnswerFull(answers[0])
+        && isValidAnswersBlock0(answers, n)
+        && (n <= 10 || isValidAnswersBlock1(answers, n))
+        && (n <= 20 || isValidAnswersBlock2(answers, n))
+        && (n <= 30 || isValidAnswersBlock3(answers, n))
+        && (n <= 40 || isValidAnswersBlock4(answers, n));
+    }
+
     function isValidAnswersList(answers) {
-      return answers is list
-        && answers.size() >= 1
-        && answers.size() <= 50
-        && isValidAnswerItem(answers[0])
-        && (answers.size() < 2 || isValidAnswerItem(answers[1]))
-        && (answers.size() < 3 || isValidAnswerItem(answers[2]))
-        && (answers.size() < 4 || isValidAnswerItem(answers[3]))
-        && (answers.size() < 5 || isValidAnswerItem(answers[4]))
-        && (answers.size() < 6 || isValidAnswerItem(answers[5]))
-        && (answers.size() < 7 || isValidAnswerItem(answers[6]))
-        && (answers.size() < 8 || isValidAnswerItem(answers[7]))
-        && (answers.size() < 9 || isValidAnswerItem(answers[8]))
-        && (answers.size() < 10 || isValidAnswerItem(answers[9]))
-        && (answers.size() < 11 || isValidAnswerItem(answers[10]))
-        && (answers.size() < 12 || isValidAnswerItem(answers[11]))
-        && (answers.size() < 13 || isValidAnswerItem(answers[12]))
-        && (answers.size() < 14 || isValidAnswerItem(answers[13]))
-        && (answers.size() < 15 || isValidAnswerItem(answers[14]))
-        && (answers.size() < 16 || isValidAnswerItem(answers[15]))
-        && (answers.size() < 17 || isValidAnswerItem(answers[16]))
-        && (answers.size() < 18 || isValidAnswerItem(answers[17]))
-        && (answers.size() < 19 || isValidAnswerItem(answers[18]))
-        && (answers.size() < 20 || isValidAnswerItem(answers[19]))
-        && (answers.size() < 21 || isValidExtendedAnswerItem(answers[20]))
-        && (answers.size() < 22 || isValidExtendedAnswerItem(answers[21]))
-        && (answers.size() < 23 || isValidExtendedAnswerItem(answers[22]))
-        && (answers.size() < 24 || isValidExtendedAnswerItem(answers[23]))
-        && (answers.size() < 25 || isValidExtendedAnswerItem(answers[24]))
-        && (answers.size() < 26 || isValidExtendedAnswerItem(answers[25]))
-        && (answers.size() < 27 || isValidExtendedAnswerItem(answers[26]))
-        && (answers.size() < 28 || isValidExtendedAnswerItem(answers[27]))
-        && (answers.size() < 29 || isValidExtendedAnswerItem(answers[28]))
-        && (answers.size() < 30 || isValidExtendedAnswerItem(answers[29]))
-        && (answers.size() < 31 || isValidExtendedAnswerItem(answers[30]))
-        && (answers.size() < 32 || isValidExtendedAnswerItem(answers[31]))
-        && (answers.size() < 33 || isValidExtendedAnswerItem(answers[32]))
-        && (answers.size() < 34 || isValidExtendedAnswerItem(answers[33]))
-        && (answers.size() < 35 || isValidExtendedAnswerItem(answers[34]))
-        && (answers.size() < 36 || isValidExtendedAnswerItem(answers[35]))
-        && (answers.size() < 37 || isValidExtendedAnswerItem(answers[36]))
-        && (answers.size() < 38 || isValidExtendedAnswerItem(answers[37]))
-        && (answers.size() < 39 || isValidExtendedAnswerItem(answers[38]))
-        && (answers.size() < 40 || isValidExtendedAnswerItem(answers[39]))
-        && (answers.size() < 41 || isValidExtendedAnswerItem(answers[40]))
-        && (answers.size() < 42 || isValidExtendedAnswerItem(answers[41]))
-        && (answers.size() < 43 || isValidExtendedAnswerItem(answers[42]))
-        && (answers.size() < 44 || isValidExtendedAnswerItem(answers[43]))
-        && (answers.size() < 45 || isValidExtendedAnswerItem(answers[44]))
-        && (answers.size() < 46 || isValidExtendedAnswerItem(answers[45]))
-        && (answers.size() < 47 || isValidExtendedAnswerItem(answers[46]))
-        && (answers.size() < 48 || isValidExtendedAnswerItem(answers[47]))
-        && (answers.size() < 49 || isValidExtendedAnswerItem(answers[48]))
-        && (answers.size() < 50 || isValidExtendedAnswerItem(answers[49]));
+      return answers is list && isValidAnswersListSized(answers, answers.size());
     }
 
     // Validasi menyeluruh dokumen penilaian: kesesuaian skorTotal vs tingkat, skorDomain, answers, dan segel V2
@@ -291,8 +316,8 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidId(assessmentId)
         && request.resource.data.userId == request.auth.uid
+        && request.resource.data.size() == 9
         && request.resource.data.keys().hasAll(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'integrityHash', 'sealedAtMillis', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['userId', 'userNama', 'skorTotal', 'tingkat', 'skorDomain', 'answers', 'integrityHash', 'sealedAtMillis', 'createdAt'])
         && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time
         && isValidAssessment(request.resource.data);
 

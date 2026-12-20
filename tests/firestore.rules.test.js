@@ -348,19 +348,19 @@ test("Assessments collection: mandatory V2 SHA-256 seal + sealedAtMillis, immuta
   delete noSealedAt.sealedAtMillis;
   await assertFails(aliceDb.collection("assessments").doc("ass_no_time").set(noSealedAt));
 
-  // sealedAtMillis jauh di masa depan (> 5 menit) ditolak
+  // sealedAtMillis jauh di masa depan (> 10 menit) ditolak
   await assertFails(
     aliceDb.collection("assessments").doc("ass_future_seal").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
-      sealedAtMillis: Date.now() + 600_000,
+      sealedAtMillis: Date.now() + 900_000,
     })
   );
 
-  // sealedAtMillis mundur terlalu jauh (> 10 menit / anti-backdate) ditolak
+  // sealedAtMillis mundur terlalu jauh (> 24 jam / anti-backdate) ditolak
   await assertFails(
     aliceDb.collection("assessments").doc("ass_backdated_seal").set({
       ...sampleAssessmentPayload(ALICE_UID, now),
-      sealedAtMillis: Date.now() - 900_000,
+      sealedAtMillis: Date.now() - 90_000_000,
     })
   );
 
