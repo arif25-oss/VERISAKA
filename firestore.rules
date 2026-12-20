@@ -110,25 +110,21 @@ service cloud.firestore {
         && ms <= request.time.toMillis() + 3600000;
     }
 
-    // Validasi penuh seluruh skor pilar memakai scores.keys() & scores[key] (resmi rules.Map v2)
-    function isValidDomainScoreList(s, ks, n) {
-      return n >= 1 && n <= 10
-        && isValidScoreValue(s[ks[0]])
-        && (n < 2 || isValidScoreValue(s[ks[1]]))
-        && (n < 3 || isValidScoreValue(s[ks[2]]))
-        && (n < 4 || isValidScoreValue(s[ks[3]]))
-        && (n < 5 || isValidScoreValue(s[ks[4]]))
-        && (n <= 5 || (
-          isValidScoreValue(s[ks[5]])
-          && (n < 7 || isValidScoreValue(s[ks[6]]))
-          && (n < 8 || isValidScoreValue(s[ks[7]]))
-          && (n < 9 || isValidScoreValue(s[ks[8]]))
-          && (n < 10 || isValidScoreValue(s[ks[9]]))
-        ));
+    // Validasi tiap skor pilar menggunakan `key in scores` & `scores[key]` langsung
+    // (Map.keys() di Firestore Rules mengembalikan Set yang tidak bisa diindeks [0] dan Map tidak punya .values())
+    function isValidOptionalDomainScore(scores, key) {
+      return !(key in scores) || isValidScoreValue(scores[key]);
     }
 
     function isValidDomainScores(scores) {
-      return scores is map && isValidDomainScoreList(scores, scores.keys(), scores.size());
+      return scores is map
+        && scores.size() >= 1
+        && scores.size() <= 10
+        && isValidOptionalDomainScore(scores, 'Kebijakan Keamanan')
+        && isValidOptionalDomainScore(scores, 'Akses dan Password')
+        && isValidOptionalDomainScore(scores, 'Keamanan Data dan Backup')
+        && isValidOptionalDomainScore(scores, 'Keamanan Fisik')
+        && isValidOptionalDomainScore(scores, 'Penanganan Insiden');
     }
 
     // Jalur cepat tanpa cek (n < k) untuk blok penuh 1..9 dan 10..19 agar 20 soal jauh di bawah 1.000 ekspresi CEL
